@@ -42,3 +42,64 @@ args = ["path", "optimize"]
 name = "status"
 label = "Status"
 description = "Whether the Octane service runs, the live link's state and where the picture is."
+
+# -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
+
+[[menu]]
+path = "Octane/Live Link On"
+command = "octane_bridge.live on:true"
+
+[[menu]]
+path = "Octane/Live Link Off"
+command = "octane_bridge.live on:false"
+
+[[menu]]
+path = "Octane/Sync Now"
+command = "octane_bridge.sync"
+separator_before = true
+
+[[menu]]
+path = "Octane/Restart Render"
+command = "octane_bridge.render action:restart"
+
+[[menu]]
+path = "Octane/Status"
+command = "octane_bridge.status"
+
+[[menu]]
+path = "Octane/Octane Panel"
+command = "layout.window hash:kit.octane_bridge.live"
+separator_before = true
+
+[[panel]]
+id = "live"
+label = "Octane Live Bridge"
+status = "Live link off"
+
+[[panel.button]]
+label = "Connect (Live On)"
+command = "octane_bridge.live on:true"
+
+[[panel.button]]
+label = "Disconnect (Live Off)"
+command = "octane_bridge.live on:false"
+
+[[panel.button]]
+label = "Sync Now"
+command = "octane_bridge.sync"
+
+[[panel.button]]
+label = "Pause Render"
+command = "octane_bridge.render action:pause"
+
+[[panel.button]]
+label = "Resume Render"
+command = "octane_bridge.render action:resume"
+
+[[panel.button]]
+label = "Restart Render"
+command = "octane_bridge.render action:restart"
+
+[[panel.button]]
+label = "Status"
+command = "octane_bridge.status"

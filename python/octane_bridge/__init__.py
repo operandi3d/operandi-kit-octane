@@ -29,6 +29,32 @@ class _Scene:
         return operandi.scene_snapshot(geometry)
 
 
+def _status_text():
+    if _timer is None:
+        return "Live link off"
+    text = "Live link on"
+    if _live is not None:
+        text += ", %d batches sent" % _live.batches
+        if not _live.exchange.service_alive():
+            text += "; the Octane service isn't running"
+        elif _live.note:
+            text += "; " + _live.note
+    return text
+
+
+def _show_status():
+    """The kit panel's status line ([[panel]] live in kit.toml). Older
+    Operandi builds have no kit panels; the bridge works without it."""
+    import operandi
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is None:
+        return
+    try:
+        panel_set("octane_bridge.live", "status", _status_text())
+    except Exception:   # a status line must never break the kit
+        pass
+
+
 def _flag(value):
     return str(value).lower() in ("1", "true", "on", "yes")
 
@@ -47,6 +73,7 @@ def _start_link():
 def start(kit):
     global _kit
     _kit = kit
+    _show_status()
 
 
 def stop():
@@ -64,6 +91,7 @@ def _tick():
         if _live.note != msg:
             _live.note = msg
             print(msg)
+            _show_status()
 
 
 # -- commands (kit.toml [[command]]) -----------------------------------------
@@ -81,11 +109,13 @@ def live(on="true"):
     else:
         stop()
         print("Octane: live link off")
+    _show_status()
 
 
 def sync():
     gen = _need_live().resend()
     print("Octane: sent the whole scene (batch %s)" % gen)
+    _show_status()
 
 
 def render(action="restart"):
@@ -112,3 +142,4 @@ def status():
     if link.note:
         print("Octane: " + link.note)
     print("Octane: picture %s" % ex.frame_path)
+    _show_status()
