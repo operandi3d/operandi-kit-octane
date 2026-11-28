@@ -14,7 +14,7 @@ on, start the service in Octane, then `octane_bridge.live on:true`. Every
 materials, environment, meshes with their revision) and sends what changed.
 Geometry is only read again for meshes whose revision changed. The picture
 is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
-a kit panel that shows it comes with kit panels (KIT-4).
+the Octane Render view shows it (see below).
 
 ## Commands
 
@@ -24,7 +24,18 @@ a kit panel that shows it comes with kit panels (KIT-4).
 | `octane_bridge.sync` | sends the whole scene again (another Octane project) |
 | `octane_bridge.render action:pause\|resume\|restart` | render control |
 | `octane_bridge.export path:<file.orbx>` | packs an ORBX in Octane |
+| `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.status` | service, link state, picture path |
+
+## Render view
+
+Any view area's content arrow (top right) lists **Octane Render**, and
+Kits > Octane > Render View puts it in the active view. It shows Octane's
+frame as it renders, with zoom (wheel), pan (middle button or drag), Fit
+(F, double-click) and 100%, the samples and times under it, Live/Pause/
+Resume/Restart buttons, a render region dragged in Region mode, and To
+Render Window to keep a frame for saving. The panel "Octane Live Bridge"
+shows the same picture small.
 
 ## Folder
 

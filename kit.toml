@@ -39,6 +39,12 @@ description = "Packs the scene in Octane as an ORBX file at path."
 args = ["path", "optimize"]
 
 [[python.command]]
+name = "region"
+label = "Render Region"
+description = "Renders only x0..x1, y0..y1 of the picture (0..1 from its top left); no arguments renders all of it."
+args = ["x0", "y0", "x1", "y1"]
+
+[[python.command]]
 name = "status"
 label = "Status"
 description = "Whether the Octane service runs, the live link's state and where the picture is."
@@ -65,6 +71,11 @@ command = "octane_bridge.render action:restart"
 [[menu]]
 path = "Octane/Status"
 command = "octane_bridge.status"
+
+[[menu]]
+path = "Octane/Render View"
+command = "operandi.panel.kind kind:{Kit View octane_bridge.render}"
+separator_before = true
 
 [[menu]]
 path = "Octane/Octane Panel"
@@ -107,3 +118,41 @@ command = "octane_bridge.status"
 [[panel.image]]
 label = "Octane render"
 path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
+
+
+# The render view: any view area's content arrow lists it as "Octane Render".
+[[view]]
+id = "render"
+label = "Octane Render"
+image = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
+info = "{cache}/OctaneRender/qkLiveBridge/out/status.json"
+info_keys = [
+    ["Samples", "spp"],
+    ["of", "maxSpp"],
+    ["Samples/s", "stats.samplesPerSecond"],
+    ["Time", "stats.renderTime"],
+    ["Left", "stats.estimatedTime"],
+    ["Triangles", "stats.triangles"],
+    ["Meshes", "stats.meshes"],
+]
+region = "octane_bridge.region"
+
+[[view.button]]
+label = "Live On"
+command = "octane_bridge.live on:true"
+
+[[view.button]]
+label = "Live Off"
+command = "octane_bridge.live on:false"
+
+[[view.button]]
+label = "Pause"
+command = "octane_bridge.render action:pause"
+
+[[view.button]]
+label = "Resume"
+command = "octane_bridge.render action:resume"
+
+[[view.button]]
+label = "Restart"
+command = "octane_bridge.render action:restart"

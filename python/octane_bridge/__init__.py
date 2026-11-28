@@ -125,6 +125,18 @@ def render(action="restart"):
     _need_live().send({"op": "render", "action": action})
 
 
+def region(x0=None, y0=None, x1=None, y1=None):
+    """The render region in fractions of the picture from its top left
+    (the Octane Render view drags it); no values renders all of it."""
+    if None in (x0, y0, x1, y1):
+        _need_live().send({"op": "region"})
+        print("Octane: whole picture")
+        return
+    r = [float(x0), float(y0), float(x1), float(y1)]
+    _need_live().send({"op": "region", "rel": r})
+    print("Octane: region %.2f %.2f - %.2f %.2f" % tuple(r))
+
+
 def export(path, optimize="true"):
     import os
     _need_live().send({"op": "export", "path": os.path.abspath(os.path.expanduser(path)),

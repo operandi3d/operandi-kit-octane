@@ -87,5 +87,25 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(cam["target"], [0, 0, 0])
 
 
+class RegionTests(unittest.TestCase):
+    def test_region_command_sends_the_op(self):
+        import json
+        import octane_bridge as kit
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            kit._live = Live(FakeScene(), Exchange(tmp.name))
+            kit.region("0.1", "0.2", "0.5", "0.6")
+            kit.region()
+            ex = kit._live.exchange
+            ops = []
+            for name in sorted(os.listdir(ex.inbox)):
+                with open(os.path.join(ex.inbox, name)) as f:
+                    ops += json.load(f)["ops"]
+            self.assertEqual(ops, [{"op": "region", "rel": [0.1, 0.2, 0.5, 0.6]}, {"op": "region"}])
+        finally:
+            kit._live = None
+            tmp.cleanup()
+
+
 if __name__ == "__main__":
     unittest.main()
