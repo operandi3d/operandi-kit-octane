@@ -1,0 +1,91 @@
+-- Starts (or restarts) the qkLiveBridge service in the current Octane project.
+-- Run it from Octane's Script menu once per session, or after opening another
+-- project. It places a scripted node graph named "qkLiveBridge Service" in the
+-- scene; the graph holds the service script and its timer.
+--
+-- Modo can also launch Octane with it (qklb.octane):
+--   octane --script qkLiveBridge_start.lua                       window
+--   octane --no-gui --script qkLiveBridge_start.lua -a headless  no window
+-- Without a window Octane quits when its script ends, so in headless mode this
+-- script stays and keeps Octane's event loop (and the service timer) running
+-- until Modo asks it to stop (file "quit" in the bridge folder).
+
+local function scriptDir()
+  local src = debug.getinfo(1, "S").source
+  if src:sub(1, 1) == "@" then return src:sub(2):match("^(.*)[/\\]") end
+  return nil
+end
+
+local headless = false
+local candidates = {}
+local here = scriptDir()
+if here then candidates[#candidates + 1] = here .. "/qkLiveBridge_service.lua" end
+candidates[#candidates + 1] = octane.file.getSpecialDirectories().userHomeDirectory .. "/qkLiveBridge/octane/qkLiveBridge_service.lua"
+for _, a in ipairs(arg or {}) do
+  if a == "headless" then headless = true
+  elseif a:sub(-4) == ".lua" then table.insert(candidates, 1, a) end
+end
+
+local code, from
+for _, p in ipairs(candidates) do
+  local f = io.open(p, "rb")
+  if f then code = f:read("*a"); f:close(); from = p; break end
+end
+if not code then error("qkLiveBridge_service.lua not found") end
+
+local root = octane.project.getSceneGraph()
+if _G.__qkLiveBridgeBusy then
+  error("qkLiveBridge is still working on a change, probably waiting for a dialog in Octane. Close the dialog, then start again.")
+end
+for _, it in ipairs(root:findItemsByName("qkLiveBridge Service")) do it:destroy() end
+
+local g = octane.nodegraph.create{ type = octane.GT_SCRIPTED, graphOwner = root, name = "qkLiveBridge Service" }
+g:setAttribute(octane.A_SCRIPT, code)
+g:evaluate()
+
+-- The service creates "qkLB Render Target" in its onInit. Renders cannot be
+-- started from inside a scripted graph, so this script starts it once: stop at
+-- the first callback and let the engine continue in the background.
+local rt
+-- with the readable graph the target shows another name; the service keeps
+-- its registry in _G
+do
+  for _, it in ipairs(root:findItemsByName("qkLB Render Target")) do rt = it end
+end
+if not rt then
+  for _, it in ipairs(root:findItemsByName("Render target")) do
+    if it:getProperties().type == octane.NT_RENDERTARGET then rt = it end
+  end
+end
+local current = octane.render.getRenderTargetNode()
+local same = current and rt and current:getProperties().id == rt:getProperties().id
+if rt and same then
+  -- already rendering our target (a restart of the service): starting again
+  -- would block until the first sample, while the scene is being resent
+  if octane.render.isPaused() then octane.render.continue() end
+elseif rt then
+  octane.render.start{ renderTargetNode = rt, maxSamples = 1,
+                       callback = function() octane.render.callbackStop() end }
+  octane.render.continue()
+end
+print("qkLiveBridge service started from " .. from .. (rt and ", rendering qkLB Render Target" or ""))
+
+if headless then
+  -- the service's timer runs in a Lua state of its own: a flag it sets does
+  -- not reach this loop, so the loop watches the file "quit" itself (Modo
+  -- writes it, qklb.octane_app.quit_headless). With --no-gui Octane stops
+  -- once this script ends.
+  local quitFile = octane.file.getSpecialDirectories().tempDirectory .. "/qkLiveBridge/quit"
+  _G.__qkLiveBridgeStay = true
+  while _G.__qkLiveBridgeStay do
+    octane.gui.dispatchGuiEvents(100)
+    local q = io.open(quitFile, "rb")
+    if q then
+      q:close()
+      os.remove(quitFile)
+      break
+    end
+  end
+  print("qkLiveBridge: quit requested")
+end
+return 0

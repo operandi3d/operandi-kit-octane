@@ -1,0 +1,67 @@
+# Octane bridge protocol 1
+
+The kit and Octane Standalone never share a process (KIT-3). They exchange
+files in one folder, the **bridge folder**: Octane's temp directory plus
+`/qkLiveBridge` (on macOS `~/Library/Caches/OctaneRender/qkLiveBridge`;
+`OPERANDI_OCTANE_DIR` overrides it on the Operandi side). The same folder
+and format are used by the Modo kit qkLiveBridge, so one Octane setup serves
+both.
+
+```
+<bridge folder>/
+  inbox/<gen>.json     batches from the host, 12-digit gen, read in name order
+  meshes/<key>.obj     meshes, named after their content
+  out/frame.png        the current render (the service rewrites it)
+  out/status.json      {"gen": <last batch done>, ...}, after every batch and frame
+  out/heartbeat        touched once a second while the service runs
+  out/busy             present while a long batch runs
+  out/export.json      report of the last ORBX export
+  out/journal.txt      one line per op, for crash reports
+```
+
+## Batches
+
+```json
+{"gen": 1764337000001, "ops": [{"op": "reset"}, {"op": "camera", "...": "..."}]}
+```
+
+Written atomically (temp file, then rename). The service acknowledges a
+batch by writing its gen into `status.json`. Send at most one batch at a
+time: when the last one isn't acknowledged yet, keep collecting changes
+and send the newest state afterwards.
+
+## Ops the Operandi kit sends
+
+| op | fields | effect |
+|---|---|---|
+| `reset` | | removes the bridge's objects, meshes and materials; render target, camera, film, kernel, environment stay |
+| `hello` | | the host is live again |
+| `settings` | `res` [w, h], `maxSamples` | film resolution, kernel sample limit |
+| `camera` | `pos`, `target`, `up` (world, metres), `fov` (horizontal, degrees), `orthographic`, `lensShift` [x, y] (fraction of the film), `aperture` (radius, cm; 0 = no depth of field), `focalDepth`, `autofocus` | thin lens camera |
+| `material` | `tag`, `kind: "universal"`, `albedo` [r, g, b], `roughness`, `metallic`, `specular`, `opacity`, `albedoTex`, `roughnessTex`, `bumpTex`, `normalTex` (absolute image paths) | Universal material, wired to every mesh pin named `tag` |
+| `environment` | `kind: "texture"`, `file`, `power`; or `kind: "daylight"` | environment |
+| `objects` | `items`: [{`id`, `key`, `file`, `matrix`, `subd`}] | the **full** list of placed objects; objects not listed are removed. `file` is relative to the bridge folder, `key` names the mesh node (same key, one node), `matrix` is 3x4 column-vector (translation in column 4) |
+| `xform` | `items`: [{`id`, `matrix`}] | moves placed objects |
+| `visibility` | `items`: [{`id`, `on`}] | switches keyed visibility |
+| `render` | `action`: `pause`, `resume`, `restart` | render control |
+| `export` | `path`, `optimize` | packs an ORBX (identical meshes and textures merged) |
+
+Material pins: a mesh's materials are its OBJ `usemtl` names; tags have
+spaces replaced by `_`.
+
+## Meshes
+
+OBJ text with `v`, `vt`, `vn`, then faces grouped by material
+(`usemtl <pin>`). The file name is the first 16 hex digits of the SHA-1
+of the text: identical shapes share a file and a mesh node. Points are in
+the item's own space; the `objects` matrix places them. Units are metres,
+Y up, as in Operandi.
+
+## Further ops
+
+The service knows more ops that the Modo kit sends (lights, scatters,
+animation, motion blur, render passes, G-buffer, offline compositing,
+plugin node trees). They're documented in the service script itself and
+come into this table as the Operandi side learns to send them. Ops that
+read the official Modo Octane plugin's data (`nodetrees`, `kind: "ocs"`
+materials, `pins`) have no Operandi equivalent and won't be sent.
