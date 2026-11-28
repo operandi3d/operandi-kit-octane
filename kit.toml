@@ -103,3 +103,7 @@ command = "octane_bridge.render action:restart"
 [[panel.button]]
 label = "Status"
 command = "octane_bridge.status"
+
+[[panel.image]]
+label = "Octane render"
+path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
