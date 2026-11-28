@@ -14,7 +14,7 @@ from .sync import Sync
 
 __all__ = ["Exchange", "Live", "Sync", "default_dir"]
 
-TICK = 0.2          # seconds between live ticks
+TICK = 0.1          # seconds between live ticks (the camera follows the view)
 
 _kit = None
 _live = None
@@ -27,6 +27,11 @@ class _Scene:
     def snapshot(self, geometry=None):
         import operandi
         return operandi.scene_snapshot(geometry)
+
+    def view_camera(self):
+        import operandi
+        ask = getattr(operandi, "view_camera", None)
+        return ask() if ask is not None else None
 
 
 def _status_text():
@@ -83,8 +88,24 @@ def stop():
         _timer = None
 
 
+def _panel_follow():
+    """The panel's Follow View check, or None (no panels in this build)."""
+    import operandi
+    panel_get = getattr(operandi, "panel_get", None)
+    if panel_get is None:
+        return None
+    try:
+        value = panel_get("octane_bridge.live", "follow")
+    except Exception:
+        return None
+    return value if isinstance(value, bool) else None
+
+
 def _tick():
     try:
+        follow = _panel_follow()
+        if follow is not None:
+            _live.follow = follow
         _live.tick()
     except Exception as e:          # keep the timer; say what went wrong once
         msg = "Octane: %s" % e
@@ -123,6 +144,24 @@ def render(action="restart"):
         import operandi
         raise operandi.CommandError("action: pause, resume or restart")
     _need_live().send({"op": "render", "action": action})
+
+
+def camera(source="view"):
+    """source:view renders through the 3D view and follows it while you
+    navigate; source:render uses the scene's render camera."""
+    import operandi
+    if source not in ("view", "render"):
+        raise operandi.CommandError("source: view or render")
+    link = _need_live()
+    link.follow = source == "view"
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is not None:
+        try:
+            panel_set("octane_bridge.live", "follow", link.follow)
+        except Exception:
+            pass
+    print("Octane: camera follows the 3D view" if link.follow
+          else "Octane: camera is the render camera")
 
 
 def region(x0=None, y0=None, x1=None, y1=None):

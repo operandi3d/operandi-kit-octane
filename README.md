@@ -10,8 +10,12 @@ engine rewritten against plain scene data.
 
 **Status: stage 2 (kit API 2).** The kit runs inside Operandi: turn it
 on, start the service in Octane, then `octane_bridge.live on:true`. Every
-0.2 s the live link reads `operandi.scene_snapshot()` (render camera,
+0.1 s the live link reads `operandi.scene_snapshot()` (render camera,
 materials, environment, meshes with their revision) and sends what changed.
+The camera follows the 3D view (`operandi.view_camera()`) while you
+navigate, at the render's width and the view's aspect; in Camera view, or
+with `octane_bridge.camera source:render`, Octane renders through the
+render camera instead.
 Geometry is only read again for meshes whose revision changed. The picture
 is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
 the Octane Render view shows it (see below).
@@ -24,6 +28,7 @@ the Octane Render view shows it (see below).
 | `octane_bridge.sync` | sends the whole scene again (another Octane project) |
 | `octane_bridge.render action:pause\|resume\|restart` | render control |
 | `octane_bridge.export path:<file.orbx>` | packs an ORBX in Octane |
+| `octane_bridge.camera source:view\|render` | camera follows the 3D view (default) or is the render camera; also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.status` | service, link state, picture path |
 

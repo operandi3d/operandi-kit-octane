@@ -87,6 +87,77 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(cam["target"], [0, 0, 0])
 
 
+VIEW = {"view": "Perspective", "through": False, "aspect": 2.0, "fov": 70.0,
+        "world": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [3, 0, 8, 1]],
+        "projection": "perspective", "lens_shift": [0, 0], "focus_distance": 8.0,
+        "dof": False, "aperture_radius": 0.0}
+
+
+class ViewScene(FakeScene):
+    def __init__(self):
+        super().__init__()
+        self.view = dict(VIEW)
+
+    def view_camera(self):
+        return self.view
+
+
+class FollowTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.ex = Exchange(self.tmp.name)
+        self.scene = ViewScene()
+        self.live = Live(self.scene, self.ex)
+        open(os.path.join(self.ex.out, "heartbeat"), "w").close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def sent(self):
+        import json
+        ops = []
+        for name in sorted(os.listdir(self.ex.inbox)):
+            with open(os.path.join(self.ex.inbox, name)) as f:
+                ops += json.load(f)["ops"]
+        return ops
+
+    def ack(self):
+        with open(os.path.join(self.ex.out, "status.json"), "w") as f:
+            f.write('{"gen": %d}' % self.ex.gen)
+
+    def test_the_camera_follows_the_view_at_its_aspect(self):
+        self.live.tick()
+        ops = self.sent()
+        cam = [o for o in ops if o["op"] == "camera"][-1]
+        self.assertEqual(cam["pos"], [3, 0, 8])
+        self.assertEqual(cam["fov"], 70.0)
+        res = [o for o in ops if o["op"] == "settings"][-1]["res"]
+        self.assertEqual(res, [320, 160])           # 640 wide at 2:1, half size
+        self.ack()
+        self.scene.view = dict(VIEW, world=VIEW["world"][:3] + [[0, 0, 9, 1]])
+        self.live.tick()
+        later = [o for o in self.sent() if o["op"] == "camera"]
+        self.assertEqual(later[-1]["pos"], [0, 0, 9], "navigating moves Octane's camera")
+
+    def test_camera_view_and_render_camera_keep_the_render_camera(self):
+        self.scene.view["through"] = True
+        self.live.tick()
+        cam = [o for o in self.sent() if o["op"] == "camera"][-1]
+        self.assertEqual(cam["pos"], [0, 0, 5])
+        self.ack()
+        self.scene.view["through"] = False
+        self.live.follow = False
+        self.assertIsNone(self.live.tick(), "nothing changed for the render camera")
+
+    def test_a_view_query_that_fails_keeps_the_render_camera(self):
+        def refuse():
+            raise RuntimeError("operandi.view.camera isn't a query")
+        self.scene.view_camera = refuse
+        self.live.tick()
+        cam = [o for o in self.sent() if o["op"] == "camera"][-1]
+        self.assertEqual(cam["pos"], [0, 0, 5])
+
+
 class RegionTests(unittest.TestCase):
     def test_region_command_sends_the_op(self):
         import json

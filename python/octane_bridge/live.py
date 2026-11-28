@@ -27,16 +27,47 @@ def merge_geometry(snap, extra):
     return snap
 
 
+def follow_view(snap, view):
+    """`snap` with the 3D view's eye as its camera (operandi.view_camera):
+    Octane renders what the viewport shows, at the render's width and the
+    view's aspect. A Camera view, or no view, keeps the render camera."""
+    if not view or view.get("through") or not view.get("world"):
+        return snap
+    snap["camera"] = view
+    aspect = float(view.get("aspect") or 0.0)
+    if aspect > 0.0:
+        render = dict(snap.get("render") or {})
+        width = int(render.get("width", 1920))
+        render["height"] = max(16, int(round(width / aspect / 2.0)) * 2)
+        snap["render"] = render
+    return snap
+
+
 class Live:
-    def __init__(self, scene, exchange=None, scale=0.5, max_samples=None):
+    def __init__(self, scene, exchange=None, scale=0.5, max_samples=None, follow=True):
         self.scene = scene
         self.exchange = exchange or Exchange()
         self.sync = Sync(self.exchange, scale=scale, max_samples=max_samples)
         self.note = ""
         self.batches = 0
+        # The camera follows the 3D view (True) or is the render camera.
+        self.follow = follow
+
+    def view(self):
+        """The 3D view's eye, or None (an Operandi without the query, a
+        scene object for tests that has none)."""
+        ask = getattr(self.scene, "view_camera", None)
+        if ask is None:
+            return None
+        try:
+            return ask()
+        except Exception:       # outside the app: no view to follow
+            return None
 
     def snapshot(self):
         snap = self.scene.snapshot()
+        if self.follow:
+            follow_view(snap, self.view())
         need = self.sync.needs_geometry(snap)
         if need:
             merge_geometry(snap, self.scene.snapshot(geometry=need))

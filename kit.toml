@@ -39,6 +39,12 @@ description = "Packs the scene in Octane as an ORBX file at path."
 args = ["path", "optimize"]
 
 [[python.command]]
+name = "camera"
+label = "Camera"
+description = "source:view renders through the 3D view and follows it while you navigate; source:render uses the render camera."
+args = ["source"]
+
+[[python.command]]
 name = "region"
 label = "Render Region"
 description = "Renders only x0..x1, y0..y1 of the picture (0..1 from its top left); no arguments renders all of it."
@@ -69,6 +75,15 @@ path = "Octane/Restart Render"
 command = "octane_bridge.render action:restart"
 
 [[menu]]
+path = "Octane/Camera: Follow 3D View"
+command = "octane_bridge.camera source:view"
+separator_before = true
+
+[[menu]]
+path = "Octane/Camera: Render Camera"
+command = "octane_bridge.camera source:render"
+
+[[menu]]
 path = "Octane/Status"
 command = "octane_bridge.status"
 
@@ -86,6 +101,12 @@ separator_before = true
 id = "live"
 label = "Octane Live Bridge"
 status = "Live link off"
+
+[[panel.field]]
+key = "follow"
+label = "Camera Follows 3D View"
+kind = "check"
+default = true
 
 [[panel.button]]
 label = "Connect (Live On)"
