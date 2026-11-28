@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Leonard Billeke and the qkLiveBridge authors
+# Copyright (c) 2026 Leonard Billeke
 """The folder shared with the Octane service (see PROTOCOL.md).
 
 Command batches go into inbox/, meshes into meshes/; the service writes

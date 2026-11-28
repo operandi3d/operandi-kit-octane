@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Leonard Billeke and the qkLiveBridge authors
+# Copyright (c) 2026 Leonard Billeke
 """What changed since the last batch, as protocol ops.
 
 The flow of qkLiveBridge's engine.py, without Modo: compare the snapshot
@@ -29,6 +29,18 @@ class Sync:
         self.xforms = {}          # id -> matrix
         self.mesh_keys = {}       # id -> (shape signature, key, file)
 
+    def needs_geometry(self, snap):
+        """Ids of the shown meshes whose shape this Sync hasn't written yet:
+        ask the scene for their geometry before collect()."""
+        out = []
+        for m in snap.get("meshes") or []:
+            if not m.get("visible", True) or "points" in m:
+                continue
+            cached = self.mesh_keys.get(m["id"])
+            if m.get("revision") is None or not cached or cached[0] != m["revision"]:
+                out.append(m["id"])
+        return out
+
     def _mesh_file(self, m):
         """The mesh's OBJ, written once per content. The shape signature
         avoids building the text again when only the place changed."""
@@ -36,6 +48,8 @@ class Sync:
         cached = self.mesh_keys.get(m["id"])
         if shape is not None and cached and cached[0] == shape:
             return cached[1], cached[2]
+        if "points" not in m:
+            raise ValueError("mesh %s: no geometry in the snapshot (see needs_geometry)" % m["id"])
         text, _tags = objfile.to_obj(m)
         key = objfile.content_key(text)
         rel = self.exchange.write_mesh(key, text)

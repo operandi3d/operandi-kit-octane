@@ -1,18 +1,44 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.1.0"
-# Needs kit API 2 (Python kit parts, background session, exchange folder,
-# kit panel). Operandi with API 1 refuses it with "This kit needs kit API 2".
+version = "0.2.0"
 api_version = 2
 licence = "MIT"
-authors = ["Leonard Billeke and the qkLiveBridge authors"]
-description = "Renders the Operandi scene live in Octane Standalone and shows the picture in a kit panel."
-homepage = "https://github.com/operandi3d/operandi/tree/main/examples/kits/octane_bridge"
+authors = ["Leonard Billeke"]
+description = "Renders the Operandi scene live in Octane Standalone through Octane's own script service (see README.md)."
+homepage = "https://github.com/Hesekiel2517/operandi/tree/main/examples/kits/octane_bridge"
 
-# The API 2 parts are filled in once kit API 2 is merged (see README.md,
-# "What API 2 must provide"). Planned:
-#   [python]  module = "python/octane_bridge", entry point the live session
-#   network/exchange folder: "{cache}/OctaneRender/qkLiveBridge"
-#   commands: octane_bridge.live, .sync, .render, .export, .status
-#   panel: Octane Render (picture from out/frame.png, Live, Pause, Export ORBX)
+[python]
+path = "python"
+
+[permissions]
+# The bridge folder the Octane service reads and writes (PROTOCOL.md).
+folders = ["{cache}/OctaneRender/qkLiveBridge"]
+
+[[command]]
+name = "live"
+label = "Live"
+description = "on:true sends the scene to Octane and keeps it in step; on:false stops."
+args = ["on"]
+
+[[command]]
+name = "sync"
+label = "Sync"
+description = "Sends the whole scene again (after opening another Octane project)."
+
+[[command]]
+name = "render"
+label = "Render"
+description = "action:pause, resume or restart the render in Octane."
+args = ["action"]
+
+[[command]]
+name = "export"
+label = "Export ORBX"
+description = "Packs the scene in Octane as an ORBX file at path."
+args = ["path", "optimize"]
+
+[[command]]
+name = "status"
+label = "Status"
+description = "Whether the Octane service runs, the live link's state and where the picture is."

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Leonard Billeke and the qkLiveBridge authors
+# Copyright (c) 2026 Leonard Billeke
 """Meshes as content-named OBJ files, the way the Octane service loads them.
 
 From qkLiveBridge's meshes.py, rewritten for plain arrays instead of Modo's

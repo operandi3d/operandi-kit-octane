@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Leonard Billeke and the qkLiveBridge authors
+# Copyright (c) 2026 Leonard Billeke
 """Protocol ops (PROTOCOL.md) from a host-neutral scene snapshot.
 
 The snapshot is plain data (see SNAPSHOT in PROTOCOL.md); in Operandi the
@@ -46,28 +46,41 @@ def settings_op(render, scale=0.5, max_samples=None):
 
 
 def camera_op(cam, render):
-    """cam: world (4 rows), focal_length, aperture [x, y] (film gate, metres),
-    film_fit, projection, focus_distance, dof, f_stop, offset [x, y] (metres)."""
+    """cam: world (4 rows, row 2 the camera's back), and either Operandi's
+    snapshot values (fov in horizontal degrees, lens_shift as a fraction of
+    the picture, aperture_radius in metres, ortho_width) or physical ones
+    (focal_length, aperture [x, y] film gate in metres, film_fit, offset).
+    Both: projection, focus_distance, dof."""
     rows = cam["world"]
     pos = list(rows[3][:3])
     fwd = [-rows[2][0], -rows[2][1], -rows[2][2]]
-    focal = float(cam.get("focal_length", 0.05))
-    ap_x, ap_y = (float(a) for a in cam.get("aperture", (0.036, 0.024)))
     focus = float(cam.get("focus_distance", 4.0))
-    off = cam.get("offset", (0.0, 0.0))
+    ortho = cam.get("projection") == "orthographic"
+    if "fov" in cam:
+        fov = float(cam["fov"])
+        shift = [float(v) for v in cam.get("lens_shift", (0.0, 0.0))]
+        radius = float(cam.get("aperture_radius", 0.0))
+    else:
+        focal = float(cam.get("focal_length", 0.05))
+        ap_x, ap_y = (float(a) for a in cam.get("aperture", (0.036, 0.024)))
+        off = cam.get("offset", (0.0, 0.0))
+        fov = horizontal_fov(focal, ap_x, ap_y, cam.get("film_fit", "fill"),
+                             render.get("width", 1920), render.get("height", 1080))
+        shift = [float(off[0]) / ap_x if ap_x else 0.0, float(off[1]) / ap_y if ap_y else 0.0]
+        radius = focal / max(0.1, float(cam.get("f_stop", 4.0))) / 2.0
     op = {
         "op": "camera",
         "pos": pos,
         "target": [pos[i] + fwd[i] * focus for i in range(3)],
         "up": list(rows[1][:3]),
-        "fov": horizontal_fov(focal, ap_x, ap_y, cam.get("film_fit", "fill"),
-                              render.get("width", 1920), render.get("height", 1080)),
-        "orthographic": cam.get("projection") == "orthographic",
-        "lensShift": [float(off[0]) / ap_x if ap_x else 0.0, float(off[1]) / ap_y if ap_y else 0.0],
+        "fov": fov,
+        "orthographic": ortho,
+        "lensShift": shift,
     }
+    if ortho and cam.get("ortho_width"):
+        op["scale"] = float(cam["ortho_width"])
     if cam.get("dof"):
-        # Octane's aperture is a radius in centimetres
-        op["aperture"] = focal / max(0.1, float(cam.get("f_stop", 4.0))) * 100.0 / 2.0
+        op["aperture"] = radius * 100.0        # Octane: radius in centimetres
         op["focalDepth"] = focus
         op["autofocus"] = False
     else:
