@@ -126,5 +126,59 @@ class SyncTests(unittest.TestCase):
         self.assertFalse(self.ex.service_alive())
 
 
+ROWS = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [1, 2, 3, 1]]
+
+
+class LightTests(unittest.TestCase):
+    def test_area_light_turns_to_face_like_octane(self):
+        e = ops.light_entry({"id": 4, "kind": "area", "world": ROWS, "intensity": 3.0,
+                             "width": 2.0, "height": 1.0, "color": [1, 0.5, 0.5]})
+        self.assertEqual(e["kind"], "QUAD")
+        self.assertEqual(e["size"], [2.0, 1.0])
+        self.assertEqual(e["matrix"][2][:3], [0, 0, -1], "Z turned round")
+        self.assertEqual([r[3] for r in e["matrix"]], [1, 2, 3])
+        self.assertEqual(e["emission"]["power"], 3.0)
+        self.assertEqual(e["color"], [1.0, 0.5, 0.5])
+
+    def test_sun_points_its_x_at_the_sun(self):
+        e = ops.light_entry({"id": 1, "kind": "directional", "world": ROWS, "spread_angle": 2.0})
+        self.assertEqual(e["kind"], "DIRLIGHT")
+        self.assertEqual(e["sundir"], [0, 0, 1], "Operandi's back, toward the sun")
+        self.assertEqual(e["pins"]["dirAnalyticLightAngle"], 2.0)
+
+    def test_spot_cone(self):
+        e = ops.light_entry({"id": 2, "kind": "spot", "world": ROWS, "cone_angle": 90.0,
+                             "soft_edge": 9.0})
+        self.assertEqual(e["kind"], "VOLSPOT")
+        self.assertAlmostEqual(e["spot"]["coneWidth"], 1.0)
+        self.assertAlmostEqual(e["spot"]["hardness"], 0.8)
+
+    def test_mesh_and_dome_are_skipped_and_the_list_is_full(self):
+        op = ops.lights_op([{"id": 9, "kind": "mesh", "world": ROWS},
+                            {"id": 3, "kind": "point", "world": ROWS, "radius": 0.0}])
+        self.assertEqual([i["id"] for i in op["items"]], ["3"])
+        self.assertEqual(op["items"][0]["radius"], 0.005)
+
+
+class EnvironmentTests(unittest.TestCase):
+    def test_constant_and_gradient_are_one_colour(self):
+        op = ops.environment_op({"kind": "constant", "zenith": [0.2, 0.3, 0.4], "intensity": 2.0})
+        self.assertEqual(op, {"op": "environment", "kind": "color",
+                              "color": [0.2, 0.3, 0.4], "power": 2.0})
+        op = ops.environment_op({"kind": "four_color", "zenith": [1, 1, 1], "sky": [0, 0, 0],
+                                 "ground": [1, 1, 1], "nadir": [0, 0, 0], "intensity": 1.0})
+        self.assertEqual(op["color"], [0.5, 0.5, 0.5])
+
+    def test_physical_daylight_takes_the_sun(self):
+        op = ops.environment_op({"kind": "physical", "sun": [0, 1, 0], "haze": 3.0,
+                                 "intensity": 1.0})
+        self.assertEqual(op["kind"], "daylight")
+        self.assertEqual(op["sundir"], [0.0, 1.0, 0.0])
+        self.assertEqual(op["turbidity"], 3.0)
+
+    def test_nothing_is_daylight(self):
+        self.assertEqual(ops.environment_op(None), {"op": "environment", "kind": "daylight"})
+
+
 if __name__ == "__main__":
     unittest.main()

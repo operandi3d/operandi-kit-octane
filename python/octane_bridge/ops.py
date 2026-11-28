@@ -109,8 +109,114 @@ def material_op(tag, mat):
     return op
 
 
+def _mean(colours):
+    cs = [c for c in colours if c]
+    if not cs:
+        return [1.0, 1.0, 1.0]
+    return [sum(float(c[i]) for c in cs) / len(cs) for i in range(3)]
+
+
 def environment_op(env):
+    """An image environment as a texture; Operandi's Physically-based
+    Daylight as Octane's daylight (sun direction, haze as turbidity); the
+    other Environment Materials as one colour all round (Constant: its
+    colour, gradients: the mean of their colours). Octane has no gradient
+    environment of its own, so a gradient is an approximation."""
     if env and env.get("image") and os.path.isfile(env["image"]):
         return {"op": "environment", "kind": "texture", "file": env["image"],
                 "power": float(env.get("intensity", 1.0) or 1.0)}
-    return {"op": "environment", "kind": "daylight"}
+    if not env or not env.get("kind"):
+        return {"op": "environment", "kind": "daylight"}
+    power = float(env.get("intensity", 1.0))
+    if env["kind"] == "physical":
+        op = {"op": "environment", "kind": "daylight", "power": power}
+        if env.get("sun"):
+            op["sundir"] = [float(v) for v in env["sun"]]
+        if env.get("haze") is not None:
+            op["turbidity"] = float(env["haze"])
+        return op
+    if env["kind"] == "constant":
+        colour = [float(c) for c in env.get("zenith") or (1.0, 1.0, 1.0)]
+    else:
+        colour = _mean([env.get(k) for k in ("zenith", "sky", "ground", "nadir")])
+    return {"op": "environment", "kind": "color", "color": colour, "power": power}
+
+
+# -- lights (qkLiveBridge scene.py light_ops, from Operandi's light values) --
+
+def _columns(m, order):
+    """Matrix rows with the rotation columns rearranged: order lists, for each
+    new column, (old column index, sign)."""
+    return [[row[c] * s for c, s in order] + list(row[3:]) for row in m]
+
+
+# Kinds the bridge doesn't send yet: a mesh light's glow and the dome.
+SKIPPED_LIGHTS = ("mesh", "dome")
+
+
+def light_entry(light):
+    """One `lights` item for an Operandi light (scene snapshot), or None for
+    a kind Octane gets no light for. Operandi's lights shine down their
+    local -Z, as Modo's: the turns are the Modo kit's."""
+    kind = light.get("kind")
+    if kind in SKIPPED_LIGHTS or not light.get("world"):
+        return None
+    m = octane_matrix(light["world"])
+    e = {"id": str(light["id"])}
+    if kind == "portal":
+        e.update(kind="PORTAL", matrix=m,
+                 size=[float(light.get("width", 1.0)), float(light.get("height", 1.0))],
+                 disk=bool(light.get("ellipse")))
+        return e
+    if kind == "area":
+        # Octane's analytic quad and disk shine along +Z: half a turn about X
+        for row in m:
+            row[1] = -row[1]
+            row[2] = -row[2]
+        e["kind"] = "DISK" if light.get("ellipse") else "QUAD"
+        e["size"] = [float(light.get("width", 1.0)), float(light.get("height", 1.0))]
+    elif kind == "cylinder":
+        e["kind"] = "TUBE"
+        e["radius"] = max(0.001, float(light.get("radius", 0.05)))
+        e["length"] = float(light.get("length", 1.0))
+    elif kind == "directional":
+        # Octane's directional light shines towards -X of its transform
+        m = _columns(m, ((2, 1), (0, 1), (1, 1)))
+        e["kind"] = "DIRLIGHT"
+        n = math.sqrt(sum(m[i][0] ** 2 for i in range(3))) or 1.0
+        e["sundir"] = [m[i][0] / n for i in range(3)]
+        e["pins"] = {"dirAnalyticLightAngle": float(light.get("spread_angle", 0.0))}
+    elif kind == "spot":
+        # the volumetric spotlight shines along its -Y: new Y = old Z, new Z = -old Y
+        m = _columns(m, ((0, 1), (2, 1), (1, -1)))
+        e["kind"] = "VOLSPOT"
+        cone = max(0.1, min(179.0, float(light.get("cone_angle", 45.0))))
+        half = cone / 2.0
+        soft = max(0.0, float(light.get("soft_edge", 0.0)))
+        e["cone"] = cone
+        e["spot"] = {"throwDistance": 1.0,
+                     "coneWidth": math.tan(math.radians(half)),
+                     "hardness": max(0.0, min(1.0, 1.0 - soft / half))}
+    elif kind in ("point", "photometric"):
+        e["kind"] = "SPHERE"
+        e["radius"] = max(0.005, float(light.get("radius", 0.0)))
+        if light.get("ies") and os.path.isfile(light["ies"]):
+            e["ies"] = os.path.realpath(light["ies"])
+    else:
+        return None
+    e["matrix"] = m
+    e["emission"] = {"power": float(light.get("intensity", 1.0)),
+                     "castShadows": bool(light.get("shadows", True))}
+    colour = [float(c) for c in light.get("color") or (1.0, 1.0, 1.0)]
+    if any(abs(c - 1.0) > 1e-6 for c in colour):
+        e["color"] = colour
+    e["layer"] = {"camera_visibility": bool(light.get("visible_to_camera", False)),
+                  "shadow_visibility": False, "general_visibility": 1.0}
+    return e
+
+
+def lights_op(lights):
+    """The full `lights` list: lights not listed are removed in Octane."""
+    items = [e for e in (light_entry(l) for l in lights or []) if e is not None]
+    items.sort(key=lambda e: e["id"])
+    return {"op": "lights", "items": items}

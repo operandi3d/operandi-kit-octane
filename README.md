@@ -16,6 +16,17 @@ The camera follows the 3D view (`operandi.view_camera()`) while you
 navigate, at the render's width and the view's aspect; in Camera view, or
 with `octane_bridge.camera source:render`, Octane renders through the
 render camera instead.
+
+Lights and environment go along: area, point, spot, directional,
+cylinder and photometric lights become Octane lights (an area light an
+analytic quad or disk, a spot a volumetric spotlight, a directional light
+Octane's directional light), portals portals. Mesh and dome lights aren't
+sent yet. The environment is its image when it has one, Physically-based
+Daylight becomes Octane's daylight with the sun light's direction, and
+the other Environment Materials one colour all round (a gradient is
+averaged; Octane has no gradient environment). The colour environment and
+the daylight's sun need the service 0.8.11 from this folder: run
+qkLiveBridge_start again in Octane after updating.
 Geometry is only read again for meshes whose revision changed. The picture
 is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
 the Octane Render view shows it (see below).
@@ -49,7 +60,7 @@ shows the same picture small.
 | `kit.toml` | manifest (API 2: Python part, commands, bridge folder permission) |
 | `python/octane_bridge/__init__.py` | the kit module: start/stop and the commands |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (unchanged from qkLiveBridge) |
+| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction) |
 | `octane/qkLiveBridge_start.lua` | starts the service in the open Octane project |
 | `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
 | `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |

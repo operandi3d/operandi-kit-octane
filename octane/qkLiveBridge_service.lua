@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.10"
+SVC.VERSION = "0.8.11"
 
 local PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
@@ -2056,9 +2056,18 @@ function OPS.environment(op)
     env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
     connect(env, "texture", imageNode(op.file))
     if op.power then setPin(env, "power", op.power) end
+  elseif op.kind == "color" then
+    -- one colour all round (Operandi's Constant and gradient environments)
+    if env and env:getProperties().type ~= octane.NT_ENV_TEXTURE then env:destroy(); env = nil end
+    env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
+    pcall(setPin, env, "texture", op.color or { 1, 1, 1 })
+    if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "daylight" then
     if env and env:getProperties().type ~= octane.NT_ENV_DAYLIGHT then env:destroy(); env = nil end
     env = env or ensure(octane.NT_ENV_DAYLIGHT, PFX .. "Environment")
+    if op.sundir then pcall(setPin, env, "sundir", op.sundir) end
+    if op.power then pcall(setPin, env, "power", op.power) end
+    if op.turbidity then pcall(setPin, env, "turbidity", op.turbidity) end
   end
   connect(renderTarget(), "environment", env)
 end

@@ -85,6 +85,10 @@ class Sync:
         op = ops.environment_op(snap.get("environment"))
         if self._changed("environment", op):
             out.append(op)
+        if "lights" in snap:        # an Operandi that lists its lights
+            op = ops.lights_op(snap["lights"])
+            if self._changed("lights", op):
+                out.append(op)
 
         items = []
         for m in snap.get("meshes") or []:
