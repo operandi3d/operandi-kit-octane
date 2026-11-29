@@ -6,7 +6,7 @@ api_version = 2
 licence = "MIT"
 authors = ["Leonard Billeke"]
 description = "Renders the Operandi scene live in Octane Standalone through Octane's own script service (see README.md)."
-homepage = "https://github.com/Hesekiel2517/operandi/tree/main/examples/kits/octane_bridge"
+homepage = "https://github.com/Hesekiel2517/octane-live-bridge"
 
 [python]
 path = "python"

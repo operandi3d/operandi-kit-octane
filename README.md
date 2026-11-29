@@ -8,6 +8,10 @@ Port of the Modo kit **qkLiveBridge 0.8.9** by Leonard Billeke
 (MIT). The Octane side is the same Lua service; the Operandi side is the
 engine rewritten against plain scene data.
 
+**Needs** an Operandi with kit API 2 and kit views (icons, pickers and
+drop-downs in a view's tool row). Install: Kit Manager > Install, pick
+this folder or its zip. Tests: `cd python && python3 -m unittest discover -s tests`.
+
 **Status: stage 2 (kit API 2).** The kit runs inside Operandi: turn it
 on, start the service in Octane, then `octane_bridge.live on:true`. Every
 0.1 s the live link reads `operandi.scene_snapshot()` (render camera,
