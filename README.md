@@ -17,6 +17,12 @@ navigate, at the render's width and the view's aspect; in Camera view, or
 with `octane_bridge.camera source:render`, Octane renders through the
 render camera instead.
 
+Replicators become Octane scatters (the source mesh once, a matrix per
+copy), Mesh Instances share one Octane mesh, and a shader's Visible to
+Camera and Cast Shadows off become an object layer. Mesh stacks,
+deformers and animation are rendered as they evaluate at the current
+frame; subdivision is baked at its render level.
+
 Lights and environment go along: area, point, spot, directional,
 cylinder and photometric lights become Octane lights (an area light an
 analytic quad or disk, a spot a volumetric spotlight, a directional light

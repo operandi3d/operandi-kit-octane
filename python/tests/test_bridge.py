@@ -115,6 +115,39 @@ class SyncTests(unittest.TestCase):
         batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, visible=False)]))
         self.assertEqual(batch, [{"op": "objects", "items": []}])
 
+    def test_an_instance_needs_no_geometry_of_its_own(self):
+        self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, revision="r1")]))
+        later = snapshot([{"id": 1, "world": IDENT, "revision": "r1"},
+                          {"id": 2, "world": moved(2), "revision": "r1", "instance_of": 1}])
+        self.assertEqual(self.sync.needs_geometry(later), [])
+        items = self.sync.collect(later)[-1]["items"]
+        self.assertEqual(items[0]["key"], items[1]["key"])
+
+    def test_a_replicator_is_one_scatter(self):
+        proto = dict(QUAD, id=1, world=IDENT, visible=False, revision="p")
+        s = snapshot([proto])
+        s["scatters"] = [{"id": "5|1", "source": 1, "matrices": [moved(1), moved(2), moved(3)]}]
+        self.assertEqual(self.sync.needs_geometry(dict(s, meshes=[{"id": 1, "visible": False,
+                                                                  "revision": "p"}])), [1],
+                         "a hidden prototype's geometry is asked for")
+        batch = self.sync.collect(s)
+        sc = [o for o in batch if o["op"] == "scatters"][0]["items"][0]
+        self.assertEqual(sc["id"], "5|1")
+        self.assertEqual(len(sc["matrices"]), 3)
+        self.assertEqual(sc["matrices"][2][0][3], 3)
+        objects = [o for o in batch if o["op"] == "objects"][0]
+        self.assertEqual(objects["items"], [], "the hidden prototype isn't placed itself")
+        self.assertEqual(self.sync.collect(s), [])
+
+    def test_render_flags_become_an_object_layer(self):
+        m = dict(QUAD, id=1, world=IDENT, render={"camera": False, "shadows": True})
+        item = self.sync.collect(snapshot([m]))[-1]["items"][0]
+        self.assertEqual(item["layer"], {"camera_visibility": False})
+        m2 = dict(m, render={"camera": True, "shadows": True})
+        batch = self.sync.collect(snapshot([m2]))
+        self.assertEqual(self.names(batch), ["objects"], "a layer change places it again")
+        self.assertNotIn("layer", batch[0]["items"][0])
+
     def test_batch_file_and_ack(self):
         gen = self.sync.push(snapshot([]))
         with open(os.path.join(self.ex.inbox, "%012d.json" % gen)) as f:

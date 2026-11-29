@@ -41,7 +41,8 @@ and send the newest state afterwards.
 | `material` | `tag`, `kind: "universal"`, `albedo` [r, g, b], `roughness`, `metallic`, `specular`, `opacity`, `albedoTex`, `roughnessTex`, `bumpTex`, `normalTex` (absolute image paths) | Universal material, wired to every mesh pin named `tag` |
 | `environment` | `kind: "texture"`, `file`, `power`; `kind: "color"`, `color` [r, g, b], `power` (service 0.8.11); or `kind: "daylight"`, `sundir`, `power`, `turbidity` | environment |
 | `lights` | `items`: [{`id`, `kind`, `matrix`, `emission` {`power`, `castShadows`}, `color`, `layer`, and per kind `size`, `radius`, `length`, `sundir`, `spot`, `cone`, `ies`, `pins`}] | the **full** list of lights; lights not listed are removed. Kinds the kit sends: `QUAD`, `DISK`, `SPHERE`, `TUBE` (analytic), `DIRLIGHT`, `VOLSPOT`, `PORTAL` |
-| `objects` | `items`: [{`id`, `key`, `file`, `matrix`, `subd`}] | the **full** list of placed objects; objects not listed are removed. `file` is relative to the bridge folder, `key` names the mesh node (same key, one node), `matrix` is 3x4 column-vector (translation in column 4) |
+| `objects` | `items`: [{`id`, `key`, `file`, `matrix`, `subd`, `layer`}] | the **full** list of placed objects; objects not listed are removed. `file` is relative to the bridge folder, `key` names the mesh node (same key, one node), `matrix` is 3x4 column-vector (translation in column 4) |
+| `scatters` | `items`: [{`id`, `key`, `file`, `subd`, `matrices`}] | the **full** list of scatters: one mesh, a 3x4 matrix per copy (Replicators); scatters not listed are removed |
 | `xform` | `items`: [{`id`, `matrix`}] | moves placed objects |
 | `visibility` | `items`: [{`id`, `on`}] | switches keyed visibility |
 | `render` | `action`: `pause`, `resume`, `restart` | render control |

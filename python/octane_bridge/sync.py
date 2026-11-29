@@ -28,32 +28,46 @@ class Sync:
         self.objects = None       # signature of the last object list
         self.xforms = {}          # id -> matrix
         self.mesh_keys = {}       # id -> (shape signature, key, file)
+        self.by_revision = {}     # shape signature -> (key, file): instances share one
 
     def needs_geometry(self, snap):
-        """Ids of the shown meshes whose shape this Sync hasn't written yet:
-        ask the scene for their geometry before collect()."""
+        """Ids of the meshes whose shape this Sync hasn't written yet (shown
+        ones and the sources of scatters): ask the scene for their geometry
+        before collect(). A shape another mesh already has (an instance)
+        needs none."""
+        sources = {sc.get("source") for sc in snap.get("scatters") or []}
         out = []
         for m in snap.get("meshes") or []:
-            if not m.get("visible", True) or "points" in m:
+            if "points" in m or not (m.get("visible", True) or m["id"] in sources):
+                continue
+            rev = m.get("revision")
+            if rev is not None and rev in self.by_revision:
                 continue
             cached = self.mesh_keys.get(m["id"])
-            if m.get("revision") is None or not cached or cached[0] != m["revision"]:
+            if rev is None or not cached or cached[0] != rev:
                 out.append(m["id"])
         return out
 
     def _mesh_file(self, m):
         """The mesh's OBJ, written once per content. The shape signature
-        avoids building the text again when only the place changed."""
+        avoids building the text again when only the place changed, and
+        lets instances of one mesh share its file."""
         shape = m.get("revision")
         cached = self.mesh_keys.get(m["id"])
         if shape is not None and cached and cached[0] == shape:
             return cached[1], cached[2]
+        if shape is not None and shape in self.by_revision and "points" not in m:
+            key, rel = self.by_revision[shape]
+            self.mesh_keys[m["id"]] = (shape, key, rel)
+            return key, rel
         if "points" not in m:
             raise ValueError("mesh %s: no geometry in the snapshot (see needs_geometry)" % m["id"])
         text, _tags = objfile.to_obj(m)
         key = objfile.content_key(text)
         rel = self.exchange.write_mesh(key, text)
         self.mesh_keys[m["id"]] = (shape, key, rel)
+        if shape is not None:
+            self.by_revision[shape] = (key, rel)
         return key, rel
 
     def _changed(self, name, op):
@@ -95,9 +109,13 @@ class Sync:
             if not m.get("visible", True):
                 continue
             key, rel = self._mesh_file(m)
-            items.append({"id": str(m["id"]), "key": key, "file": rel,
-                          "matrix": ops.octane_matrix(m["world"]), "subd": 0})
-        shape_sig = _sig([(o["id"], o["key"]) for o in items])
+            item = {"id": str(m["id"]), "key": key, "file": rel,
+                    "matrix": ops.octane_matrix(m["world"]), "subd": 0}
+            layer = ops.object_layer(m.get("render"))
+            if layer:
+                item["layer"] = layer
+            items.append(item)
+        shape_sig = _sig([(o["id"], o["key"], o.get("layer")) for o in items])
         if shape_sig != self.objects:
             self.objects = shape_sig
             out.append({"op": "objects", "items": items})
@@ -109,6 +127,19 @@ class Sync:
                 out.append({"op": "xform", "items": moved})
                 for o in moved:
                     self.xforms[o["id"]] = o["matrix"]
+        if "scatters" in snap:      # an Operandi that sends Replicators
+            meshes = {m["id"]: m for m in snap.get("meshes") or []}
+            scatters = []
+            for sc in snap["scatters"]:
+                src = meshes.get(sc.get("source"))
+                if src is None:
+                    continue
+                key, rel = self._mesh_file(src)
+                scatters.append({"id": sc["id"], "key": key, "file": rel, "subd": 0,
+                                 "matrices": [ops.octane_matrix(r) for r in sc["matrices"]]})
+            op = {"op": "scatters", "items": scatters}
+            if self._changed("scatters", op):
+                out.append(op)
         return out
 
     def push(self, snap):

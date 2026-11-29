@@ -92,6 +92,19 @@ _TEXTURES = (("albedo_tex", "albedoTex"), ("roughness_tex", "roughnessTex"),
              ("bump_tex", "bumpTex"), ("normal_tex", "normalTex"))
 
 
+def object_layer(render):
+    """The Octane object layer for a mesh's render flags (scene snapshot
+    `render`: camera, shadows), or None when they are Octane's defaults."""
+    if not render:
+        return None
+    layer = {}
+    if render.get("camera") is False:
+        layer["camera_visibility"] = False
+    if render.get("shadows") is False:
+        layer["shadow_visibility"] = False
+    return layer or None
+
+
 def material_op(tag, mat):
     """mat: albedo [r, g, b], roughness, metallic, specular, opacity and
     optional image paths albedo_tex, roughness_tex, bump_tex, normal_tex.
