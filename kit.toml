@@ -38,13 +38,13 @@ label = "Export ORBX"
 description = "Packs the scene in Octane as an ORBX file at path; animation:true samples the scene's time range into it."
 args = ["path", "optimize", "animation"]
 
-[[command]]
+[[python.command]]
 name = "animation"
 label = "Animation Live"
 description = "on:true samples the time range into Octane, so scrubbing and playing only send the time; on:false stops."
 args = ["on"]
 
-[[command]]
+[[python.command]]
 name = "motionblur"
 label = "Motion Blur"
 description = "shutter: frames (0 = off), alignment: before, center or after."
@@ -55,6 +55,18 @@ name = "camera"
 label = "Camera"
 description = "source:view renders through the 3D view and follows it while you navigate; source:render uses the render camera."
 args = ["source"]
+
+[[python.command]]
+name = "showPass"
+label = "Show Pass"
+description = "The pass the render view shows: name:next, previous, beauty or a pass's name (Render Outputs become Octane passes)."
+args = ["name"]
+
+[[python.command]]
+name = "color"
+label = "Colour Management"
+description = "OCIO view (Display: View), look and a LUT file over Octane's picture; without arguments the panel's values."
+args = ["view", "look", "lut", "strength"]
 
 [[python.command]]
 name = "region"
@@ -137,6 +149,28 @@ label = "Camera Follows 3D View"
 kind = "check"
 default = true
 
+[[panel.field]]
+key = "ocioView"
+label = "OCIO View"
+kind = "text"
+default = ""
+
+[[panel.field]]
+key = "ocioLook"
+label = "OCIO Look"
+kind = "text"
+default = ""
+
+[[panel.field]]
+key = "lut"
+label = "LUT File"
+kind = "text"
+default = ""
+
+[[panel.button]]
+label = "Apply Colour"
+command = "octane_bridge.color"
+
 [[panel.button]]
 label = "Connect (Live On)"
 command = "octane_bridge.live on:true"
@@ -206,3 +240,11 @@ command = "octane_bridge.render action:resume"
 [[view.button]]
 label = "Restart"
 command = "octane_bridge.render action:restart"
+
+[[view.button]]
+label = "Beauty"
+command = "octane_bridge.showPass name:beauty"
+
+[[view.button]]
+label = "Next Pass"
+command = "octane_bridge.showPass name:next"

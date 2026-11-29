@@ -48,6 +48,10 @@ and send the newest state afterwards.
 | `animate` | `file` (an animation file in the bridge folder), `t`; none: clears the animators | Octane's animators from the samples (format in the service, "animation"): moving objects, camera pins, lights, bending meshes (an OBJ per sample), Replicator copies |
 | `time` | `t` (seconds) | Octane's time: with the animators, the frame shown |
 | `motionblur` | `shutter` (frames, 0 = off), `alignment` (1 before, 2 centred, 3 after), `fps` | Octane's animation settings on the render target |
+| `aovs` | `on`, `values` {`renderPass<Name>`: true, `Z_depth_max`, `aodist`} | Octane render AOVs (`renderPassZDepth` is `NT_AOV_Z_DEPTH`, and so on); the service lists them in `out/aovs.json` |
+| `display` | `id` (0 = beauty) | the pass shown and saved as `out/frame.png` |
+| `ocio` | `view` ("Display: View"), `look`, `force` | Octane's imager OCIO view and look |
+| `lut` | `file` (empty: none), `strength` | a custom LUT on the imager |
 | `render` | `action`: `pause`, `resume`, `restart` | render control |
 | `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX) | packs an ORBX (identical meshes and textures merged) |
 

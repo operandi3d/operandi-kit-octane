@@ -113,6 +113,10 @@ class Sync:
         op = ops.environment_op(snap.get("environment"))
         if self._changed("environment", op):
             out.append(op)
+        if "outputs" in snap:       # Render Outputs -> Octane render passes
+            op = ops.aovs_op(snap["outputs"])
+            if self._changed("aovs", op):
+                out.append(op)
         if "lights" in snap:        # an Operandi that lists its lights
             op = ops.lights_op(snap["lights"])
             if self._changed("lights", op):

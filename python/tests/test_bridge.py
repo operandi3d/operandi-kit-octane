@@ -213,5 +213,73 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(ops.environment_op(None), {"op": "environment", "kind": "daylight"})
 
 
+class PassTests(unittest.TestCase):
+    def test_render_outputs_become_octane_passes(self):
+        op = ops.aovs_op([{"effect": "Final Color"}, {"effect": "Depth", "max_depth": 20.0},
+                          {"effect": "Cryptomatte", "cryptomatte": "Material"},
+                          {"effect": "Dpdu"}])
+        self.assertTrue(op["on"])
+        self.assertEqual(op["values"], {"renderPassZDepth": True, "Z_depth_max": 20.0,
+                                        "renderPassCryptomatteMaterialNodeName": True})
+        self.assertEqual(ops.unmapped_outputs([{"effect": "Dpdu"}, {"effect": "Alpha"}]), ["Dpdu"])
+
+    def test_only_final_color_turns_the_passes_off(self):
+        self.assertEqual(ops.aovs_op([{"effect": "Final Color"}]),
+                         {"op": "aovs", "on": False, "values": {}})
+
+    def test_sync_sends_passes_when_they_change(self):
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            sync = Sync(Exchange(tmp.name))
+            s = snapshot([])
+            s["outputs"] = [{"effect": "Final Color"}]
+            self.assertIn("aovs", [o["op"] for o in sync.collect(s)])
+            self.assertEqual(sync.collect(s), [])
+            s["outputs"].append({"effect": "Depth"})
+            self.assertEqual([o["op"] for o in sync.collect(s)], ["aovs"])
+        finally:
+            tmp.cleanup()
+
+    def test_show_pass_picks_by_name_and_steps(self):
+        import octane_bridge as kit
+        from octane_bridge import Live
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            kit._live = Live(None, Exchange(tmp.name))
+            ex = kit._live.exchange
+            with open(os.path.join(ex.out, "aovs.json"), "w") as f:
+                json.dump({"passes": [{"id": 0, "name": "Beauty"}, {"id": 1003, "name": "Z-depth"}],
+                           "display": 0}, f)
+            kit.showPass("next")
+            kit.showPass("z-depth")
+            kit.showPass("beauty")
+            sent = []
+            for name in sorted(os.listdir(ex.inbox)):
+                with open(os.path.join(ex.inbox, name)) as f:
+                    sent += json.load(f)["ops"]
+            self.assertEqual([o["id"] for o in sent], [1003, 1003, 0])
+        finally:
+            kit._live = None
+            tmp.cleanup()
+
+    def test_colour_sends_ocio_and_lut(self):
+        import octane_bridge as kit
+        from octane_bridge import Live
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            kit._live = Live(None, Exchange(tmp.name))
+            kit.color(view="ACES: sRGB", look="", lut="")
+            ex = kit._live.exchange
+            name = sorted(os.listdir(ex.inbox))[-1]
+            with open(os.path.join(ex.inbox, name)) as f:
+                sent = json.load(f)["ops"]
+            self.assertEqual(sent[0], {"op": "ocio", "view": "ACES: sRGB", "look": ""})
+            self.assertEqual(sent[1]["op"], "lut")
+            self.assertEqual(sent[1]["file"], "")
+        finally:
+            kit._live = None
+            tmp.cleanup()
+
+
 if __name__ == "__main__":
     unittest.main()

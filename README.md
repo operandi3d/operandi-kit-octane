@@ -23,6 +23,14 @@ Camera and Cast Shadows off become an object layer. Mesh stacks,
 deformers and animation are rendered as they evaluate at the current
 frame; subdivision is baked at its render level.
 
+**Passes and colour.** The Shader Tree's Render Outputs become Octane
+render passes (Depth, normals, diffuse, reflection, refraction, emitters,
+AO, motion vectors, UVs, Cryptomatte and more; material-value outputs
+have no Octane pass). The render view's Beauty and Next Pass buttons, or
+`octane_bridge.showPass name:<pass>`, pick the pass it shows. The panel's
+OCIO View ("Display: View" as in Octane's preferences), OCIO Look and LUT
+File apply with Apply Colour (`octane_bridge.color`).
+
 **Animation.** `octane_bridge.animation on:true` (Kits > Octane >
 Animation Live On) samples the scene's time range into Octane's
 animators: scrubbing and playing then send only the time. An edit clears
@@ -58,6 +66,8 @@ the Octane Render view shows it (see below).
 | `octane_bridge.render action:pause\|resume\|restart` | render control |
 | `octane_bridge.export path:<file.orbx> animation:true\|false` | packs an ORBX in Octane, animated over the time range |
 | `octane_bridge.animation on:true\|false` | Animation Live |
+| `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
+| `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |
 | `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
 | `octane_bridge.camera source:view\|render` | camera follows the 3D view (default) or is the render camera; also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |

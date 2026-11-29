@@ -233,3 +233,61 @@ def lights_op(lights):
     items = [e for e in (light_entry(l) for l in lights or []) if e is not None]
     items.sort(key=lambda e: e["id"])
     return {"op": "lights", "items": items}
+
+
+# -- render passes (Operandi's Render Outputs as Octane render AOVs) --------
+
+# Render Output type -> the pass name the service turns into an Octane
+# render AOV ("renderPass<Name>", PROTOCOL.md `aovs`). Types Octane has no
+# pass for (Alpha: the beauty carries it; material values) are left out.
+PASSES = {
+    "Depth": "ZDepth",
+    "Shading Normal": "ShadingNormal",
+    "Geometric Normal": "GeometricNormal",
+    "Diffuse Shading (Total)": "Diffuse",
+    "Diffuse Shading (Direct)": "DiffuseDirect",
+    "Diffuse Shading (Indirect)": "DiffuseIndirect",
+    "Specular Shading": "Reflection",
+    "Reflection Shading": "Reflection",
+    "Transparent Shading": "Refraction",
+    "Subsurface Shading": "SSS",
+    "Luminous Shading": "Emitters",
+    "Diffuse Color": "DiffuseFilter",
+    "Ambient Occlusion": "AmbientOcclusion",
+    "Object Coordinates": "Position",
+    "Motion Vector": "MotionVector",
+    "UV Coordinates": "UvCoordinates",
+    "Roughness": "Roughness",
+    "Illumination (Direct)": "DiffuseDirect",
+    "Illumination (Indirect)": "DiffuseIndirect",
+    "Illumination (Total)": "Diffuse",
+    "Segment ID": "ObjectId",
+}
+CRYPTOMATTE = {"Object": "CryptomatteObjectNodeName", "Material": "CryptomatteMaterialNodeName",
+               "Asset": "CryptomatteObjectNode"}
+
+
+def aovs_op(outputs):
+    """The `aovs` op for the scene's Render Outputs: a render AOV per
+    output Octane has a pass for; none turns the passes off."""
+    values = {}
+    for o in outputs or []:
+        effect = o.get("effect")
+        name = PASSES.get(effect)
+        if effect == "Cryptomatte":
+            name = CRYPTOMATTE.get(o.get("cryptomatte"), "CryptomatteObjectNodeName")
+        if not name:
+            continue
+        values["renderPass" + name] = True
+        if effect == "Depth" and o.get("max_depth"):
+            values["Z_depth_max"] = float(o["max_depth"])
+        if effect == "Ambient Occlusion" and o.get("occlusion_range"):
+            values["aodist"] = float(o["occlusion_range"])
+    return {"op": "aovs", "on": bool(values), "values": values}
+
+
+def unmapped_outputs(outputs):
+    """The Render Output types Octane gets no pass for (to say so once)."""
+    return sorted({o.get("effect") for o in outputs or []
+                   if o.get("effect") not in PASSES and o.get("effect") not in
+                   ("Final Color", "Alpha", "Cryptomatte")})

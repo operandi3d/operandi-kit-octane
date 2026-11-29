@@ -227,6 +227,71 @@ def motionblur(shutter="0.5", alignment="center"):
     print("Octane: motion blur %s" % ("%.2f frames, %s" % (frames, alignment) if frames else "off"))
 
 
+def _passes(link):
+    """Octane's passes as the service lists them (out/aovs.json)."""
+    import json
+    import os
+    try:
+        with open(os.path.join(link.exchange.out, "aovs.json")) as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return [{"id": 0, "name": "Beauty"}], 0
+    return doc.get("passes") or [{"id": 0, "name": "Beauty"}], doc.get("display", 0)
+
+
+def showPass(name="next"):
+    """The pass the render view shows: next, previous, beauty or a pass's
+    name (the Render Outputs of the Shader Tree become Octane's passes)."""
+    link = _need_live()
+    passes, shown = _passes(link)
+    ids = [p["id"] for p in passes]
+    if name in ("next", "previous"):
+        at = ids.index(shown) if shown in ids else 0
+        at = (at + (1 if name == "next" else -1)) % len(ids)
+        chosen = passes[at]
+    elif name.lower() == "beauty":
+        chosen = passes[0]
+    else:
+        chosen = next((p for p in passes if p["name"].lower() == name.lower()), None)
+        if chosen is None:
+            import operandi
+            raise operandi.CommandError("No pass %s; Octane has: %s"
+                                        % (name, ", ".join(p["name"] for p in passes)))
+    link.send({"op": "display", "id": chosen["id"]})
+    print("Octane: showing %s" % chosen["name"])
+
+
+def _panel_text(key):
+    import operandi
+    panel_get = getattr(operandi, "panel_get", None)
+    if panel_get is None:
+        return ""
+    try:
+        value = panel_get("octane_bridge.live", key)
+    except Exception:
+        return ""
+    return value if isinstance(value, str) else ""
+
+
+def color(view=None, look=None, lut=None, strength="1"):
+    """Octane's colour management: an OCIO view ("Display: View", as in
+    Octane's preferences), a look, and a LUT file over the picture (empty:
+    none). Without arguments the panel's values."""
+    import os
+    link = _need_live()
+    view = _panel_text("ocioView") if view is None else view
+    look = _panel_text("ocioLook") if look is None else look
+    lut = _panel_text("lut") if lut is None else lut
+    ops_ = [{"op": "ocio", "view": view, "look": look}]
+    path = os.path.abspath(os.path.expanduser(lut)) if lut else ""
+    if path and not os.path.isfile(path):
+        print("Octane: no LUT file at %s" % path)
+        path = ""
+    ops_.append({"op": "lut", "file": path, "strength": float(strength)})
+    link.exchange.send(ops_)
+    print("Octane: OCIO view %s, look %s, LUT %s" % (view or "(none)", look or "(none)", path or "(none)"))
+
+
 def status():
     link = _need_live()
     ex = link.exchange
