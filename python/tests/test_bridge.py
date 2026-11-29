@@ -64,6 +64,10 @@ class OpsTests(unittest.TestCase):
         self.assertEqual(op["aperture"], 0.0)
 
     def test_missing_texture_left_out(self):
+        op = ops.material_op("a", {"albedo_osl": "shader OperandiTexture() {}",
+                                   "albedo": [1, 0, 0]})
+        self.assertEqual(op["albedoOsl"], "shader OperandiTexture() {}")
+        self.assertNotIn("roughnessOsl", op)
         op = ops.material_op("a", {"albedo_tex": "/nowhere/x.png"})
         self.assertNotIn("albedoTex", op)
 

@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.11"
+SVC.VERSION = "0.8.12"
 
 local PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
@@ -1038,6 +1038,31 @@ local function imageNode(path, linear)
   return t
 end
 
+-- An OSL texture node with Operandi's shader for one material input
+-- (scene snapshot `albedo_osl`...): compiled again only when the code changes.
+local function oslNode(tag, slot, code)
+  local name = PFX .. "osl " .. tag .. " " .. slot
+  local t = find(name)
+  if t and t:getProperties().type ~= octane.NT_TEX_OSL then t:destroy(); t = nil end
+  t = t or ensure(octane.NT_TEX_OSL, name)
+  local okC, cur = pcall(t.getAttribute, t, "shaderCode")
+  if not (okC and cur == code) then
+    local ok, err = pcall(t.setAttribute, t, "shaderCode", code, true)
+    if not ok then logError("OSL " .. tag .. " " .. slot .. ": " .. tostring(err)) end
+  end
+  local okE, errs = pcall(t.getAttribute, t, "errors")
+  if okE and errs and errs ~= "" then
+    logError("OSL " .. tag .. " " .. slot .. ": " .. tostring(errs):sub(1, 300))
+  end
+  return t
+end
+
+-- The OSL node of an input that no longer has one goes.
+local function dropOsl(tag, slot)
+  local t = find(PFX .. "osl " .. tag .. " " .. slot)
+  if t then t:destroy() end
+end
+
 -- Names of all items directly in the scene graph.
 -- Ids of all items directly in the scene graph (to find what a copy added).
 local function rootNames()
@@ -1981,10 +2006,14 @@ function OPS.material(op)
     m = find(name)
     if m and m:getProperties().type ~= octane.NT_MAT_UNIVERSAL then m:destroy(); m = nil end
     m = m or ensure(octane.NT_MAT_UNIVERSAL, name)
-    if op.albedoTex then connect(m, "albedo", imageNode(op.albedoTex))
+    if op.albedoOsl then connect(m, "albedo", oslNode(op.tag, "albedo", op.albedoOsl))
+    elseif op.albedoTex then connect(m, "albedo", imageNode(op.albedoTex))
     elseif op.albedo then setPin(m, "albedo", op.albedo) end
-    if op.roughnessTex then connect(m, "roughness", imageNode(op.roughnessTex, true))
+    if not op.albedoOsl then dropOsl(op.tag, "albedo") end
+    if op.roughnessOsl then connect(m, "roughness", oslNode(op.tag, "roughness", op.roughnessOsl))
+    elseif op.roughnessTex then connect(m, "roughness", imageNode(op.roughnessTex, true))
     elseif op.roughness then setPin(m, "roughness", op.roughness) end
+    if not op.roughnessOsl then dropOsl(op.tag, "roughness") end
     if op.metallic then setPin(m, "metallic", op.metallic) end
     if op.specular then setPin(m, "specular", op.specular) end
     if op.opacity then setPin(m, "opacity", op.opacity) end

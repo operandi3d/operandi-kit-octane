@@ -108,7 +108,8 @@ def object_layer(render):
 def material_op(tag, mat):
     """mat: albedo [r, g, b], roughness, metallic, specular, opacity and
     optional image paths albedo_tex, roughness_tex, bump_tex, normal_tex.
-    Missing images are left out (Octane would stop at a missing file)."""
+    Missing images are left out (Octane would stop at a missing file).
+    albedo_osl, roughness_osl: OSL shader code, used before the image."""
     op = {"op": "material", "tag": pin_name(tag), "kind": "universal"}
     for key in ("roughness", "metallic", "specular", "opacity"):
         if key in mat:
@@ -119,6 +120,11 @@ def material_op(tag, mat):
         path = mat.get(ours)
         if path and os.path.isfile(path):
             op[theirs] = os.path.realpath(path)
+    # Procedurals, blends, images through a Texture Locator: an OSL texture
+    # shader written by Operandi (the service compiles it in an OSL node).
+    for ours, theirs in (("albedo_osl", "albedoOsl"), ("roughness_osl", "roughnessOsl")):
+        if mat.get(ours):
+            op[theirs] = mat[ours]
     return op
 
 

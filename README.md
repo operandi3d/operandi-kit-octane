@@ -69,6 +69,14 @@ the other Environment Materials one colour all round (a gradient is
 averaged; Octane has no gradient environment). The colour environment and
 the daylight's sun need the service 0.8.11 from this folder: run
 qkLiveBridge_start again in Octane after updating.
+
+Operandi's own procedural textures (Checker, Grid, Dots, Noise, Cellular,
+Wood, Ripples, Weave, Gabor, Poisson Cells), layer blends, gradients and
+images through a Texture Locator go to Octane as an OSL texture node in
+the base colour and roughness: Operandi writes the shader from the same
+evaluated shader tree the viewport draws (`shader_osl.rs`). Graph layers'
+node sums aren't written yet; those inputs keep their plain colour.
+Needs the service 0.8.12.
 Geometry is only read again for meshes whose revision changed. The picture
 is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
 the Octane Render view shows it (see below).
@@ -108,7 +116,7 @@ shows the same picture small.
 | `kit.toml` | manifest (API 2: Python part, commands, bridge folder permission) |
 | `python/octane_bridge/__init__.py` | the kit module: start/stop and the commands |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction) |
+| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures) |
 | `octane/qkLiveBridge_start.lua` | starts the service in the open Octane project |
 | `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
 | `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |
