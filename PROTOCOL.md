@@ -52,6 +52,7 @@ and send the newest state afterwards.
 | `display` | `id` (0 = beauty) | the pass shown and saved as `out/frame.png` |
 | `ocio` | `view` ("Display: View"), `look`, `force` | Octane's imager OCIO view and look |
 | `lut` | `file` (empty: none), `strength` | a custom LUT on the imager |
+| `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples) | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`} |
 | `render` | `action`: `pause`, `resume`, `restart` | render control |
 | `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX) | packs an ORBX (identical meshes and textures merged) |
 

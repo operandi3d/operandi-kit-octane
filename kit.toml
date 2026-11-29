@@ -13,7 +13,9 @@ path = "python"
 
 [permissions]
 # The bridge folder the Octane service reads and writes (PROTOCOL.md).
-folders = ["{cache}/OctaneRender/qkLiveBridge"]
+folders = ["{cache}/OctaneRender/qkLiveBridge", "{documents}/Octane Renders"]
+# octane_bridge.launch starts Octane with the service.
+programs = ["Octane Standalone"]
 
 [[python.command]]
 name = "live"
@@ -69,6 +71,28 @@ description = "OCIO view (Display: View), look and a LUT file over Octane's pict
 args = ["view", "look", "lut", "strength"]
 
 [[python.command]]
+name = "renderAnimation"
+label = "Render Animation"
+description = "Renders frames start..end (seconds) in Octane to files at path (# for the frame number; png, exr, tif or jpg), samples per frame."
+args = ["path", "start", "end", "step", "samples"]
+
+[[python.command]]
+name = "stopRender"
+label = "Stop Render"
+description = "Stops the animation render."
+
+[[python.command]]
+name = "launch"
+label = "Start Octane"
+description = "Starts Octane Standalone with the bridge service; headless:true without its window."
+args = ["headless"]
+
+[[python.command]]
+name = "quitOctane"
+label = "Quit Octane"
+description = "Asks an Octane started without a window to quit."
+
+[[python.command]]
 name = "region"
 label = "Render Region"
 description = "Renders only x0..x1, y0..y1 of the picture (0..1 from its top left); no arguments renders all of it."
@@ -82,7 +106,20 @@ description = "Whether the Octane service runs, the live link's state and where 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
 [[menu]]
+path = "Octane/Start Octane"
+command = "octane_bridge.launch"
+
+[[menu]]
+path = "Octane/Start Octane Without Window"
+command = "octane_bridge.launch headless:true"
+
+[[menu]]
+path = "Octane/Quit Octane (Without Window)"
+command = "octane_bridge.quitOctane"
+
+[[menu]]
 path = "Octane/Live Link On"
+separator_before = true
 command = "octane_bridge.live on:true"
 
 [[menu]]
@@ -125,6 +162,11 @@ path = "Octane/Motion Blur Off"
 command = "octane_bridge.motionblur shutter:0"
 
 [[menu]]
+path = "Octane/Stop Animation Render"
+command = "octane_bridge.stopRender"
+separator_before = true
+
+[[menu]]
 path = "Octane/Status"
 command = "octane_bridge.status"
 
@@ -148,6 +190,30 @@ key = "follow"
 label = "Camera Follows 3D View"
 kind = "check"
 default = true
+
+[[panel.field]]
+key = "octaneApp"
+label = "Octane Program"
+kind = "text"
+default = ""
+
+[[panel.field]]
+key = "renderPath"
+label = "Animation Files"
+kind = "text"
+default = "~/Documents/Octane Renders/frame.####.png"
+
+[[panel.button]]
+label = "Start Octane"
+command = "octane_bridge.launch"
+
+[[panel.button]]
+label = "Render Animation"
+command = "octane_bridge.renderAnimation"
+
+[[panel.button]]
+label = "Stop Render"
+command = "octane_bridge.stopRender"
 
 [[panel.field]]
 key = "ocioView"

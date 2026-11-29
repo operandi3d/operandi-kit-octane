@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
+
+from octane_bridge import Exchange, Live, octane_app  # noqa: E402
+from octane_bridge.render_job import RenderJob, frame_path  # noqa: E402
+from test_animation import TimeScene  # noqa: E402
+
+
+class FramePathTests(unittest.TestCase):
+    def test_hashes_take_the_number(self):
+        self.assertTrue(frame_path("/r/shot.####.exr", 7).endswith("/r/shot.0007.exr"))
+
+    def test_without_hashes_a_number_goes_before_the_extension(self):
+        self.assertTrue(frame_path("/r/shot.png", 12).endswith("/r/shot_0012.png"))
+
+
+class RenderJobTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.ex = Exchange(os.path.join(self.tmp.name, "bridge"))
+        open(os.path.join(self.ex.out, "heartbeat"), "w").close()
+        self.scene = TimeScene()
+        self.live = Live(self.scene, self.ex)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def sent(self):
+        ops = []
+        for name in sorted(os.listdir(self.ex.inbox)):
+            with open(os.path.join(self.ex.inbox, name)) as f:
+                ops += json.load(f)["ops"]
+        return ops
+
+    def save(self, op, ok=True):
+        with open(os.path.join(self.ex.out, "saved.json"), "w") as f:
+            json.dump({"id": op["id"], "path": op["path"], "ok": ok}, f)
+
+    def test_frames_go_one_after_the_other(self):
+        pattern = os.path.join(self.tmp.name, "out", "f.##.png")
+        job = RenderJob(self.live, pattern, start=0.0, end=2 / 24.0, samples=64)
+        self.assertTrue(job.tick())
+        first = self.sent()
+        names = [o["op"] for o in first]
+        self.assertEqual(names[:2], ["settings", "camera"])
+        self.assertEqual(first[0]["maxSamples"], 64)
+        self.assertEqual(first[0]["res"], [640, 480], "full size")
+        self.assertIn("animate", names)
+        save = [o for o in first if o["op"] == "saveimage"][0]
+        self.assertTrue(save["path"].endswith("f.00.png"))
+        self.assertEqual(save["when"], "done")
+        self.assertTrue(job.tick(), "waits for the frame")
+        self.assertEqual(len(self.sent()), len(first))
+        self.save(save)
+        self.assertTrue(job.tick())
+        nxt = self.sent()[len(first):]
+        self.assertEqual(nxt[0], {"op": "time", "t": 1 / 24.0})
+        self.save(nxt[1])
+        job.tick()
+        self.save(self.sent()[-1])
+        self.assertFalse(job.tick(), "three frames, done")
+        self.assertEqual(len(job.saved), 3)
+        self.assertEqual(self.sent()[-1], {"op": "animate"}, "the live scene comes back")
+        self.assertTrue(job.done and job.error is None)
+
+    def test_a_failed_save_stops_the_job(self):
+        job = RenderJob(self.live, os.path.join(self.tmp.name, "f.png"), start=0.0, end=0.0)
+        job.tick()
+        save = [o for o in self.sent() if o["op"] == "saveimage"][0]
+        self.save(save, ok=False)
+        self.assertFalse(job.tick())
+        self.assertIn("couldn't save", job.note)
+
+
+class LaunchTests(unittest.TestCase):
+    def test_the_command_line_runs_the_kits_start_script(self):
+        script = octane_app.start_script()
+        self.assertTrue(script and script.endswith("qkLiveBridge_start.lua"))
+        self.assertEqual(octane_app.command("/Applications/Octane X.app", script, False),
+                         ["open", "-a", "/Applications/Octane X.app", "--args", "--script", script])
+        self.assertEqual(octane_app.command("/opt/octane/octane", script, True),
+                         ["/opt/octane/octane", "--no-gui", "--script", script, "-a", "headless"])
+
+    def test_a_missing_program_is_said(self):
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            ex = Exchange(tmp.name)
+            msg = octane_app.launch(ex, configured=os.path.join(tmp.name, "nothing"))
+            self.assertTrue("not found" in msg or "runs without" in msg, msg)
+        finally:
+            tmp.cleanup()
+
+
+if __name__ == "__main__":
+    unittest.main()

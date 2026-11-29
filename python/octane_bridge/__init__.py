@@ -19,6 +19,7 @@ TICK = 0.1          # seconds between live ticks (the camera follows the view)
 _kit = None
 _live = None
 _timer = None
+_job = None         # a RenderJob while an animation renders
 
 
 class _Scene:
@@ -37,6 +38,8 @@ class _Scene:
 
 
 def _status_text():
+    if _job is not None:
+        return "Octane: " + _job.note
     if _timer is None:
         return "Live link off"
     text = "Live link on"
@@ -104,6 +107,20 @@ def _panel_follow():
 
 
 def _tick():
+    global _job
+    if _job is not None:
+        try:
+            running = _job.tick()
+        except Exception as e:
+            _job.stop(str(e))
+            running = False
+        if not running:
+            print("Octane: " + _job.note)
+            _show_status()
+            _job = None
+        elif _job.index >= 0:
+            _show_status()
+        return
     try:
         follow = _panel_follow()
         if follow is not None:
@@ -290,6 +307,60 @@ def color(view=None, look=None, lut=None, strength="1"):
     ops_.append({"op": "lut", "file": path, "strength": float(strength)})
     link.exchange.send(ops_)
     print("Octane: OCIO view %s, look %s, LUT %s" % (view or "(none)", look or "(none)", path or "(none)"))
+
+
+def renderAnimation(path=None, start=None, end=None, step="1", samples=None):
+    """Renders frames start..end (seconds; the scene's range when left out)
+    in Octane to files at path: a run of # takes the frame number
+    (renders/shot.####.exr), else _#### goes before the extension; the
+    extension picks the format (png, exr, tif, jpg); without path the
+    panel's Animation Files. samples: per frame (the render's own when
+    left out). The live link pauses meanwhile."""
+    global _job
+    import operandi
+    from .render_job import RenderJob, format_of, frame_path
+    if _job is not None:
+        raise operandi.CommandError("An animation is rendering: octane_bridge.stopRender first")
+    path = path or _panel_text("renderPath") or "~/Documents/Octane Renders/frame.####.png"
+    if format_of(frame_path(path, 0)) is None:
+        raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
+    link = _need_live()
+    if not link.exchange.service_alive():
+        raise operandi.CommandError("Octane isn't listening: Kits > Octane > Start Octane first")
+    as_float = lambda v: None if v in (None, "") else float(v)
+    _job = RenderJob(link, path, as_float(start), as_float(end), int(step or 1),
+                     int(samples) if samples else None)
+    if _timer is None:
+        live("true")
+    print("Octane: rendering %d frames to %s" % (len(_job.times), frame_path(path, 0)))
+    _show_status()
+
+
+def stopRender():
+    """Stops the animation render after the frame Octane is on."""
+    global _job
+    if _job is None:
+        print("Octane: no animation is rendering")
+        return
+    _job.stop("stopped")
+    print("Octane: " + _job.note)
+    _job = None
+    _show_status()
+
+
+def launch(headless="false"):
+    """Starts Octane Standalone with the bridge service (headless:true
+    without its window). The panel's Octane Program names the program when
+    it isn't found."""
+    from . import octane_app
+    link = _need_live()
+    print("Octane: " + octane_app.launch(link.exchange, _flag(headless), _panel_text("octaneApp")))
+
+
+def quitOctane():
+    """Asks an Octane started without a window to quit."""
+    from . import octane_app
+    print("Octane: " + octane_app.quit_headless(_need_live().exchange))
 
 
 def status():

@@ -23,6 +23,22 @@ Camera and Cast Shadows off become an object layer. Mesh stacks,
 deformers and animation are rendered as they evaluate at the current
 frame; subdivision is baked at its render level.
 
+**Starting Octane.** Kits > Octane > Start Octane (`octane_bridge.launch`)
+starts Octane Standalone with the kit's own `qkLiveBridge_start.lua`, so
+the service runs without the Script menu; Start Octane Without Window
+runs it headless (the render view still shows the picture) and Quit
+Octane ends that one. The newest Octane in the usual places is used, or
+the panel's Octane Program. The kit declares this under `[permissions]
+programs`.
+
+**Rendering an animation.** The panel's Render Animation
+(`octane_bridge.renderAnimation path:<files> start: end: step: samples:`)
+renders the time range frame by frame at full size to the panel's
+Animation Files (a run of # takes the frame number; png, exr, tif or
+jpg), through the render camera; each frame is saved once it has all its
+samples. The live link pauses meanwhile and the status line counts the
+frames; Stop Render ends it.
+
 **Passes and colour.** The Shader Tree's Render Outputs become Octane
 render passes (Depth, normals, diffuse, reflection, refraction, emitters,
 AO, motion vectors, UVs, Cryptomatte and more; material-value outputs
@@ -66,6 +82,8 @@ the Octane Render view shows it (see below).
 | `octane_bridge.render action:pause\|resume\|restart` | render control |
 | `octane_bridge.export path:<file.orbx> animation:true\|false` | packs an ORBX in Octane, animated over the time range |
 | `octane_bridge.animation on:true\|false` | Animation Live |
+| `octane_bridge.launch headless:true\|false` / `octane_bridge.quitOctane` | start Octane with the service / quit a headless one |
+| `octane_bridge.renderAnimation path: start: end: step: samples:` / `octane_bridge.stopRender` | renders the animation to files |
 | `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
 | `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |
 | `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
