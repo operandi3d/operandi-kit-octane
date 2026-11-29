@@ -3,7 +3,7 @@
 """Octane Live Bridge, the kit (kit API 2): Operandi's half of the bridge.
 
 Operandi imports this module when the kit is turned on and calls
-start(kit); each [[command]] in kit.toml calls the function of the same
+start(kit); each [[python.command]] in kit.toml calls the function of the same
 name here, on Operandi's turn. The live link is a timer (operandi.every)
 that reads operandi.scene_snapshot() and writes batches to the bridge
 folder the Octane service reads (PROTOCOL.md).
@@ -94,7 +94,7 @@ def _tick():
             _show_status()
 
 
-# -- commands (kit.toml [[command]]) -----------------------------------------
+# -- commands (kit.toml [[python.command]]) -----------------------------------------
 
 def live(on="true"):
     global _timer

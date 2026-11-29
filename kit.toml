@@ -15,30 +15,30 @@ path = "python"
 # The bridge folder the Octane service reads and writes (PROTOCOL.md).
 folders = ["{cache}/OctaneRender/qkLiveBridge"]
 
-[[command]]
+[[python.command]]
 name = "live"
 label = "Live"
 description = "on:true sends the scene to Octane and keeps it in step; on:false stops."
 args = ["on"]
 
-[[command]]
+[[python.command]]
 name = "sync"
 label = "Sync"
 description = "Sends the whole scene again (after opening another Octane project)."
 
-[[command]]
+[[python.command]]
 name = "render"
 label = "Render"
 description = "action:pause, resume or restart the render in Octane."
 args = ["action"]
 
-[[command]]
+[[python.command]]
 name = "export"
 label = "Export ORBX"
 description = "Packs the scene in Octane as an ORBX file at path."
 args = ["path", "optimize"]
 
-[[command]]
+[[python.command]]
 name = "status"
 label = "Status"
 description = "Whether the Octane service runs, the live link's state and where the picture is."
