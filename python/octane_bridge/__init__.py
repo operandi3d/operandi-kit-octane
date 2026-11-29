@@ -127,6 +127,7 @@ def _tick():
         if follow is not None:
             _live.follow = follow
         _live.tick()
+        _write_view()
     except Exception as e:          # keep the timer; say what went wrong once
         msg = "Octane: %s" % e
         if _live.note != msg:
@@ -141,6 +142,8 @@ def live(on="true"):
     global _timer
     import operandi
     link = _need_live()
+    if str(on).lower() == "toggle":
+        on = "false" if _timer is not None else "true"
     if _flag(on):
         if _timer is None:
             link.resend()
@@ -152,6 +155,7 @@ def live(on="true"):
         stop()
         print("Octane: live link off")
     _show_status()
+    _write_view()
 
 
 def sync():
@@ -162,10 +166,14 @@ def sync():
 
 
 def render(action="restart"):
+    """action: pause, resume, restart, or toggle (pause or resume)."""
+    link = _need_live()
+    if action == "toggle":
+        action = "resume" if (link.exchange.status() or {}).get("paused") else "pause"
     if action not in ("pause", "resume", "restart"):
         import operandi
-        raise operandi.CommandError("action: pause, resume or restart")
-    _need_live().send({"op": "render", "action": action})
+        raise operandi.CommandError("action: pause, resume, restart or toggle")
+    link.send({"op": "render", "action": action})
 
 
 def camera(source="view"):
@@ -223,9 +231,12 @@ def animation(on="true"):
     scrubbing and playing only send the time; edits sample it again once
     they rest."""
     link = _need_live()
+    if str(on).lower() == "toggle":
+        on = "false" if link.anim_live else "true"
     link.anim_live = _flag(on)
     print("Octane: animation live %s" % ("on" if link.anim_live else "off"))
     _show_status()
+    _write_view()
 
 
 def motionblur(shutter="0.5", alignment="center"):
@@ -259,9 +270,12 @@ def _passes(link):
     return doc.get("passes") or [{"id": 0, "name": "Beauty"}], doc.get("display", 0)
 
 
-def showPass(name="next"):
+def showPass(name="next", value=None):
     """The pass the render view shows: next, previous, beauty or a pass's
-    name (the Render Outputs of the Shader Tree become Octane's passes)."""
+    name (the Render Outputs of the Shader Tree become Octane's passes);
+    value is the same, from the view's Pass drop-down."""
+    global _shown_pass
+    name = value or name
     link = _need_live()
     passes, shown = _passes(link)
     ids = [p["id"] for p in passes]
@@ -278,7 +292,9 @@ def showPass(name="next"):
             raise operandi.CommandError("No pass %s; Octane has: %s"
                                         % (name, ", ".join(p["name"] for p in passes)))
     link.send({"op": "display", "id": chosen["id"]})
+    _shown_pass = chosen["name"]
     print("Octane: showing %s" % chosen["name"])
+    _write_view()
 
 
 def _panel_text(key):
@@ -377,6 +393,111 @@ def status():
         print("Octane: " + link.note)
     print("Octane: picture %s" % ex.frame_path)
     _show_status()
+
+
+# -- the render view's tools (viewtools.py; [[view]] render in kit.toml) ------
+
+_shown_pass = "Beauty"
+_clay = "normal"
+_white = [1.0, 1.0, 1.0]     # the white balance last picked
+
+
+def _write_view():
+    """The render view's info file (status plus the kit's state) and its
+    Pass list. Must never break the caller."""
+    if _live is None:
+        return
+    try:
+        from . import viewtools
+        root = _live.exchange.root
+        passes, _ = _passes(_live)
+        viewtools.write_passes(root, passes)
+        viewtools.write_view(root, _live.exchange.status(), {
+            "live": _timer is not None, "anim": bool(_live.anim_live),
+            "follow": bool(_live.follow), "scale": viewtools.scale_label(_live.sync.scale),
+            "pass": _shown_pass, "clay": _clay})
+    except Exception:
+        pass
+
+
+def scale(value="-1280"):
+    """The preview size Octane renders at: -n fits the longer side into n
+    pixels (Fit 1280), a fraction scales the render size (0.5 = 50 %)."""
+    import operandi
+    from . import viewtools
+    try:
+        v = viewtools.scale_value(value)
+    except ValueError:
+        raise operandi.CommandError("value: -960, -1280, -1920 (fit) or 0.25, 0.5, 1")
+    link = _need_live()
+    link.sync.scale = v
+    print("Octane: preview %s" % next((l for l, x in viewtools.SCALES if float(x) == v), value))
+    _write_view()
+
+
+def clay(value="normal"):
+    """Octane's clay mode: normal, clay (grey) or color (coloured clay)."""
+    global _clay
+    import operandi
+    from . import viewtools
+    modes = [v for _, v in viewtools.CLAY]
+    if value not in modes:
+        raise operandi.CommandError("value: " + ", ".join(modes))
+    _need_live().send({"op": "clay", "mode": value})
+    _clay = value
+    print("Octane: clay mode %s" % value)
+    _write_view()
+
+
+def pick(mode="object", x=None, y=None):
+    """The render view's pickers, at x y (0..1 from the picture's top left):
+    object selects the item under it, material says its material and
+    selects the item, focus sets the camera's focus distance to it,
+    whitebalance makes the pixel there neutral."""
+    global _white
+    import operandi
+    from . import viewtools
+    if mode not in viewtools.PICKS:
+        raise operandi.CommandError("mode: " + ", ".join(viewtools.PICKS))
+    if x is None or y is None:
+        raise operandi.CommandError("x and y: where to pick, 0..1 from the top left")
+    u, v = float(x), float(y)
+    link = _need_live()
+    if mode == "whitebalance":
+        try:
+            rgb = viewtools.png_pixel(link.exchange.frame_path, u, v)
+        except OSError:
+            rgb = None
+        if rgb is None:
+            raise operandi.CommandError("No Octane picture to pick from yet")
+        _white = viewtools.white_balance(_white, rgb)
+        link.send({"op": "whitebalance", "rgb": _white})
+        print("Octane: white balance %.2f %.2f %.2f" % tuple(_white))
+        return
+    snap = link.scene.snapshot()
+    if link.follow:
+        from .live import follow_view
+        follow_view(snap, link.view())
+    cam = snap.get("camera")
+    if not cam or not cam.get("world"):
+        raise operandi.CommandError("No camera to pick through")
+    ids = [m["id"] for m in snap.get("meshes") or [] if m.get("visible", True)]
+    from .live import merge_geometry
+    merge_geometry(snap, link.scene.snapshot(geometry=ids) if ids else {})
+    origin, direction = viewtools.camera_ray(cam, snap.get("render") or {}, u, v)
+    hit = viewtools.pick(snap.get("meshes") or [], origin, direction)
+    if hit is None:
+        print("Octane: nothing there")
+        return
+    if mode == "focus":
+        link.focus = viewtools.focus_depth(cam, origin, direction, hit["depth"])
+        print("Octane: focus %.3f m (%s)" % (link.focus, hit["name"]))
+        return
+    operandi.run("select.item", item=hit["id"])
+    if mode == "material":
+        print("Octane: material %s on %s" % (hit["tag"], hit["name"]))
+    else:
+        print("Octane: selected %s" % hit["name"])
 
 
 # -- the compositor (compositor.py; panel "comp" in kit.toml) ----------------

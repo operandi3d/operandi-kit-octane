@@ -64,6 +64,9 @@ class Live:
         self.edited = None        # (signature, since) of the scene while it changes
         self.last_time = None
         self.bakes = 0
+        # A focus distance picked in the render view (metres along the
+        # camera's axis), over the camera's own until the kit restarts.
+        self.focus = None
 
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
@@ -81,6 +84,8 @@ class Live:
         Octane hasn't got yet."""
         if self.follow:
             follow_view(snap, self.view())
+        if self.focus is not None and snap.get("camera"):
+            snap["camera"] = dict(snap["camera"], focus_distance=self.focus)
         need = self.sync.needs_geometry(snap)
         if need:
             merge_geometry(snap, self.scene.snapshot(geometry=need))

@@ -42,8 +42,8 @@ frames; Stop Render ends it.
 **Passes and colour.** The Shader Tree's Render Outputs become Octane
 render passes (Depth, normals, diffuse, reflection, refraction, emitters,
 AO, motion vectors, UVs, Cryptomatte and more; material-value outputs
-have no Octane pass). The render view's Beauty and Next Pass buttons, or
-`octane_bridge.showPass name:<pass>`, pick the pass it shows. The panel's
+have no Octane pass). The render view's Pass list, or
+`octane_bridge.showPass name:<pass>`, picks the pass it shows. The panel's
 OCIO View ("Display: View" as in Octane's preferences), OCIO Look and LUT
 File apply with Apply Colour (`octane_bridge.color`).
 
@@ -97,9 +97,9 @@ the Octane Render view shows it (see below).
 
 | Command | Does |
 |---|---|
-| `octane_bridge.live on:true` / `on:false` | starts or stops the live link |
+| `octane_bridge.live on:true\|false\|toggle` | starts or stops the live link |
 | `octane_bridge.sync` | sends the whole scene again (another Octane project) |
-| `octane_bridge.render action:pause\|resume\|restart` | render control |
+| `octane_bridge.render action:pause\|resume\|restart\|toggle` | render control |
 | `octane_bridge.export path:<file.orbx> animation:true\|false` | packs an ORBX in Octane, animated over the time range |
 | `octane_bridge.animation on:true\|false` | Animation Live |
 | `octane_bridge.launch headless:true\|false` / `octane_bridge.quitOctane` | start Octane with the service / quit a headless one |
@@ -109,6 +109,9 @@ the Octane Render view shows it (see below).
 | `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
 | `octane_bridge.camera source:view\|render` | camera follows the 3D view (default) or is the render camera; also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
+| `octane_bridge.pick mode:object\|material\|focus\|whitebalance x: y:` | the render view's pickers (0..1 from the top left) |
+| `octane_bridge.scale value:-1280\|0.5\|...` | preview size: -n fits the longer side into n pixels, a fraction scales the render size |
+| `octane_bridge.clay value:normal\|clay\|color` | Octane's clay mode |
 | `octane_bridge.status` | service, link state, picture path |
 
 ## Render view
@@ -116,10 +119,21 @@ the Octane Render view shows it (see below).
 Any view area's content arrow (top right) lists **Octane Render**, and
 Kits > Octane > Render View puts it in the active view. It shows Octane's
 frame as it renders, with zoom (wheel), pan (middle button or drag), Fit
-(F, double-click) and 100%, the samples and times under it, Live/Pause/
-Resume/Restart buttons, a render region dragged in Region mode, and To
-Render Window to keep a frame for saving. The panel "Octane Live Bridge"
-shows the same picture small.
+(F, double-click) and 100%, the samples and times under it, a render
+region dragged in Region mode, and To Render Window to keep a frame for
+saving. Its tool row follows qkLiveBridge's render view, with its icons:
+Live, Pause and Animation Live (drawn pressed while on), Sync, the
+preview size (Fit 960/1280/1920, 25/50/100 %), the pass, the clay mode,
+the four pickers (object selects the item, material names its material,
+focus sets the focus distance, white balance makes the clicked pixel
+neutral), Export ORBX and Status. The pickers cast a ray through the
+camera the bridge sent against the scene's meshes, as qkLiveBridge's
+picker.py does (Replicator copies are not picked yet). The view reads
+`ui/view.json` in the bridge folder: the service's status with the kit's
+state on top.
+
+The panel "Octane Live Bridge" groups its buttons and fields by Octane,
+Live, Render, Animation and Colour, with the same icons.
 
 ## Folder
 
@@ -127,8 +141,10 @@ shows the same picture small.
 |---|---|
 | `kit.toml` | manifest (API 2: Python part, commands, bridge folder permission) |
 | `python/octane_bridge/__init__.py` | the kit module: start/stop and the commands |
+| `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes and the files it reads |
+| `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks) |
+| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker) |
 | `octane/qkLiveBridge_start.lua` | starts the service in the open Octane project |
 | `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
 | `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |
@@ -172,8 +188,9 @@ motion blur; the Octane service already handles them.
 - **The native Alembic writer** (Modo SDK plug-in): deformed meshes over
   time will go through Operandi's own `operandi-alembic` instead.
 - **Render View and Compositor** as their own Qt UI: kits describe forms
-  (KIT-4). The picture moves into the kit panel. The compositor goes beyond
-  Modo and is raised separately.
+  and views (KIT-4), so the view's tool row is declared in `kit.toml`.
+  Not there yet: Lock, A/B compare, the stats overlay over the picture,
+  the big play button and the Kernel/Camera/Environment popovers.
 - **The Modo procedural OSL shaders**: their patterns come from a third-party
   re-creation of Modo's textures; for Operandi they'll be generated from
   Operandi's own procedural textures instead.

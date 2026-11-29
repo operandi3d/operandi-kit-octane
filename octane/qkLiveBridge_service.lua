@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.13"
+SVC.VERSION = "0.8.14"
 
 local PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
@@ -2322,6 +2322,15 @@ function OPS.clay(op)
   octane.render.setClayMode(mode)
 end
 
+-- White balance of the camera's imager (op.rgb, largest part 1), picked in
+-- the render view: the colour that becomes white.
+function OPS.whitebalance(op)
+  local im = find(PFX .. "Imager")
+  if not im then error("no imager yet") end
+  local c = op.rgb or { 1, 1, 1 }
+  setPin(im, "white_balance", { c[1], c[2], c[3] })
+end
+
 -- Render region. Octane keeps it relative to the resolution
 -- (lockRelativeRegion), so it stays in place when the preview size changes
 -- (half size while scrubbing). op.rel = {u0, v0, u1, v1} in 0..1; without it
@@ -3790,7 +3799,7 @@ local GBUF_AOVS = {
 }
 -- ops that cannot move a surface or the camera
 local NOT_GEOMETRY = { labels = true, lights = true, ocio = true, saveimage = true, nodetrees = true, lut = true,
-                       oslcamera = true, offline = true, environment = true, render = true, clay = true, region = true,
+                       oslcamera = true, offline = true, environment = true, render = true, clay = true, region = true, whitebalance = true,
                        selftest = true, export = true, passsnap = true, passclear = true, gbuffer = true, nodetest = true,
                        hello = true, motionblur = true, pins = true, graphpin = true, stack = true, dumppin = true, stackvars = true }
 

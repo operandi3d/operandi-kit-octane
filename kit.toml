@@ -20,7 +20,7 @@ programs = ["Octane Standalone"]
 [[python.command]]
 name = "live"
 label = "Live"
-description = "on:true sends the scene to Octane and keeps it in step; on:false stops."
+description = "on:true sends the scene to Octane and keeps it in step; on:false stops; on:toggle switches."
 args = ["on"]
 
 [[python.command]]
@@ -31,7 +31,7 @@ description = "Sends the whole scene again (after opening another Octane project
 [[python.command]]
 name = "render"
 label = "Render"
-description = "action:pause, resume or restart the render in Octane."
+description = "action:pause, resume, restart or toggle (pause or resume) the render in Octane."
 args = ["action"]
 
 [[python.command]]
@@ -43,7 +43,7 @@ args = ["path", "optimize", "animation"]
 [[python.command]]
 name = "animation"
 label = "Animation Live"
-description = "on:true samples the time range into Octane, so scrubbing and playing only send the time; on:false stops."
+description = "on:true samples the time range into Octane, so scrubbing and playing only send the time; on:false stops; on:toggle switches."
 args = ["on"]
 
 [[python.command]]
@@ -61,8 +61,26 @@ args = ["source"]
 [[python.command]]
 name = "showPass"
 label = "Show Pass"
-description = "The pass the render view shows: name:next, previous, beauty or a pass's name (Render Outputs become Octane passes)."
-args = ["name"]
+description = "The pass the render view shows: name:next, previous, beauty or a pass's name (Render Outputs become Octane passes); value is the same, from the view's Pass list."
+args = ["name", "value"]
+
+[[python.command]]
+name = "scale"
+label = "Preview Size"
+description = "The size Octane renders the live picture at: value:-1280 fits the longer side into 1280 pixels, value:0.5 is half the render size."
+args = ["value"]
+
+[[python.command]]
+name = "clay"
+label = "Clay Mode"
+description = "Octane's clay mode: value:normal, clay (grey) or color (coloured clay)."
+args = ["value"]
+
+[[python.command]]
+name = "pick"
+label = "Pick in Render"
+description = "At x y of the render (0..1 from its top left): mode:object selects the item, material names its material, focus sets the focus distance, whitebalance makes the pixel neutral."
+args = ["mode", "x", "y"]
 
 [[python.command]]
 name = "color"
@@ -201,90 +219,113 @@ id = "live"
 label = "Octane Live Bridge"
 status = "Live link off"
 
+[[panel.button]]
+label = "Start Octane"
+command = "octane_bridge.launch"
+icon = "icons/plug_on.svg"
+section = "Octane"
+
+[[panel.button]]
+label = "Status"
+command = "octane_bridge.status"
+icon = "icons/stats.svg"
+section = "Octane"
+
+[[panel.button]]
+label = "Live On"
+command = "octane_bridge.live on:true"
+icon = "icons/live.svg"
+section = "Live"
+
+[[panel.button]]
+label = "Live Off"
+command = "octane_bridge.live on:false"
+icon = "icons/plug_off.svg"
+section = "Live"
+
+[[panel.button]]
+label = "Sync"
+command = "octane_bridge.sync"
+icon = "icons/sync.svg"
+section = "Live"
+
+[[panel.button]]
+label = "Pause"
+command = "octane_bridge.render action:pause"
+icon = "icons/pause.svg"
+section = "Render"
+
+[[panel.button]]
+label = "Resume"
+command = "octane_bridge.render action:resume"
+icon = "icons/resume.svg"
+section = "Render"
+
+[[panel.button]]
+label = "Restart"
+command = "octane_bridge.render action:restart"
+icon = "icons/render.svg"
+section = "Render"
+
+[[panel.button]]
+label = "Render Animation"
+command = "octane_bridge.renderAnimation"
+icon = "icons/anim.svg"
+section = "Animation"
+
+[[panel.button]]
+label = "Stop"
+command = "octane_bridge.stopRender"
+icon = "icons/pause.svg"
+section = "Animation"
+
+[[panel.button]]
+label = "Apply Colour"
+command = "octane_bridge.color"
+icon = "icons/whitebalance.svg"
+section = "Colour"
+
 [[panel.field]]
 key = "follow"
 label = "Camera Follows 3D View"
 kind = "check"
 default = true
+section = "Live"
 
 [[panel.field]]
 key = "octaneApp"
 label = "Octane Program"
 kind = "text"
 default = ""
+section = "Octane"
 
 [[panel.field]]
 key = "renderPath"
 label = "Animation Files"
 kind = "text"
 default = "~/Documents/Octane Renders/frame.####.png"
-
-[[panel.button]]
-label = "Start Octane"
-command = "octane_bridge.launch"
-
-[[panel.button]]
-label = "Render Animation"
-command = "octane_bridge.renderAnimation"
-
-[[panel.button]]
-label = "Stop Render"
-command = "octane_bridge.stopRender"
+section = "Animation"
 
 [[panel.field]]
 key = "ocioView"
 label = "OCIO View"
 kind = "text"
 default = ""
+section = "Colour"
 
 [[panel.field]]
 key = "ocioLook"
 label = "OCIO Look"
 kind = "text"
 default = ""
+section = "Colour"
 
 [[panel.field]]
 key = "lut"
 label = "LUT File"
 kind = "text"
 default = ""
-
-[[panel.button]]
-label = "Apply Colour"
-command = "octane_bridge.color"
-
-[[panel.button]]
-label = "Connect (Live On)"
-command = "octane_bridge.live on:true"
-
-[[panel.button]]
-label = "Disconnect (Live Off)"
-command = "octane_bridge.live on:false"
-
-[[panel.button]]
-label = "Sync Now"
-command = "octane_bridge.sync"
-
-[[panel.button]]
-label = "Pause Render"
-command = "octane_bridge.render action:pause"
-
-[[panel.button]]
-label = "Resume Render"
-command = "octane_bridge.render action:resume"
-
-[[panel.button]]
-label = "Restart Render"
-command = "octane_bridge.render action:restart"
-
-[[panel.button]]
-label = "Status"
-command = "octane_bridge.status"
-
-[[panel.image]]
-label = "Octane render"
-path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
-
+section = "Colour"
 
 # The render view: any view area's content arrow lists it as "Octane Render".
 [[panel]]
@@ -299,6 +340,7 @@ kind = "count"
 min = 1
 max = 99
 default = 1
+section = "Comp"
 
 [[panel.field]]
 key = "layer"
@@ -307,74 +349,97 @@ kind = "count"
 min = 1
 max = 99
 default = 1
+section = "Layer"
 
 [[panel.field]]
 key = "kind"
 label = "Kind"
 kind = "choice"
 choices = ["Render Pass", "Imager and Post", "Brightness", "Contrast", "Saturation", "Hue"]
+section = "Layer"
 
 [[panel.field]]
 key = "renderPass"
 label = "Pass"
 kind = "text"
 default = "Beauty"
+section = "Layer"
 
 [[panel.field]]
 key = "blend"
 label = "Blend"
 kind = "choice"
 choices = ["Normal", "Add", "Multiply", "Screen", "Overlay", "Subtract", "Darken", "Lighten", "Difference"]
+section = "Layer"
 
 [[panel.field]]
 key = "opacity"
 label = "Opacity"
 kind = "percent"
 default = 100.0
+section = "Layer"
 
 [[panel.field]]
 key = "amount"
 label = "Amount"
 kind = "number"
 default = 0.0
+section = "Layer"
 
 [[panel.button]]
 label = "New Comp"
 command = "octane_bridge.comp action:new"
+icon = "icons/export.svg"
+section = "Comp"
 
 [[panel.button]]
 label = "Show Comp"
 command = "octane_bridge.comp action:show"
+icon = "icons/fit.svg"
+section = "Comp"
 
 [[panel.button]]
 label = "Delete Comp"
 command = "octane_bridge.comp action:delete"
+icon = "icons/plug_off.svg"
+section = "Comp"
 
 [[panel.button]]
 label = "Add Layer"
 command = "octane_bridge.compLayer action:add"
+icon = "icons/export.svg"
+section = "Layer"
 
 [[panel.button]]
 label = "Update Layer"
 command = "octane_bridge.compLayer action:update"
+icon = "icons/sync.svg"
+section = "Layer"
 
 [[panel.button]]
 label = "Remove Layer"
 command = "octane_bridge.compLayer action:remove"
+icon = "icons/plug_off.svg"
+section = "Layer"
 
 [[panel.button]]
 label = "Layer Up"
 command = "octane_bridge.compLayer action:up"
+icon = "icons/resume.svg"
+section = "Layer"
 
 [[panel.button]]
 label = "Layer Down"
 command = "octane_bridge.compLayer action:down"
+icon = "icons/pause.svg"
+section = "Layer"
 
 [[view]]
 id = "render"
 label = "Octane Render"
 image = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
-info = "{cache}/OctaneRender/qkLiveBridge/out/status.json"
+# the service's status.json with the kit's own state on top (viewtools.py)
+info = "{cache}/OctaneRender/qkLiveBridge/ui/view.json"
 info_keys = [
     ["Samples", "spp"],
     ["of", "maxSpp"],
@@ -387,29 +452,76 @@ info_keys = [
 region = "octane_bridge.region"
 
 [[view.button]]
-label = "Live On"
-command = "octane_bridge.live on:true"
+label = "Live: keep Octane in step with the scene"
+command = "octane_bridge.live on:toggle"
+icon = "icons/live.svg"
+on = "live"
 
 [[view.button]]
-label = "Live Off"
-command = "octane_bridge.live on:false"
+label = "Pause / resume Octane"
+command = "octane_bridge.render action:toggle"
+icon = "icons/pause.svg"
+on = "paused"
 
 [[view.button]]
-label = "Pause"
-command = "octane_bridge.render action:pause"
+label = "Sync: send the whole scene again"
+command = "octane_bridge.sync"
+icon = "icons/sync.svg"
 
 [[view.button]]
-label = "Resume"
-command = "octane_bridge.render action:resume"
+label = "Animation live: scrubbing and playing only send the time"
+command = "octane_bridge.animation on:toggle"
+icon = "icons/anim.svg"
+on = "anim"
+
+[[view.choice]]
+label = "Preview size"
+command = "octane_bridge.scale"
+items = [["Fit 960", "-960"], ["Fit 1280", "-1280"], ["Fit 1920", "-1920"], ["25 %", "0.25"], ["50 %", "0.5"], ["100 %", "1"]]
+current = "scale"
+
+[[view.choice]]
+label = "Pass"
+command = "octane_bridge.showPass"
+file = "{cache}/OctaneRender/qkLiveBridge/ui/passes.json"
+current = "pass"
+
+[[view.choice]]
+label = "Clay mode"
+command = "octane_bridge.clay"
+items = [["Normal", "normal"], ["Clay: grey", "clay"], ["Clay: colour", "color"]]
+current = "clay"
 
 [[view.button]]
-label = "Restart"
-command = "octane_bridge.render action:restart"
+label = "Pick object: click selects the item"
+command = "octane_bridge.pick mode:object"
+icon = "icons/object.svg"
+pick = true
 
 [[view.button]]
-label = "Beauty"
-command = "octane_bridge.showPass name:beauty"
+label = "Pick material: click names the material under it"
+command = "octane_bridge.pick mode:material"
+icon = "icons/material.svg"
+pick = true
 
 [[view.button]]
-label = "Next Pass"
-command = "octane_bridge.showPass name:next"
+label = "Pick focus: click sets the focus distance"
+command = "octane_bridge.pick mode:focus"
+icon = "icons/focus.svg"
+pick = true
+
+[[view.button]]
+label = "Pick white balance: click makes that pixel neutral"
+command = "octane_bridge.pick mode:whitebalance"
+icon = "icons/whitebalance.svg"
+pick = true
+
+[[view.button]]
+label = "Export ORBX"
+command = "octane_bridge.export path:{~/Documents/Octane Renders/scene.orbx}"
+icon = "icons/export.svg"
+
+[[view.button]]
+label = "Status"
+command = "octane_bridge.status"
+icon = "icons/selftest.svg"
