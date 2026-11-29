@@ -50,6 +50,8 @@ and send the newest state afterwards.
 | `motionblur` | `shutter` (frames, 0 = off), `alignment` (1 before, 2 centred, 3 after), `fps` | Octane's animation settings on the render target |
 | `aovs` | `on`, `values` {`renderPass<Name>`: true, `Z_depth_max`, `aodist`} | Octane render AOVs (`renderPassZDepth` is `NT_AOV_Z_DEPTH`, and so on); the service lists them in `out/aovs.json` |
 | `display` | `id` (0 = beauty) | the pass shown and saved as `out/frame.png` |
+| `comps` | `comps` [{`id`, `name`, `on`, `layers` [{`id`, `name`, `nt` (an `NT_OUTPUT_AOV_LAYER_*` node), `on`, `pins` {pin: value; a render pass layer's `input` is the pass id}, `blendName`, `opacity`}]}], layer 1 at the bottom | the compositor: an output AOV per comp on the render target; the n-th comp is pass 10000 + n − 1 for `display`; a layer whose node this Octane lacks is left out (service 0.8.13) |
+| `complayertypes` | | writes `out/comp_layers.json` {`nodes` [{`nt`, `pins`}], `blends` [{`name`, `value`}]}: the output AOV layers and blend modes this Octane has (service 0.8.13) |
 | `ocio` | `view` ("Display: View"), `look`, `force` | Octane's imager OCIO view and look |
 | `lut` | `file` (empty: none), `strength` | a custom LUT on the imager |
 | `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples) | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`} |

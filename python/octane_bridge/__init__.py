@@ -8,6 +8,7 @@ name here, on Operandi's turn. The live link is a timer (operandi.every)
 that reads operandi.scene_snapshot() and writes batches to the bridge
 folder the Octane service reads (PROTOCOL.md).
 """
+from . import compositor
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -143,6 +144,7 @@ def live(on="true"):
     if _flag(on):
         if _timer is None:
             link.resend()
+            _send_comps(link)
             _timer = operandi.every(TICK, _tick, "Octane Sync",
                                     kit=_kit.id if _kit else "octane_bridge")
         print("Octane: live link on, bridge folder %s" % link.exchange.root)
@@ -154,6 +156,7 @@ def live(on="true"):
 
 def sync():
     gen = _need_live().resend()
+    _send_comps(_live)
     print("Octane: sent the whole scene (batch %s)" % gen)
     _show_status()
 
@@ -374,3 +377,170 @@ def status():
         print("Octane: " + link.note)
     print("Octane: picture %s" % ex.frame_path)
     _show_status()
+
+
+# -- the compositor (compositor.py; panel "comp" in kit.toml) ----------------
+
+_comps = None        # the comps as last loaded or changed
+_comp_index = 0      # the comp the panel works on (0-based)
+
+
+def _store():
+    import operandi
+    return compositor.Store(_need_live().exchange.root,
+                            getattr(operandi, "tag", None), getattr(operandi, "set_tag", None))
+
+
+def _render_camera():
+    try:
+        return ((_need_live().scene.snapshot() or {}).get("camera") or {}).get("id")
+    except Exception:
+        return None
+
+
+def _load_comps():
+    global _comps
+    if _comps is None:
+        _comps = _store().load(_render_camera())
+    return _comps
+
+
+def _send_comps(link):
+    comps = _load_comps()
+    passes, _ = _passes(link)
+    op, missing = compositor.comps_op(comps, passes)
+    link.send(op)
+    if missing:
+        print("Octane: no pass %s yet (Render Outputs become Octane passes)" % ", ".join(missing))
+    return op
+
+
+def _comp_status():
+    import operandi
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is None:
+        return
+    try:
+        panel_set("octane_bridge.comp", "status", "\n".join(compositor.describe(_comps or [], _comp_index)))
+        panel_set("octane_bridge.comp", "comp", _comp_index + 1)
+    except Exception:
+        pass
+
+
+def _changed():
+    _store().save(_render_camera(), _comps)
+    _send_comps(_need_live())
+    _comp_status()
+
+
+def _index(value, count, default):
+    """A 1-based panel number as a list index, kept in range."""
+    try:
+        i = int(float(value)) - 1
+    except (TypeError, ValueError):
+        i = default
+    return max(0, min(count - 1, i)) if count else 0
+
+
+def _choice(value, names):
+    """A choice field's index or a name, as the name."""
+    if value is None or value == "":
+        return None
+    try:
+        return names[int(float(value))]
+    except (ValueError, IndexError):
+        return value if value in names else None
+
+
+def comp(action="show", name=None, comp=None):
+    """The comps: new (name), delete, show (in the render view), on, off,
+    list, types (Octane writes the layer nodes it has); comp is its number
+    (1 = the first)."""
+    global _comp_index
+    import os
+    import operandi
+    comps = _load_comps()
+    if action == "new":
+        _comp_index = compositor.new_comp(comps, name or None)
+        compositor.new_layer(comps[_comp_index], "pass", "Beauty")
+        _changed()
+        print("Octane: comp %s" % comps[_comp_index]["name"])
+        return
+    if action == "types":
+        # Octane lists its output AOV layer nodes and blend modes.
+        _need_live().send({"op": "complayertypes"})
+        print("Octane: writes the layer kinds it has to %s" % os.path.join(_need_live().exchange.out, "comp_layers.json"))
+        return
+    if not comps:
+        if action == "list":
+            _comp_status()
+            return
+        raise operandi.CommandError("No comps yet: comp action:new starts one")
+    _comp_index = _index(comp, len(comps), _comp_index)
+    c = comps[_comp_index]
+    if action == "delete":
+        comps.pop(_comp_index)
+        _comp_index = max(0, _comp_index - 1)
+        _changed()
+    elif action in ("on", "off"):
+        c["on"] = action == "on"
+        _changed()
+    elif action == "show":
+        # The n-th comp is Octane's pass 10000 + n - 1 (the service).
+        _need_live().send({"op": "display", "id": 10000 + _comp_index})
+        _comp_status()
+        print("Octane: showing comp %s" % c["name"])
+    elif action == "list":
+        _comp_status()
+        print("\n".join(compositor.describe(comps, _comp_index)))
+    else:
+        raise operandi.CommandError("comp action: new, delete, show, on, off or list")
+
+
+def compLayer(action="add", comp=None, layer=None, kind=None, renderPass=None,
+              blend=None, opacity=None, amount=None, on=None):
+    """A layer of a comp: add (on top), update, remove, up, down. layer is
+    its number (1 = the bottom); kind, blend: a name or the panel's index;
+    opacity in percent."""
+    global _comp_index
+    import operandi
+    comps = _load_comps()
+    if not comps:
+        raise operandi.CommandError("No comps yet: comp action:new starts one")
+    _comp_index = _index(comp, len(comps), _comp_index)
+    c = comps[_comp_index]
+    kind = _choice(kind, compositor.KIND_NAMES)
+    blend = _choice(blend, compositor.BLENDS)
+    values = {"kind": kind, "pass": renderPass or None, "blend": blend,
+              "opacity": None if opacity in (None, "") else float(opacity) / 100.0,
+              "amount": None if amount in (None, "") else float(amount),
+              "on": None if on in (None, "") else _flag(on)}
+    layers = c["layers"]
+    if action == "add":
+        at = compositor.new_layer(c, kind or "pass", values["pass"] or "Beauty",
+                                  blend or "Normal", 1.0 if values["opacity"] is None else values["opacity"],
+                                  values["amount"] or 0.0)
+        _set_panel_layer(at)
+    else:
+        if not layers:
+            raise operandi.CommandError("Comp %s has no layers" % c["name"])
+        i = _index(layer, len(layers), len(layers) - 1)
+        if action == "update":
+            compositor.update_layer(layers[i], **values)
+        elif action == "remove":
+            layers.pop(i)
+        elif action in ("up", "down"):
+            _set_panel_layer(compositor.move_layer(c, i, 1 if action == "up" else -1))
+        else:
+            raise operandi.CommandError("compLayer action: add, update, remove, up or down")
+    _changed()
+
+
+def _set_panel_layer(index):
+    import operandi
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is not None:
+        try:
+            panel_set("octane_bridge.comp", "layer", index + 1)
+        except Exception:
+            pass

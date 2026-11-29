@@ -103,6 +103,18 @@ name = "status"
 label = "Status"
 description = "Whether the Octane service runs, the live link's state and where the picture is."
 
+[[python.command]]
+name = "comp"
+label = "Comp"
+description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes); comp is its number."
+args = ["action", "name", "comp"]
+
+[[python.command]]
+name = "compLayer"
+label = "Comp Layer"
+description = "A comp's layer: action:add (on top), update, remove, up, down; layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue; renderPass by name; blend; opacity in percent; amount for adjustments."
+args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "amount", "on"]
+
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
 [[menu]]
@@ -179,6 +191,10 @@ separator_before = true
 path = "Octane/Octane Panel"
 command = "layout.window hash:kit.octane_bridge.live"
 separator_before = true
+
+[[menu]]
+path = "Octane/Compositor"
+command = "layout.window hash:kit.octane_bridge.comp"
 
 [[panel]]
 id = "live"
@@ -271,6 +287,89 @@ path = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
 
 
 # The render view: any view area's content arrow lists it as "Octane Render".
+[[panel]]
+id = "comp"
+label = "Octane Compositor"
+status = "No comps yet: New Comp starts one."
+
+[[panel.field]]
+key = "comp"
+label = "Comp"
+kind = "count"
+min = 1
+max = 99
+default = 1
+
+[[panel.field]]
+key = "layer"
+label = "Layer"
+kind = "count"
+min = 1
+max = 99
+default = 1
+
+[[panel.field]]
+key = "kind"
+label = "Kind"
+kind = "choice"
+choices = ["Render Pass", "Imager and Post", "Brightness", "Contrast", "Saturation", "Hue"]
+
+[[panel.field]]
+key = "renderPass"
+label = "Pass"
+kind = "text"
+default = "Beauty"
+
+[[panel.field]]
+key = "blend"
+label = "Blend"
+kind = "choice"
+choices = ["Normal", "Add", "Multiply", "Screen", "Overlay", "Subtract", "Darken", "Lighten", "Difference"]
+
+[[panel.field]]
+key = "opacity"
+label = "Opacity"
+kind = "percent"
+default = 100.0
+
+[[panel.field]]
+key = "amount"
+label = "Amount"
+kind = "number"
+default = 0.0
+
+[[panel.button]]
+label = "New Comp"
+command = "octane_bridge.comp action:new"
+
+[[panel.button]]
+label = "Show Comp"
+command = "octane_bridge.comp action:show"
+
+[[panel.button]]
+label = "Delete Comp"
+command = "octane_bridge.comp action:delete"
+
+[[panel.button]]
+label = "Add Layer"
+command = "octane_bridge.compLayer action:add"
+
+[[panel.button]]
+label = "Update Layer"
+command = "octane_bridge.compLayer action:update"
+
+[[panel.button]]
+label = "Remove Layer"
+command = "octane_bridge.compLayer action:remove"
+
+[[panel.button]]
+label = "Layer Up"
+command = "octane_bridge.compLayer action:up"
+
+[[panel.button]]
+label = "Layer Down"
+command = "octane_bridge.compLayer action:down"
+
 [[view]]
 id = "render"
 label = "Octane Render"

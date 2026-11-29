@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.12"
+SVC.VERSION = "0.8.13"
 
 local PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
@@ -602,7 +602,7 @@ end
 QUIET_OPS = { xform = true, time = true, render = true, region = true, saveimage = true, selftest = true,
               export = true, nodetest = true, clay = true, hello = true, passsnap = true, passclear = true,
               visibility = true, display = true, abview = true, comppin = true,
-              thumbs = true }
+              thumbs = true, complayertypes = true }
 
 -- The registry on disk (node id -> internal name), for a service that starts
 -- in a fresh Lua state while the renamed nodes are still in the scene.
@@ -4061,15 +4061,34 @@ function COMP.count(node, attr, n)
 end
 
 function COMP.stack(container, list, used)
-  COMP.count(container, octane.A_LAYER_COUNT, #list)
-  for i, e in ipairs(list) do
+  -- a layer whose node this Octane doesn't have is left out (COMP.node)
+  local nodes = {}
+  for _, e in ipairs(list) do
     local n = COMP.node(e, used)
-    COMP.link(container, "Layer " .. i, n)
+    if n then nodes[#nodes + 1] = n end
   end
+  COMP.count(container, octane.A_LAYER_COUNT, #nodes)
+  for i, n in ipairs(nodes) do COMP.link(container, "Layer " .. i, n) end
+end
+
+-- A blend mode by name (Operandi's compositor sends names): Octane's
+-- constant when this build has one, else nil.
+function COMP.blendMode(name)
+  if not name then return nil end
+  local key = tostring(name):upper():gsub("[^%w]", "_")
+  for _, pre in ipairs({ "BLEND_MODE_", "BLENDMODE_", "BLEND_" }) do
+    local v = octane[pre .. key]
+    if type(v) == "number" then return v end
+  end
+  return nil
 end
 
 function COMP.node(e, used)
   local name = PFX .. "cl " .. e.id
+  if type(octane[e.nt or ""]) ~= "number" then
+    logError("comp layer " .. tostring(e.name) .. ": this Octane has no " .. tostring(e.nt))
+    return nil
+  end
   local n = ensure(octane[e.nt], name)
   used[name] = true
   S.comps.names[e.id] = e.name
@@ -4112,7 +4131,7 @@ function COMP.node(e, used)
     local bname = PFX .. "cb " .. e.id
     local b = ensure(octane.NT_BLENDING_SETTINGS, bname)
     used[bname] = true
-    setPin(b, "blendMode", e.blend or 16)
+    setPin(b, "blendMode", e.blend or COMP.blendMode(e.blendName) or 16)
     COMP.link(n, "blendingSettings", b)
   end
   local kids = e.children or {}
@@ -4208,6 +4227,35 @@ end
 function OPS.comps(op)
   S.comps.list = op.comps or {}
   COMP.apply()
+end
+
+-- The output AOV layer nodes and blend modes this Octane has, with each
+-- node's pins, as out/comp_layers.json (for compositors that build comps
+-- by name, and to check their names).
+function OPS.complayertypes(op)
+  local nodes, blends = {}, {}
+  local g = octane.nodegraph.createRootGraph("qkLiveBridge comp layers")
+  for k, v in pairs(octane) do
+    if type(k) == "string" and type(v) == "number" then
+      if k:sub(1, 20) == "NT_OUTPUT_AOV_LAYER_" then
+        local pins = {}
+        local ok, n = pcall(octane.node.create, { type = v, name = k, graphOwner = g })
+        if ok and n then
+          for i = 1, n:getPinCount() do
+            local okP, info = pcall(n.getPinInfoIx, n, i)
+            if okP and info then pins[#pins + 1] = info.name end
+          end
+        end
+        nodes[#nodes + 1] = { nt = k, pins = pins }
+      elseif k:match("^BLEND_MODE_") or k:match("^BLENDMODE_") then
+        blends[#blends + 1] = { name = k, value = v }
+      end
+    end
+  end
+  g:destroy()
+  table.sort(nodes, function(a, b) return a.nt < b.nt end)
+  table.sort(blends, function(a, b) return a.value < b.value end)
+  writeAtomic(OUT .. "/comp_layers.json", octane.json.encode({ nodes = nodes, blends = blends }))
 end
 
 -- Before / after in the Render View: Modo shows the pass op.id left of a
