@@ -1,0 +1,181 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Leonard Billeke
+"""Animation for Octane: the scene sampled at several times, written as the
+animation file the service's `animate` and `export` ops read (the format in
+qkLiveBridge_service.lua, "animation"):
+
+    {fps, times, objects: {id: [matrix per time]}, camera: {pin: [value per
+     time]}, lights: {id: {matrix: [...], power: [...]}}, meshes: {id:
+     {files: [obj per time], subd}}, scatters: {id: {count, values}}}
+
+Only what changes between the samples goes in. The same sampling serves
+the whole timeline (Animation Live, an animated ORBX) and the few moments
+around the current time that motion blur needs. `scene` is any object with
+snapshot(geometry=None, time=None), so the tests run without Operandi."""
+import json
+import os
+import time as _time
+
+from . import objfile, ops
+
+# Camera pins the animate op keys on Octane's camera (the booleans aren't).
+CAMERA_PINS = ("pos", "target", "up", "fov", "lensShift", "aperture", "focalDepth", "scale")
+
+# Shutter alignment as Octane numbers it.
+ALIGNMENTS = {"before": 1, "center": 2, "after": 3}
+
+
+def frame_times(time_info, start=None, end=None, step=1):
+    """Seconds of every `step`th frame from start to end (seconds, the
+    scene's range when left out)."""
+    fps = float(time_info.get("fps") or 24.0)
+    t0 = time_info.get("start", 0.0) if start is None else start
+    t1 = time_info.get("end", t0) if end is None else end
+    f0, f1 = int(round(t0 * fps)), int(round(t1 * fps))
+    return [f / fps for f in range(f0, f1 + 1, max(1, int(step)))]
+
+
+def shutter_offsets(shutter, alignment, fps):
+    """Times (s, from the frame) motion is sampled at for blur; shutter is
+    in frames (0.5 = half a frame), alignment 1 before, 2 centred, 3 after."""
+    s = float(shutter) / float(fps or 24.0)
+    if alignment == 1:
+        return [-s, 0.0]
+    if alignment == 2:
+        return [-s / 2.0, 0.0, s / 2.0]
+    return [0.0, s]
+
+
+def _varies(values):
+    first = json.dumps(values[0], sort_keys=True)
+    return any(json.dumps(v, sort_keys=True) != first for v in values[1:])
+
+
+def scene_signature(snap, skip_camera=False):
+    """What decides the picture apart from the time: a baked frame whose
+    signature equals the scene's now needs nothing but a time change."""
+    keep = {k: v for k, v in snap.items() if k not in ("time", "render")}
+    if skip_camera:
+        keep.pop("camera", None)
+    return json.dumps(keep, sort_keys=True, separators=(",", ":"))
+
+
+def frame_key(t, fps):
+    return int(round(float(t) * float(fps or 24.0)))
+
+
+def sample(scene, times, exchange, camera="varying", progress=None):
+    """Samples `scene` at `times`. camera: "varying" keys only the camera
+    values that change, "always" keys all of them (an export whose live
+    camera is the 3D view), "none" leaves the camera out. Returns (anim,
+    signatures by frame number)."""
+    snaps = []
+    for i, t in enumerate(times):
+        snaps.append(scene.snapshot(time=t))
+        if progress:
+            progress(i + 1, len(times))
+    fps = float((snaps[0].get("time") or {}).get("fps") or 24.0) if snaps else 24.0
+    anim = {"fps": fps, "times": list(times)}
+    sigs = {frame_key(t, fps): scene_signature(s, skip_camera=camera == "none")
+            for t, s in zip(times, snaps)}
+    if len(times) < 2:
+        return anim, sigs
+
+    # objects that move
+    objects = {}
+    ids = [m["id"] for m in snaps[0].get("meshes") or [] if m.get("visible", True)]
+    for mid in ids:
+        mats = []
+        for s in snaps:
+            m = next((m for m in s.get("meshes") or [] if m["id"] == mid), None)
+            mats.append(ops.octane_matrix(m["world"]) if m else mats[-1] if mats else None)
+        if None not in mats and _varies(mats):
+            objects[str(mid)] = mats
+    if objects:
+        anim["objects"] = objects
+
+    # the camera
+    if camera != "none" and all(s.get("camera") for s in snaps):
+        cams = [ops.camera_op(s["camera"], s.get("render", {})) for s in snaps]
+        keyed = {}
+        for pin in CAMERA_PINS:
+            values = [c.get(pin) for c in cams]
+            if None in values:
+                continue
+            if camera == "always" or _varies(values):
+                keyed[pin] = values
+        if keyed:
+            anim["camera"] = keyed
+
+    # lights that move or change their power
+    lights = {}
+    first = {e["id"]: e for e in (ops.light_entry(l) for l in snaps[0].get("lights") or []) if e}
+    for lid in first:
+        mats, powers = [], []
+        for s in snaps:
+            e = next((ops.light_entry(l) for l in s.get("lights") or []
+                      if str(l["id"]) == lid), None) or first[lid]
+            mats.append(e["matrix"])
+            powers.append((e.get("emission") or {}).get("power", 1.0))
+        entry = {}
+        if _varies(mats):
+            entry["matrix"] = mats
+        if _varies(powers):
+            entry["power"] = powers
+        if entry:
+            lights[lid] = entry
+    if lights:
+        anim["lights"] = lights
+
+    # meshes whose shape changes: an OBJ per sample
+    bending = []
+    for mid in ids:
+        revs = [next((m.get("revision") for m in s.get("meshes") or [] if m["id"] == mid), None)
+                for s in snaps]
+        if None not in revs and _varies(revs):
+            bending.append(mid)
+    if bending:
+        meshes = {}
+        for t in times:
+            snap = scene.snapshot(geometry=bending, time=t)
+            for m in snap.get("meshes") or []:
+                if m["id"] in bending and "points" in m:
+                    text, _ = objfile.to_obj(m)
+                    rel = exchange.write_mesh(objfile.content_key(text), text)
+                    meshes.setdefault(str(m["id"]), {"files": [], "subd": 0})["files"].append(rel)
+        meshes = {k: v for k, v in meshes.items() if len(v["files"]) == len(times)}
+        if meshes:
+            anim["meshes"] = meshes
+
+    # Replicators: every copy's matrix per sample, copy by copy
+    scatters = {}
+    for sc in snaps[0].get("scatters") or []:
+        series = []
+        for s in snaps:
+            hit = next((x for x in s.get("scatters") or [] if x["id"] == sc["id"]), None)
+            series.append([ops.octane_matrix(r) for r in hit["matrices"]] if hit else None)
+        if None in series or len({len(x) for x in series}) != 1 or not _varies(series):
+            continue
+        count = len(series[0])
+        values = [series[i][e] for e in range(count) for i in range(len(times))]
+        scatters[sc["id"]] = {"count": count, "values": values}
+    if scatters:
+        anim["scatters"] = scatters
+    return anim, sigs
+
+
+def is_animated(anim):
+    return any(k in anim for k in ("objects", "camera", "lights", "meshes", "scatters"))
+
+
+def write(exchange, anim, name=None):
+    """Writes the animation file into the bridge folder; its path there."""
+    folder = os.path.join(exchange.root, "anim")
+    os.makedirs(folder, exist_ok=True)
+    name = name or "anim-%d.json" % int(_time.time() * 1000)
+    path = os.path.join(folder, name)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(anim, f, separators=(",", ":"))
+    os.replace(tmp, path)
+    return "anim/" + name

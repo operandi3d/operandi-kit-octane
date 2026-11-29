@@ -45,8 +45,11 @@ and send the newest state afterwards.
 | `scatters` | `items`: [{`id`, `key`, `file`, `subd`, `matrices`}] | the **full** list of scatters: one mesh, a 3x4 matrix per copy (Replicators); scatters not listed are removed |
 | `xform` | `items`: [{`id`, `matrix`}] | moves placed objects |
 | `visibility` | `items`: [{`id`, `on`}] | switches keyed visibility |
+| `animate` | `file` (an animation file in the bridge folder), `t`; none: clears the animators | Octane's animators from the samples (format in the service, "animation"): moving objects, camera pins, lights, bending meshes (an OBJ per sample), Replicator copies |
+| `time` | `t` (seconds) | Octane's time: with the animators, the frame shown |
+| `motionblur` | `shutter` (frames, 0 = off), `alignment` (1 before, 2 centred, 3 after), `fps` | Octane's animation settings on the render target |
 | `render` | `action`: `pause`, `resume`, `restart` | render control |
-| `export` | `path`, `optimize` | packs an ORBX (identical meshes and textures merged) |
+| `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX) | packs an ORBX (identical meshes and textures merged) |
 
 Material pins: a mesh's materials are its OBJ `usemtl` names; tags have
 spaces replaced by `_`.

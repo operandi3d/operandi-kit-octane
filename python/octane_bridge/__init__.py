@@ -24,9 +24,11 @@ _timer = None
 class _Scene:
     """The scene as the live link reads it, through the operandi module."""
 
-    def snapshot(self, geometry=None):
+    def snapshot(self, geometry=None, time=None):
         import operandi
-        return operandi.scene_snapshot(geometry)
+        if time is None:
+            return operandi.scene_snapshot(geometry)
+        return operandi.scene_snapshot(geometry, time=time)
 
     def view_camera(self):
         import operandi
@@ -176,11 +178,53 @@ def region(x0=None, y0=None, x1=None, y1=None):
     print("Octane: region %.2f %.2f - %.2f %.2f" % tuple(r))
 
 
-def export(path, optimize="true"):
+def export(path, optimize="true", animation="false"):
+    """Packs the scene in Octane as an ORBX at path; animation:true samples
+    the scene's time range into it (moving items, camera, lights, bending
+    meshes, Replicators)."""
     import os
-    _need_live().send({"op": "export", "path": os.path.abspath(os.path.expanduser(path)),
-                       "optimize": _flag(optimize)})
+    from . import timeline as anim_mod
+    link = _need_live()
+    op = {"op": "export", "path": os.path.abspath(os.path.expanduser(path)),
+          "optimize": _flag(optimize)}
+    if _flag(animation):
+        snap = link.scene.snapshot()
+        times = anim_mod.frame_times(snap.get("time") or {})
+        anim, _ = anim_mod.sample(link.scene, times, link.exchange,
+                                  camera="always" if link.follow else "varying")
+        op["animation"] = anim_mod.write(link.exchange, anim, "export.json")
+        print("Octane: %d frames sampled for the ORBX" % len(times))
+    link.send(op)
     print("Octane: exporting %s (report: out/export.json)" % path)
+
+
+def animation(on="true"):
+    """Animation Live: the time range sampled into Octane's animators, so
+    scrubbing and playing only send the time; edits sample it again once
+    they rest."""
+    link = _need_live()
+    link.anim_live = _flag(on)
+    print("Octane: animation live %s" % ("on" if link.anim_live else "off"))
+    _show_status()
+
+
+def motionblur(shutter="0.5", alignment="center"):
+    """Motion blur with a shutter of `shutter` frames (0 turns it off),
+    sampled before, centred on or after the frame."""
+    import operandi
+    from . import timeline as anim_mod
+    if alignment not in anim_mod.ALIGNMENTS:
+        raise operandi.CommandError("alignment: before, center or after")
+    try:
+        frames = max(0.0, float(shutter))
+    except ValueError:
+        raise operandi.CommandError("shutter: frames, such as 0.5")
+    link = _need_live()
+    align = anim_mod.ALIGNMENTS[alignment]
+    link.blur = (frames, align) if frames > 0 else None
+    fps = (link.scene.snapshot().get("time") or {}).get("fps") or 24.0
+    link.send({"op": "motionblur", "shutter": frames, "alignment": align, "fps": fps})
+    print("Octane: motion blur %s" % ("%.2f frames, %s" % (frames, alignment) if frames else "off"))
 
 
 def status():

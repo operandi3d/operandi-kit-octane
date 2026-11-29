@@ -77,6 +77,20 @@ class Sync:
         self.sent[name] = s
         return True
 
+    def collect_view(self, snap):
+        """Only the settings and camera ops: while Octane plays a baked
+        animation, nothing else may be set over its animators."""
+        out = []
+        render = snap.get("render", {})
+        op = ops.settings_op(render, self.scale, self.max_samples)
+        if self._changed("settings", op):
+            out.append(op)
+        if snap.get("camera"):
+            op = ops.camera_op(snap["camera"], render)
+            if self._changed("camera", op):
+                out.append(op)
+        return out
+
     def collect(self, snap):
         """The ops that bring Octane to `snap`; [] when nothing changed."""
         out = []

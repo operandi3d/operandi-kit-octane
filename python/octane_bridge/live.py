@@ -7,12 +7,15 @@ engine.py tick; `scene` is any object with snapshot(geometry=None), so the
 tests run without Operandi."""
 import time
 
+from . import timeline as animation
 from .exchange import Exchange
 from .sync import Sync
 
 # Longest wait for an acknowledgement before sending anyway (a service that
 # restarted never acknowledges the old gen).
 ACK_TIMEOUT = 5.0
+# Seconds edits must rest before the animation is sampled again.
+REBAKE_AFTER = 1.0
 
 
 def merge_geometry(snap, extra):
@@ -52,6 +55,15 @@ class Live:
         self.batches = 0
         # The camera follows the 3D view (True) or is the render camera.
         self.follow = follow
+        # Animation Live: the timeline sampled into Octane's animators, so
+        # moving the time only sends the time. Motion blur: (shutter in
+        # frames, alignment 1 before / 2 centred / 3 after) or None.
+        self.anim_live = False
+        self.blur = None
+        self.baked = None         # {"sigs": {frame: signature}, "t": time}
+        self.edited = None        # (signature, since) of the scene while it changes
+        self.last_time = None
+        self.bakes = 0
 
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
@@ -64,14 +76,21 @@ class Live:
         except Exception:       # outside the app: no view to follow
             return None
 
-    def snapshot(self):
-        snap = self.scene.snapshot()
+    def prepare(self, snap):
+        """The live picture's snapshot: the view's camera, the geometry
+        Octane hasn't got yet."""
         if self.follow:
             follow_view(snap, self.view())
         need = self.sync.needs_geometry(snap)
         if need:
             merge_geometry(snap, self.scene.snapshot(geometry=need))
         return snap
+
+    def snapshot(self):
+        return self.prepare(self.scene.snapshot())
+
+    def animating(self):
+        return self.anim_live or bool(self.blur and self.blur[0] > 0)
 
     def tick(self):
         """One step; returns the gen sent, or None."""
@@ -83,11 +102,72 @@ class Live:
         if waiting and ex.sent_at:
             self.note = "Octane is working on the last change"
             return None
-        gen = self.sync.push(self.snapshot())
+        self.note = "live"
+        if not self.animating() and self.baked is None:
+            gen = self.sync.push(self.snapshot())
+            if gen is not None:
+                self.batches += 1
+            return gen
+        gen = self.exchange.send(self.animated_ops(self.scene.snapshot()))
         if gen is not None:
             self.batches += 1
-        self.note = "live"
         return gen
+
+    def animated_ops(self, snap):
+        """The batch while Octane animates: only the time (and the view's
+        camera) while the scene is as it was sampled; else the changes,
+        the animators cleared, and once the edits rest a new sample."""
+        info = snap.get("time") or {}
+        t = info.get("current")
+        fps = info.get("fps") or 24.0
+        out = []
+        if not self.animating():
+            # switched off: Octane's animators go, the scene stays
+            self.baked = None
+            self.edited = None
+            return [{"op": "animate"}] + self.sync.collect(self.prepare(snap))
+        sig = animation.scene_signature(snap, skip_camera=self.follow)
+        key = animation.frame_key(t or 0.0, fps)
+        if self.baked is not None and self.baked["sigs"].get(key) == sig and \
+                (self.anim_live or self.baked["t"] == t):
+            out = self.sync.collect_view(self.prepare(snap))
+            if t != self.last_time:
+                out.append({"op": "time", "t": t})
+                self.last_time = t
+            return out
+        if self.baked is not None:
+            out.append({"op": "animate"})        # clears the animators in Octane
+            self.baked = None
+        out += self.sync.collect(self.prepare(snap))
+        now = time.time()
+        if self.edited is None or self.edited[0] != sig:
+            self.edited = (sig, now)
+        if now - self.edited[1] >= REBAKE_AFTER or self.bakes == 0:
+            out += self.bake(snap, sig)
+        self.last_time = t
+        return out
+
+    def bake(self, snap, sig):
+        """Samples the timeline (Animation Live) or the shutter around now
+        (motion blur) and returns the animate op, if anything moves."""
+        info = snap.get("time") or {}
+        t = info.get("current") or 0.0
+        fps = info.get("fps") or 24.0
+        if self.anim_live:
+            times = animation.frame_times(info)
+        else:
+            times = [t + o for o in animation.shutter_offsets(self.blur[0], self.blur[1], fps)]
+        anim, sigs = animation.sample(self.scene, times, self.exchange,
+                                      camera="none" if self.follow else "varying")
+        self.bakes += 1
+        key = animation.frame_key(t, fps)
+        self.baked = {"sigs": sigs if self.anim_live else {key: sig}, "t": t}
+        if self.anim_live:
+            # the current time is sampled too: no new sample for it
+            self.baked["sigs"][key] = sig
+        if not animation.is_animated(anim):
+            return []
+        return [{"op": "animate", "file": animation.write(self.exchange, anim), "t": t}]
 
     def resend(self):
         """Everything again (another Octane project, a restarted service)."""

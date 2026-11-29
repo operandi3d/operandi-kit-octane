@@ -23,6 +23,18 @@ Camera and Cast Shadows off become an object layer. Mesh stacks,
 deformers and animation are rendered as they evaluate at the current
 frame; subdivision is baked at its render level.
 
+**Animation.** `octane_bridge.animation on:true` (Kits > Octane >
+Animation Live On) samples the scene's time range into Octane's
+animators: scrubbing and playing then send only the time. An edit clears
+the animators, Octane follows it live, and the range is sampled again
+once the edits rest for a second. `octane_bridge.motionblur shutter:0.5
+alignment:center` turns on motion blur; without Animation Live the
+moments around the current frame are sampled for it.
+`octane_bridge.export path:<file.orbx> animation:true` packs an animated
+ORBX of the time range. Sampling reads `operandi.scene_snapshot(time=…)`,
+one snapshot per frame on Operandi's turn, so a long range takes a
+moment.
+
 Lights and environment go along: area, point, spot, directional,
 cylinder and photometric lights become Octane lights (an area light an
 analytic quad or disk, a spot a volumetric spotlight, a directional light
@@ -44,7 +56,9 @@ the Octane Render view shows it (see below).
 | `octane_bridge.live on:true` / `on:false` | starts or stops the live link |
 | `octane_bridge.sync` | sends the whole scene again (another Octane project) |
 | `octane_bridge.render action:pause\|resume\|restart` | render control |
-| `octane_bridge.export path:<file.orbx>` | packs an ORBX in Octane |
+| `octane_bridge.export path:<file.orbx> animation:true\|false` | packs an ORBX in Octane, animated over the time range |
+| `octane_bridge.animation on:true\|false` | Animation Live |
+| `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
 | `octane_bridge.camera source:view\|render` | camera follows the 3D view (default) or is the render camera; also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.status` | service, link state, picture path |

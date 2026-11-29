@@ -35,8 +35,20 @@ args = ["action"]
 [[python.command]]
 name = "export"
 label = "Export ORBX"
-description = "Packs the scene in Octane as an ORBX file at path."
-args = ["path", "optimize"]
+description = "Packs the scene in Octane as an ORBX file at path; animation:true samples the scene's time range into it."
+args = ["path", "optimize", "animation"]
+
+[[command]]
+name = "animation"
+label = "Animation Live"
+description = "on:true samples the time range into Octane, so scrubbing and playing only send the time; on:false stops."
+args = ["on"]
+
+[[command]]
+name = "motionblur"
+label = "Motion Blur"
+description = "shutter: frames (0 = off), alignment: before, center or after."
+args = ["shutter", "alignment"]
 
 [[python.command]]
 name = "camera"
@@ -82,6 +94,23 @@ separator_before = true
 [[menu]]
 path = "Octane/Camera: Render Camera"
 command = "octane_bridge.camera source:render"
+
+[[menu]]
+path = "Octane/Animation Live On"
+command = "octane_bridge.animation on:true"
+separator_before = true
+
+[[menu]]
+path = "Octane/Animation Live Off"
+command = "octane_bridge.animation on:false"
+
+[[menu]]
+path = "Octane/Motion Blur On"
+command = "octane_bridge.motionblur shutter:0.5 alignment:center"
+
+[[menu]]
+path = "Octane/Motion Blur Off"
+command = "octane_bridge.motionblur shutter:0"
 
 [[menu]]
 path = "Octane/Status"
