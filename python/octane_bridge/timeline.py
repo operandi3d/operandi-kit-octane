@@ -5,8 +5,10 @@ animation file the service's `animate` and `export` ops read (the format in
 qkLiveBridge_service.lua, "animation"):
 
     {fps, times, objects: {id: [matrix per time]}, camera: {pin: [value per
-     time]}, lights: {id: {matrix: [...], power: [...]}}, meshes: {id:
-     {files: [obj per time], subd}}, scatters: {id: {count, values}}}
+     time]}, lights: {id: {matrix: [...], power: [...], color: [...]}},
+     meshes: {id: {files: [obj per time], subd}}, scatters: {id: {count,
+     values}}, materials: {tag: {"@root": {pin: {type, values}}}},
+     visibility: {"obj": {id: [shown per time]}}}
 
 Only what changes between the samples goes in. The same sampling serves
 the whole timeline (Animation Live, an animated ORBX) and the few moments
@@ -20,6 +22,9 @@ from . import objfile, ops
 
 # Camera pins the animate op keys on Octane's camera (the booleans aren't).
 CAMERA_PINS = ("pos", "target", "up", "fov", "lensShift", "aperture", "focalDepth", "scale")
+
+# Material values keyed on the Universal material's pins of the same name.
+MATERIAL_PINS = ("albedo", "roughness", "metallic", "specular", "opacity")
 
 # Shutter alignment as Octane numbers it.
 ALIGNMENTS = {"before": 1, "center": 2, "after": 3}
@@ -81,9 +86,13 @@ def sample(scene, times, exchange, camera="varying", progress=None):
     if len(times) < 2:
         return anim, sigs
 
-    # objects that move
+    # objects that move; a mesh shown at any of the times counts
     objects = {}
-    ids = [m["id"] for m in snaps[0].get("meshes") or [] if m.get("visible", True)]
+    ids = []
+    for s in snaps:
+        for m in s.get("meshes") or []:
+            if m.get("visible", True) and m["id"] not in ids:
+                ids.append(m["id"])
     for mid in ids:
         mats = []
         for s in snaps:
@@ -111,21 +120,54 @@ def sample(scene, times, exchange, camera="varying", progress=None):
     lights = {}
     first = {e["id"]: e for e in (ops.light_entry(l) for l in snaps[0].get("lights") or []) if e}
     for lid in first:
-        mats, powers = [], []
+        mats, powers, colours = [], [], []
         for s in snaps:
             e = next((ops.light_entry(l) for l in s.get("lights") or []
                       if str(l["id"]) == lid), None) or first[lid]
             mats.append(e["matrix"])
             powers.append((e.get("emission") or {}).get("power", 1.0))
+            colours.append(e.get("color") or [1.0, 1.0, 1.0])
         entry = {}
         if _varies(mats):
             entry["matrix"] = mats
         if _varies(powers):
             entry["power"] = powers
+        if _varies(colours):
+            entry["color"] = colours
         if entry:
             lights[lid] = entry
     if lights:
         anim["lights"] = lights
+
+    # visibility that changes over the times (keyed, or through a parent)
+    shown = {}
+    for mid in ids:
+        series = [next((bool(m.get("visible", True)) for m in s.get("meshes") or []
+                        if m["id"] == mid), False) for s in snaps]
+        if _varies(series):
+            shown[str(mid)] = series
+    if shown:
+        anim["visibility"] = {"obj": shown}
+
+    # material values that change (not the ones an image or OSL shader drives)
+    materials = {}
+    for tag in sorted((snaps[0].get("materials") or {})):
+        mats = [(s.get("materials") or {}).get(tag) or {} for s in snaps]
+        pins = {}
+        for key in MATERIAL_PINS:
+            if any(m.get(key + "_tex") or m.get(key + "_osl") for m in mats):
+                continue
+            values = [m.get(key) for m in mats]
+            if None in values or not _varies(values):
+                continue
+            if key == "albedo":
+                pins[key] = {"type": "list", "values": [json.dumps([float(c) for c in v]) for v in values]}
+            else:
+                pins[key] = {"type": "float", "values": [json.dumps(float(v)) for v in values]}
+        if pins:
+            materials[objfile.pin_name(tag)] = {"@root": pins}
+    if materials:
+        anim["materials"] = materials
 
     # meshes whose shape changes: an OBJ per sample
     bending = []
@@ -165,7 +207,8 @@ def sample(scene, times, exchange, camera="varying", progress=None):
 
 
 def is_animated(anim):
-    return any(k in anim for k in ("objects", "camera", "lights", "meshes", "scatters"))
+    return any(k in anim for k in ("objects", "camera", "lights", "meshes", "scatters",
+                                   "materials", "visibility"))
 
 
 def write(exchange, anim, name=None):

@@ -21,6 +21,7 @@ _kit = None
 _live = None
 _timer = None
 _job = None         # a RenderJob while an animation renders
+_selftest = None    # (gen, sent at) while a self test waits for Octane
 
 
 class _Scene:
@@ -50,6 +51,9 @@ def _status_text():
             text += "; the Octane service isn't running"
         elif _live.note:
             text += "; " + _live.note
+        missing = _live.sync.textures.note()
+        if missing:
+            text += "; " + missing
     return text
 
 
@@ -123,6 +127,8 @@ def _tick():
             _show_status()
         return
     try:
+        if _selftest is not None:
+            _selftest_result()
         follow = _panel_follow()
         if follow is not None:
             _live.follow = follow
@@ -222,6 +228,12 @@ def export(path, optimize="true", animation="false"):
                                   camera="always" if link.follow else "varying")
         op["animation"] = anim_mod.write(link.exchange, anim, "export.json")
         print("Octane: %d frames sampled for the ORBX" % len(times))
+        # keyed visibility needs its switches in Octane before the export
+        before = link.keyed_vis(anim, snap)
+        if before:
+            link.exchange.send(before + [op])
+            print("Octane: exporting %s (report: out/export.json)" % path)
+            return
     link.send(op)
     print("Octane: exporting %s (report: out/export.json)" % path)
 
@@ -415,7 +427,8 @@ def _write_view():
         viewtools.write_view(root, _live.exchange.status(), {
             "live": _timer is not None, "anim": bool(_live.anim_live),
             "follow": bool(_live.follow), "scale": viewtools.scale_label(_live.sync.scale),
-            "pass": _shown_pass, "clay": _clay})
+            "pass": _shown_pass, "clay": _clay,
+            "kernel": _live.sync.kernel or "pathtracing"})
     except Exception:
         pass
 
@@ -665,3 +678,93 @@ def _set_panel_layer(index):
             panel_set("octane_bridge.comp", "layer", index + 1)
         except Exception:
             pass
+
+
+# -- kernel, saving the picture, self test ---------------------------------------
+
+def kernel(type=None, samples=None, value=None):
+    """Octane's kernel: type pathtracing (default), directlighting,
+    photontracing, pmc or info (value: the same, from the render view's
+    Kernel list); samples: the most samples per pixel."""
+    import operandi
+    from . import ops
+    type = type or value
+    link = _need_live()
+    if type is not None:
+        if type not in ops.KERNELS:
+            raise operandi.CommandError("type: " + ", ".join(ops.KERNELS))
+        link.sync.kernel = type
+    if samples is not None:
+        try:
+            n = int(samples)
+        except ValueError:
+            raise operandi.CommandError("samples: a whole number, such as 2048")
+        if n < 1:
+            raise operandi.CommandError("samples: 1 or more")
+        link.sync.max_samples = n
+    print("Octane: kernel %s, %s samples" % (link.sync.kernel or "pathtracing",
+                                             link.sync.max_samples or "the render's"))
+    _write_view()
+
+
+# Picture formats Octane saves (the service's SAVE_FORMATS), by extension.
+SAVE_FORMATS = {".png": "png8", ".exr": "exr16", ".tif": "tiff8", ".tiff": "tiff8",
+                ".jpg": "jpeg", ".jpeg": "jpeg"}
+
+
+def saveImage(path=None, when="now", fmt=None):
+    """Saves Octane's picture at path (png, exr, tif or jpg by its
+    extension; fmt: png8, png16, exr16, exr32, tiff8, tiff16 or jpeg).
+    when:done waits until the frame has all its samples."""
+    import os
+    import operandi
+    path = path or _panel_text("imagePath") or "~/Documents/Octane Renders/still.png"
+    path = os.path.abspath(os.path.expanduser(path))
+    ext = os.path.splitext(path)[1].lower()
+    fmt = fmt or SAVE_FORMATS.get(ext)
+    if fmt is None:
+        raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
+    if when not in ("now", "done"):
+        raise operandi.CommandError("when: now or done")
+    _need_live().send({"op": "saveimage", "when": when, "path": path, "fmt": fmt,
+                       "id": "save-%s" % os.path.basename(path)})
+    print("Octane: saving %s%s" % (path, " once the frame has all its samples"
+                                   if when == "done" else ""))
+
+
+def selftest():
+    """Asks Octane whether what the live link sent arrived (objects and
+    their meshes, materials and their images, lights, Replicators, the
+    render target); the answer comes as lines and in the status."""
+    global _selftest
+    import time
+    from . import checkup as st
+    link = _need_live()
+    if _timer is None:
+        print("Octane: the self test checks what the live link sent; turn it on first")
+        return
+    if not link.exchange.service_alive():
+        print("Octane: the service isn't running; in Octane, Script > qkLiveBridge_start")
+        return
+    gen = link.exchange.gen + 1
+    link.send(st.op(link.sync.expect, gen))
+    _selftest = (gen, time.time())
+    print("Octane: self test sent, the answer follows")
+
+
+def _selftest_result():
+    global _selftest
+    import time
+    from . import checkup as st
+    gen, sent = _selftest
+    doc, _ = st.read(_live.exchange.out)
+    if doc is not None and doc.get("gen") == gen:
+        _selftest = None
+        ok, lines = st.report(doc)
+        for line in lines:
+            print("Octane: " + line)
+        _live.note = lines[0]
+        _show_status()
+    elif time.time() - sent > 10.0:
+        _selftest = None
+        print("Octane: no answer to the self test (is the service running?)")

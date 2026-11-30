@@ -8,10 +8,15 @@ out when the set of objects or a shape changes (the service removes objects
 that are no longer listed); a moved object alone sends an `xform` op;
 camera, materials, environment and settings go out when their values
 change. The first batch starts with `reset`.
+
+Meshes whose visibility changes over the time range (`keyed_vis`, found
+when the animation is sampled) go to Octane even while hidden, behind a
+visibility switch, as in qkLiveBridge: a time change then only flips the
+switch (`visibility` op), and an animation keys it.
 """
 import json
 
-from . import objfile, ops
+from . import objfile, ops, textures
 
 
 def _sig(value):
@@ -23,12 +28,17 @@ class Sync:
         self.exchange = exchange
         self.scale = scale
         self.max_samples = max_samples
+        self.kernel = None        # Octane's kernel type (ops.KERNELS), None: path tracing
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
         self.xforms = {}          # id -> matrix
         self.mesh_keys = {}       # id -> (shape signature, key, file)
         self.by_revision = {}     # shape signature -> (key, file): instances share one
+        self.keyed_vis = set()    # mesh ids (str) whose visibility is animated
+        self.vis = {}             # id -> shown, for those
+        self.expect = {}          # what Octane should have now (selftest.expect)
+        self.textures = textures.Finder(getattr(exchange, "root", None))
 
     def needs_geometry(self, snap):
         """Ids of the meshes whose shape this Sync hasn't written yet (shown
@@ -38,7 +48,8 @@ class Sync:
         sources = {sc.get("source") for sc in snap.get("scatters") or []}
         out = []
         for m in snap.get("meshes") or []:
-            if "points" in m or not (m.get("visible", True) or m["id"] in sources):
+            shown = m.get("visible", True) or str(m["id"]) in self.keyed_vis
+            if "points" in m or not (shown or m["id"] in sources):
                 continue
             rev = m.get("revision")
             if rev is not None and rev in self.by_revision:
@@ -82,7 +93,7 @@ class Sync:
         animation, nothing else may be set over its animators."""
         out = []
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples)
+        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
@@ -98,7 +109,7 @@ class Sync:
             out.append({"op": "reset"})
             self.started = True
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples)
+        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
@@ -107,10 +118,10 @@ class Sync:
                 out.append(op)
         # materials before objects: a new mesh wires itself to existing pins
         for tag, mat in sorted((snap.get("materials") or {}).items()):
-            op = ops.material_op(tag, mat)
+            op = ops.material_op(tag, mat, self.textures)
             if self._changed("mat " + tag, op):
                 out.append(op)
-        op = ops.environment_op(snap.get("environment"))
+        op = ops.environment_op(snap.get("environment"), self.textures)
         if self._changed("environment", op):
             out.append(op)
         if "outputs" in snap:       # Render Outputs -> Octane render passes
@@ -118,27 +129,40 @@ class Sync:
             if self._changed("aovs", op):
                 out.append(op)
         if "lights" in snap:        # an Operandi that lists its lights
-            op = ops.lights_op(snap["lights"])
+            op = ops.lights_op(snap["lights"], self.textures)
             if self._changed("lights", op):
                 out.append(op)
+                self.expect["lights"] = [e["id"] for e in op["items"]]
 
         items = []
+        vis = {}
         for m in snap.get("meshes") or []:
-            if not m.get("visible", True):
+            mid = str(m["id"])
+            keyed = mid in self.keyed_vis
+            if not (m.get("visible", True) or keyed):
                 continue
             key, rel = self._mesh_file(m)
-            item = {"id": str(m["id"]), "key": key, "file": rel,
+            item = {"id": mid, "key": key, "file": rel,
                     "matrix": ops.octane_matrix(m["world"]), "subd": 0}
             layer = ops.object_layer(m.get("render"))
             if layer:
                 item["layer"] = layer
+            if keyed:
+                item["vis"] = vis[mid] = bool(m.get("visible", True))
             items.append(item)
-        shape_sig = _sig([(o["id"], o["key"], o.get("layer")) for o in items])
+        shape_sig = _sig([(o["id"], o["key"], o.get("layer"), "vis" in o) for o in items])
         if shape_sig != self.objects:
             self.objects = shape_sig
             out.append({"op": "objects", "items": items})
             self.xforms = {o["id"]: o["matrix"] for o in items}
+            self.vis = vis
+            self.expect["objects"] = [{"id": o["id"], "key": o["key"]} for o in items]
         else:
+            flipped = [{"kind": "obj", "id": k, "on": v} for k, v in sorted(vis.items())
+                       if self.vis.get(k) != v]
+            if flipped:
+                out.append({"op": "visibility", "items": flipped})
+                self.vis = vis
             moved = [{"id": o["id"], "matrix": o["matrix"]} for o in items
                      if self.xforms.get(o["id"]) != o["matrix"]]
             if moved:
@@ -158,7 +182,14 @@ class Sync:
             op = {"op": "scatters", "items": scatters}
             if self._changed("scatters", op):
                 out.append(op)
+                self.expect["scatters"] = [{"id": x["id"], "count": len(x["matrices"])}
+                                           for x in scatters]
         return out
+
+    def set_keyed_vis(self, ids):
+        """The meshes whose visibility the animation keys (timeline.sample's
+        anim["visibility"]["obj"]); the next collect gives them switches."""
+        self.keyed_vis = {str(i) for i in ids}
 
     def push(self, snap):
         """Collects and sends one batch. Returns the batch's gen, or None when
@@ -167,4 +198,6 @@ class Sync:
 
     def forget(self):
         """After the service restarted (another Octane project): send all again."""
+        keyed, kernel = self.keyed_vis, self.kernel
         self.__init__(self.exchange, self.scale, self.max_samples)
+        self.keyed_vis, self.kernel = keyed, kernel

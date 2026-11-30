@@ -7,8 +7,8 @@ kit API 2 scene reader fills it. The maths is qkLiveBridge's scene.py
 without the Modo channel reads.
 """
 import math
-import os
 
+from . import textures
 from .objfile import pin_name
 
 
@@ -38,10 +38,16 @@ def resolution(render, scale):
     return [max(16, int(w * scale)), max(16, int(h * scale))]
 
 
-def settings_op(render, scale=0.5, max_samples=None):
+# Octane's kernels by the names the settings op takes (service 0.8.15).
+KERNELS = ("pathtracing", "directlighting", "photontracing", "pmc", "info")
+
+
+def settings_op(render, scale=0.5, max_samples=None, kernel=None):
     op = {"op": "settings", "res": resolution(render, scale)}
     if max_samples:
         op["maxSamples"] = int(max_samples)
+    if kernel:
+        op["kernel"] = kernel
     return op
 
 
@@ -105,11 +111,14 @@ def object_layer(render):
     return layer or None
 
 
-def material_op(tag, mat):
+def material_op(tag, mat, finder=None):
     """mat: albedo [r, g, b], roughness, metallic, specular, opacity and
     optional image paths albedo_tex, roughness_tex, bump_tex, normal_tex.
-    Missing images are left out (Octane would stop at a missing file).
-    albedo_osl, roughness_osl: OSL shader code, used before the image."""
+    Images are looked for with `finder` (textures.Finder); missing or empty
+    ones are left out (Octane would stop at a missing file and crash on an
+    empty one). albedo_osl, roughness_osl: OSL shader code, used before
+    the image."""
+    finder = finder or textures.default()
     op = {"op": "material", "tag": pin_name(tag), "kind": "universal"}
     for key in ("roughness", "metallic", "specular", "opacity"):
         if key in mat:
@@ -117,9 +126,9 @@ def material_op(tag, mat):
     if "albedo" in mat:
         op["albedo"] = [float(c) for c in mat["albedo"]]
     for ours, theirs in _TEXTURES:
-        path = mat.get(ours)
-        if path and os.path.isfile(path):
-            op[theirs] = os.path.realpath(path)
+        found = finder.find(mat.get(ours))
+        if found:
+            op[theirs] = found
     # Procedurals, blends, images through a Texture Locator: an OSL texture
     # shader written by Operandi (the service compiles it in an OSL node).
     for ours, theirs in (("albedo_osl", "albedoOsl"), ("roughness_osl", "roughnessOsl")):
@@ -135,14 +144,15 @@ def _mean(colours):
     return [sum(float(c[i]) for c in cs) / len(cs) for i in range(3)]
 
 
-def environment_op(env):
+def environment_op(env, finder=None):
     """An image environment as a texture; Operandi's Physically-based
     Daylight as Octane's daylight (sun direction, haze as turbidity); the
     other Environment Materials as one colour all round (Constant: its
     colour, gradients: the mean of their colours). Octane has no gradient
     environment of its own, so a gradient is an approximation."""
-    if env and env.get("image") and os.path.isfile(env["image"]):
-        return {"op": "environment", "kind": "texture", "file": env["image"],
+    image = (finder or textures.default()).find(env.get("image")) if env else None
+    if image:
+        return {"op": "environment", "kind": "texture", "file": image,
                 "power": float(env.get("intensity", 1.0) or 1.0)}
     if not env or not env.get("kind"):
         return {"op": "environment", "kind": "daylight"}
@@ -173,7 +183,7 @@ def _columns(m, order):
 SKIPPED_LIGHTS = ("mesh", "dome")
 
 
-def light_entry(light):
+def light_entry(light, finder=None):
     """One `lights` item for an Operandi light (scene snapshot), or None for
     a kind Octane gets no light for. Operandi's lights shine down their
     local -Z, as Modo's: the turns are the Modo kit's."""
@@ -219,8 +229,9 @@ def light_entry(light):
     elif kind in ("point", "photometric"):
         e["kind"] = "SPHERE"
         e["radius"] = max(0.005, float(light.get("radius", 0.0)))
-        if light.get("ies") and os.path.isfile(light["ies"]):
-            e["ies"] = os.path.realpath(light["ies"])
+        ies = (finder or textures.default()).find(light.get("ies"))
+        if ies:
+            e["ies"] = ies
     else:
         return None
     e["matrix"] = m
@@ -234,9 +245,9 @@ def light_entry(light):
     return e
 
 
-def lights_op(lights):
+def lights_op(lights, finder=None):
     """The full `lights` list: lights not listed are removed in Octane."""
-    items = [e for e in (light_entry(l) for l in lights or []) if e is not None]
+    items = [e for e in (light_entry(l, finder) for l in lights or []) if e is not None]
     items.sort(key=lambda e: e["id"])
     return {"op": "lights", "items": items}
 

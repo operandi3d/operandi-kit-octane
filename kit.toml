@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.2.0"
+version = "0.3.0"
 api_version = 2
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -122,6 +122,23 @@ label = "Status"
 description = "Whether the Octane service runs, the live link's state and where the picture is."
 
 [[python.command]]
+name = "kernel"
+label = "Kernel"
+description = "Octane's kernel: type (or value) pathtracing, directlighting, photontracing, pmc or info; samples: the most samples per pixel."
+args = ["type", "samples", "value"]
+
+[[python.command]]
+name = "saveImage"
+label = "Save Image"
+description = "Saves Octane's picture: path (png, exr, tif or jpg; the panel's Image File when left out), when:now or done (once the frame has all its samples), fmt: png8, png16, exr16, exr32, tiff8, tiff16, jpeg."
+args = ["path", "when", "fmt"]
+
+[[python.command]]
+name = "selftest"
+label = "Self Test"
+description = "Checks in Octane that what the live link sent arrived: objects and meshes, materials and images, lights, Replicators, the render target."
+
+[[python.command]]
 name = "comp"
 label = "Comp"
 description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes); comp is its number."
@@ -232,6 +249,12 @@ icon = "icons/stats.svg"
 section = "Octane"
 
 [[panel.button]]
+label = "Self Test"
+command = "octane_bridge.selftest"
+icon = "icons/selftest.svg"
+section = "Octane"
+
+[[panel.button]]
 label = "Live On"
 command = "octane_bridge.live on:true"
 icon = "icons/live.svg"
@@ -268,6 +291,12 @@ icon = "icons/render.svg"
 section = "Render"
 
 [[panel.button]]
+label = "Save Image"
+command = "octane_bridge.saveImage when:done"
+icon = "icons/camera.svg"
+section = "Render"
+
+[[panel.button]]
 label = "Render Animation"
 command = "octane_bridge.renderAnimation"
 icon = "icons/anim.svg"
@@ -298,6 +327,13 @@ label = "Octane Program"
 kind = "text"
 default = ""
 section = "Octane"
+
+[[panel.field]]
+key = "imagePath"
+label = "Image File"
+kind = "text"
+default = "~/Documents/Octane Renders/still.png"
+section = "Render"
 
 [[panel.field]]
 key = "renderPath"
@@ -487,6 +523,12 @@ file = "{cache}/OctaneRender/qkLiveBridge/ui/passes.json"
 current = "pass"
 
 [[view.choice]]
+label = "Kernel"
+command = "octane_bridge.kernel"
+items = [["Path tracing", "pathtracing"], ["Direct lighting", "directlighting"], ["Photon tracing", "photontracing"], ["PMC", "pmc"], ["Info channels", "info"]]
+current = "kernel"
+
+[[view.choice]]
 label = "Clay mode"
 command = "octane_bridge.clay"
 items = [["Normal", "normal"], ["Clay: grey", "clay"], ["Clay: colour", "color"]]
@@ -522,6 +564,16 @@ command = "octane_bridge.export path:{~/Documents/Octane Renders/scene.orbx}"
 icon = "icons/export.svg"
 
 [[view.button]]
+label = "Save image (once the frame has all its samples)"
+command = "octane_bridge.saveImage when:done"
+icon = "icons/camera.svg"
+
+[[view.button]]
+label = "Self test: did everything arrive in Octane?"
+command = "octane_bridge.selftest"
+icon = "icons/selftest.svg"
+
+[[view.button]]
 label = "Status"
 command = "octane_bridge.status"
-icon = "icons/selftest.svg"
+icon = "icons/stats.svg"

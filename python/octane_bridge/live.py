@@ -170,9 +170,19 @@ class Live:
         if self.anim_live:
             # the current time is sampled too: no new sample for it
             self.baked["sigs"][key] = sig
+        out = self.keyed_vis(anim, snap)
         if not animation.is_animated(anim):
+            return out
+        return out + [{"op": "animate", "file": animation.write(self.exchange, anim), "t": t}]
+
+    def keyed_vis(self, anim, snap):
+        """Gives the meshes whose visibility `anim` keys their switches in
+        Octane (an objects op) before the animators reach them."""
+        ids = set((anim.get("visibility") or {}).get("obj") or {})
+        if ids == self.sync.keyed_vis:
             return []
-        return [{"op": "animate", "file": animation.write(self.exchange, anim), "t": t}]
+        self.sync.set_keyed_vis(ids)
+        return self.sync.collect(self.prepare(snap))
 
     def resend(self):
         """Everything again (another Octane project, a restarted service)."""

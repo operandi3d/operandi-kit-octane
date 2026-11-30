@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.14"
+SVC.VERSION = "0.8.15"
 
 local PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
@@ -734,9 +734,28 @@ function OPS.reset(op)
   rebuildGroup()
 end
 
+-- Kernel types the settings op's `kernel` names (0.8.15). A type this Octane
+-- doesn't have is left as it is and named in the journal.
+local KERNELS = {
+  pathtracing = "NT_KERN_PATHTRACING", directlighting = "NT_KERN_DIRECTLIGHTING",
+  photontracing = "NT_KERN_PHOTONTRACING", pmc = "NT_KERN_PMC", info = "NT_KERN_INFO",
+}
+
 function OPS.settings(op)
   local film = find(PFX .. "Film") or renderTarget() and find(PFX .. "Film")
   if op.res then setPin(film, "resolution", { op.res[1], op.res[2] }) end
+  if op.kernel then
+    local nt = KERNELS[op.kernel] and octane[KERNELS[op.kernel]]
+    local kern = find(PFX .. "Kernel")
+    if not nt then
+      logError("kernel " .. tostring(op.kernel) .. " not in this Octane")
+    elseif not kern or kern:getProperties().type ~= nt then
+      if kern then kern:destroy() end
+      kern = ensure(nt, PFX .. "Kernel")
+      if not op.maxSamples then setPin(kern, "maxsamples", 2048) end
+      connect(renderTarget(), "kernel", kern)
+    end
+  end
   if op.maxSamples then setPin(find(PFX .. "Kernel"), "maxsamples", op.maxSamples) end
 end
 
