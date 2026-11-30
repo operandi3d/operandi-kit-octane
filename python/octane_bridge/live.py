@@ -48,6 +48,8 @@ def follow_view(snap, view):
     snap["camera"] = view
     aspect = float(view.get("aspect") or 0.0)
     if aspect > 0.0:
+        # a very thin view would ask for a frame many times the render's size
+        aspect = min(8.0, max(0.125, aspect))
         render = dict(snap.get("render") or {})
         width = int(render.get("width", 1920))
         render["height"] = max(16, int(round(width / aspect / 2.0)) * 2)

@@ -164,6 +164,20 @@ class KernelTests(unittest.TestCase):
             self.assertEqual(sync.kernel, "info")
 
 
+class PreviewSizeTests(unittest.TestCase):
+    def test_the_live_picture_stays_under_the_gpu_limit(self):
+        op = ops.settings_op({"width": 1920, "height": 16898}, 1.0)
+        self.assertLessEqual(max(op["res"]), ops.PREVIEW_MAX_SIDE)
+        self.assertAlmostEqual(op["res"][0] / op["res"][1], 1920 / 16898, places=2)
+        self.assertEqual(ops.settings_op({"width": 1920, "height": 1080}, 0.5)["res"], [960, 540])
+
+    def test_a_thin_view_doesnt_ask_for_a_huge_frame(self):
+        from octane_bridge.live import follow_view
+        view = dict(CAM, aspect=0.05)
+        snap = follow_view({"render": {"width": 1920, "height": 1080}, "camera": CAM}, view)
+        self.assertLessEqual(snap["render"]["height"], 1920 * 8)
+
+
 class SelftestTests(unittest.TestCase):
     def test_all_arrived(self):
         ok, lines = checkup.report({

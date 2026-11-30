@@ -42,8 +42,23 @@ def resolution(render, scale):
 KERNELS = ("pathtracing", "directlighting", "photontracing", "pmc", "info")
 
 
+# The live picture's longest side: the render view shows Octane's frame as
+# a texture, and a frame past the GPU's limit (8192 on most) can't be
+# shown. Renders to files (render_job.py) keep their full size.
+PREVIEW_MAX_SIDE = 4096
+
+
+def preview_resolution(render, scale):
+    w, h = resolution(render, scale)
+    longest = max(w, h)
+    if longest <= PREVIEW_MAX_SIDE:
+        return [w, h]
+    f = PREVIEW_MAX_SIDE / float(longest)
+    return [max(16, int(w * f)), max(16, int(h * f))]
+
+
 def settings_op(render, scale=0.5, max_samples=None, kernel=None):
-    op = {"op": "settings", "res": resolution(render, scale)}
+    op = {"op": "settings", "res": preview_resolution(render, scale)}
     if max_samples:
         op["maxSamples"] = int(max_samples)
     if kernel:
