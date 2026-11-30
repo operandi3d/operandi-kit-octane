@@ -118,7 +118,9 @@ def sample(scene, times, exchange, camera="varying", progress=None):
 
     # lights that move or change their power
     lights = {}
-    first = {e["id"]: e for e in (ops.light_entry(l) for l in snaps[0].get("lights") or []) if e}
+    sun = ops.sun_light(snaps[0])
+    first = {e["id"]: e for e in (ops.light_entry(l) for l in snaps[0].get("lights") or [])
+             if e and e["id"] != sun}
     for lid in first:
         mats, powers, colours = [], [], []
         for s in snaps:

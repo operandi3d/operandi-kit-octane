@@ -178,6 +178,35 @@ class PreviewSizeTests(unittest.TestCase):
         self.assertLessEqual(snap["render"]["height"], 1920 * 8)
 
 
+class EnvironmentTests(unittest.TestCase):
+    def test_a_gradient_goes_as_osl_with_its_colours(self):
+        op = ops.environment_op({"kind": "four_color", "intensity": 1.5, "zenith": [0.9] * 3,
+                                 "sky": [0.34] * 3, "ground": [0.34] * 3, "nadir": [0.03] * 3,
+                                 "sky_exponent": 4.0, "ground_exponent": 2.0})
+        self.assertEqual((op["kind"], op["power"]), ("color", 1.5))
+        self.assertIn("shader OperandiGradient", op["osl"])
+        self.assertIn("pow(1.0 - fabs(s), 2)", op["osl"])
+        self.assertIn("color(0.03, 0.03, 0.03)", op["osl"])
+        self.assertEqual(len(op["color"]), 3, "the mean colour if OSL fails")
+        two = ops.environment_op({"kind": "two_color", "zenith": [1, 0, 0], "nadir": [0, 0, 1]})
+        self.assertIn("(1.0 + s) / 2.0", two["osl"])
+        const = ops.environment_op({"kind": "constant", "zenith": [0.2, 0.3, 0.4]})
+        self.assertNotIn("osl", const)
+
+    def test_daylight_takes_the_sun_disc_and_ground(self):
+        op = ops.environment_op({"kind": "physical", "intensity": 1.0, "sun": [0, 1, 0], "haze": 2.0,
+                                 "disc_size": 2.0, "ground_albedo": [0.2, 0.3, 0.4]})
+        self.assertEqual((op["kind"], op["sunSize"], op["groundColor"]), ("daylight", 2.0, [0.2, 0.3, 0.4]))
+
+    def test_the_daylights_sun_light_isnt_sent_twice(self):
+        snap = {"environment": {"kind": "physical", "sun_light": 9},
+                "lights": [{"id": 9, "kind": "directional", "world": ID},
+                           {"id": 4, "kind": "point", "world": ID}]}
+        op = ops.lights_op(snap["lights"], skip=ops.sun_light(snap))
+        self.assertEqual([e["id"] for e in op["items"]], ["4"])
+        self.assertIsNone(ops.sun_light({"environment": {"kind": "four_color", "sun_light": 9}}))
+
+
 class SelftestTests(unittest.TestCase):
     def test_all_arrived(self):
         ok, lines = checkup.report({

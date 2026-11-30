@@ -73,12 +73,14 @@ Lights and environment go along: area, point, spot, directional,
 cylinder and photometric lights become Octane lights (an area light an
 analytic quad or disk, a spot a volumetric spotlight, a directional light
 Octane's directional light), portals portals. Mesh and dome lights aren't
-sent yet. The environment is its image when it has one, Physically-based
-Daylight becomes Octane's daylight with the sun light's direction, and
-the other Environment Materials one colour all round (a gradient is
-averaged; Octane has no gradient environment). The colour environment and
-the daylight's sun need the service 0.8.11 from this folder: run
-qkLiveBridge_start again in Octane after updating.
+sent yet. The environment is its image when it has one;
+Physically-based Daylight becomes Octane's daylight with the sun light's
+direction, the haze as turbidity, the sun disc's size and the ground's
+colour, and its sun light isn't sent a second time. A Constant
+environment is one colour all round; the gradients (2 and 4 Color,
+Overcast) go as an OSL texture with Operandi's own gradient, or as their
+mean colour should Octane not compile it (provisional: the gradient's
+orientation in Octane is still to be checked). Needs the service 0.8.15.
 
 Operandi's own procedural textures (Checker, Grid, Dots, Noise, Cellular,
 Wood, Ripples, Weave, Gabor, Poisson Cells), layer blends, gradients and
@@ -238,7 +240,8 @@ the UI (each would be an addition to Operandi's kit API):
   through `operandi-alembic`) would make long ranges far smaller.
 - **Textures next to the scene**: the snapshot doesn't name the scene's
   file or project folder, so the search can't look beside it.
-- **A visible environment** separate from the lighting one and
+- **Visible to Camera off** for the environment, a **visible environment**
+  separate from the lighting one, and
   **light-linking masks**: Operandi's environments and lights have no such
   settings yet.
 - **The render view's overlays**: Lock, A/B compare, the stats over the

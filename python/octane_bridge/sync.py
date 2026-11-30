@@ -129,7 +129,7 @@ class Sync:
             if self._changed("aovs", op):
                 out.append(op)
         if "lights" in snap:        # an Operandi that lists its lights
-            op = ops.lights_op(snap["lights"], self.textures)
+            op = ops.lights_op(snap["lights"], self.textures, ops.sun_light(snap))
             if self._changed("lights", op):
                 out.append(op)
                 self.expect["lights"] = [e["id"] for e in op["items"]]

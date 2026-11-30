@@ -2105,10 +2105,19 @@ function OPS.environment(op)
     connect(env, "texture", imageNode(op.file))
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "color" then
-    -- one colour all round (Operandi's Constant and gradient environments)
+    -- one colour all round (Operandi's Constant); a gradient as an OSL
+    -- texture (0.8.15), its mean colour when Octane can't compile it
     if env and env:getProperties().type ~= octane.NT_ENV_TEXTURE then env:destroy(); env = nil end
     env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
-    pcall(setPin, env, "texture", op.color or { 1, 1, 1 })
+    local osl = op.osl and oslNode("env", "color", op.osl)
+    local okE, errs = false, nil
+    if osl then okE, errs = pcall(osl.getAttribute, osl, "errors") end
+    if osl and not (okE and errs and errs ~= "") then
+      connect(env, "texture", osl)
+    else
+      dropOsl("env", "color")
+      pcall(setPin, env, "texture", op.color or { 1, 1, 1 })
+    end
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "daylight" then
     if env and env:getProperties().type ~= octane.NT_ENV_DAYLIGHT then env:destroy(); env = nil end
@@ -2116,7 +2125,11 @@ function OPS.environment(op)
     if op.sundir then pcall(setPin, env, "sundir", op.sundir) end
     if op.power then pcall(setPin, env, "power", op.power) end
     if op.turbidity then pcall(setPin, env, "turbidity", op.turbidity) end
+    -- 0.8.15: the sun disc's size and the ground's colour
+    if op.sunSize then pcall(setPin, env, "sun_size", op.sunSize) end
+    if op.groundColor then pcall(setPin, env, "groundColor", op.groundColor) end
   end
+  if op.kind ~= "color" then dropOsl("env", "color") end
   connect(renderTarget(), "environment", env)
 end
 

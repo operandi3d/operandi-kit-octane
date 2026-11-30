@@ -159,12 +159,36 @@ def _mean(colours):
     return [sum(float(c[i]) for c in cs) / len(cs) for i in range(3)]
 
 
+def gradient_osl(env):
+    """An OSL texture for Octane's texture environment with Operandi's
+    gradient (environment.rs color_at_height): the height s is the sine of
+    the elevation, from the environment's spherical v (0 at the nadir, 1 at
+    the zenith). Provisional until checked in Octane."""
+    def c(key, default):
+        v = [float(x) for x in (env.get(key) or default)]
+        return "color(%.6g, %.6g, %.6g)" % tuple(v[:3])
+    kind = env.get("kind")
+    zen, sky = c("zenith", (0.9,) * 3), c("sky", (0.34,) * 3)
+    gnd, nad = c("ground", (0.34,) * 3), c("nadir", (0.03,) * 3)
+    se = float(env.get("sky_exponent", 4.0) or 4.0)
+    ge = float(env.get("ground_exponent", 4.0) or 4.0)
+    if kind == "two_color":
+        body = "c = mix(%s, %s, (1.0 + s) / 2.0);" % (nad, zen)
+    elif kind == "overcast":
+        body = "if (s >= 0.0) c = %s * (1.0 + 2.0 * s) / 3.0; else c = %s;" % (zen, nad)
+    else:
+        body = ("if (s >= 0.0) c = mix(%s, %s, pow(1.0 - s, %.6g));\n"
+                "  else c = mix(%s, %s, pow(1.0 - fabs(s), %.6g));" % (zen, sky, se, nad, gnd, ge))
+    return ("shader OperandiGradient(output color c = 0)\n{\n"
+            "  float s = sin(M_PI * (v - 0.5));\n  %s\n}\n" % body)
+
+
 def environment_op(env, finder=None):
     """An image environment as a texture; Operandi's Physically-based
-    Daylight as Octane's daylight (sun direction, haze as turbidity); the
-    other Environment Materials as one colour all round (Constant: its
-    colour, gradients: the mean of their colours). Octane has no gradient
-    environment of its own, so a gradient is an approximation."""
+    Daylight as Octane's daylight (sun direction, haze as turbidity, the
+    sun disc's size, the ground's colour); a Constant as one colour all
+    round; the gradients as an OSL texture with the same gradient (and its
+    mean colour should Octane not compile it)."""
     image = (finder or textures.default()).find(env.get("image")) if env else None
     if image:
         return {"op": "environment", "kind": "texture", "file": image,
@@ -178,12 +202,26 @@ def environment_op(env, finder=None):
             op["sundir"] = [float(v) for v in env["sun"]]
         if env.get("haze") is not None:
             op["turbidity"] = float(env["haze"])
+        if env.get("disc_size") is not None:
+            op["sunSize"] = float(env["disc_size"])
+        if env.get("ground_albedo"):
+            op["groundColor"] = [float(c) for c in env["ground_albedo"]]
         return op
     if env["kind"] == "constant":
         colour = [float(c) for c in env.get("zenith") or (1.0, 1.0, 1.0)]
-    else:
-        colour = _mean([env.get(k) for k in ("zenith", "sky", "ground", "nadir")])
-    return {"op": "environment", "kind": "color", "color": colour, "power": power}
+        return {"op": "environment", "kind": "color", "color": colour, "power": power}
+    colour = _mean([env.get(k) for k in ("zenith", "sky", "ground", "nadir")])
+    return {"op": "environment", "kind": "color", "color": colour, "power": power,
+            "osl": gradient_osl(env)}
+
+
+def sun_light(snap):
+    """The id (str) of the light that is the daylight's sun: Octane's
+    daylight has its own sun, so that light isn't sent again."""
+    env = snap.get("environment") or {}
+    if env.get("kind") == "physical" and env.get("sun_light") is not None and not env.get("image"):
+        return str(env["sun_light"])
+    return None
 
 
 # -- lights (qkLiveBridge scene.py light_ops, from Operandi's light values) --
@@ -260,9 +298,11 @@ def light_entry(light, finder=None):
     return e
 
 
-def lights_op(lights, finder=None):
-    """The full `lights` list: lights not listed are removed in Octane."""
-    items = [e for e in (light_entry(l, finder) for l in lights or []) if e is not None]
+def lights_op(lights, finder=None, skip=None):
+    """The full `lights` list: lights not listed are removed in Octane.
+    skip: the id of a light not to send (the daylight's sun)."""
+    items = [e for e in (light_entry(l, finder) for l in lights or [])
+             if e is not None and e["id"] != skip]
     items.sort(key=lambda e: e["id"])
     return {"op": "lights", "items": items}
 
