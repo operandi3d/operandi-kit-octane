@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.14"
+SVC.VERSION = "0.8.15"
 
 local PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
@@ -734,9 +734,28 @@ function OPS.reset(op)
   rebuildGroup()
 end
 
+-- Kernel types the settings op's `kernel` names (0.8.15). A type this Octane
+-- doesn't have is left as it is and named in the journal.
+local KERNELS = {
+  pathtracing = "NT_KERN_PATHTRACING", directlighting = "NT_KERN_DIRECTLIGHTING",
+  photontracing = "NT_KERN_PHOTONTRACING", pmc = "NT_KERN_PMC", info = "NT_KERN_INFO",
+}
+
 function OPS.settings(op)
   local film = find(PFX .. "Film") or renderTarget() and find(PFX .. "Film")
   if op.res then setPin(film, "resolution", { op.res[1], op.res[2] }) end
+  if op.kernel then
+    local nt = KERNELS[op.kernel] and octane[KERNELS[op.kernel]]
+    local kern = find(PFX .. "Kernel")
+    if not nt then
+      logError("kernel " .. tostring(op.kernel) .. " not in this Octane")
+    elseif not kern or kern:getProperties().type ~= nt then
+      if kern then kern:destroy() end
+      kern = ensure(nt, PFX .. "Kernel")
+      if not op.maxSamples then setPin(kern, "maxsamples", 2048) end
+      connect(renderTarget(), "kernel", kern)
+    end
+  end
   if op.maxSamples then setPin(find(PFX .. "Kernel"), "maxsamples", op.maxSamples) end
 end
 
@@ -2086,10 +2105,19 @@ function OPS.environment(op)
     connect(env, "texture", imageNode(op.file))
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "color" then
-    -- one colour all round (Operandi's Constant and gradient environments)
+    -- one colour all round (Operandi's Constant); a gradient as an OSL
+    -- texture (0.8.15), its mean colour when Octane can't compile it
     if env and env:getProperties().type ~= octane.NT_ENV_TEXTURE then env:destroy(); env = nil end
     env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
-    pcall(setPin, env, "texture", op.color or { 1, 1, 1 })
+    local osl = op.osl and oslNode("env", "color", op.osl)
+    local okE, errs = false, nil
+    if osl then okE, errs = pcall(osl.getAttribute, osl, "errors") end
+    if osl and not (okE and errs and errs ~= "") then
+      connect(env, "texture", osl)
+    else
+      dropOsl("env", "color")
+      pcall(setPin, env, "texture", op.color or { 1, 1, 1 })
+    end
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "daylight" then
     if env and env:getProperties().type ~= octane.NT_ENV_DAYLIGHT then env:destroy(); env = nil end
@@ -2097,7 +2125,11 @@ function OPS.environment(op)
     if op.sundir then pcall(setPin, env, "sundir", op.sundir) end
     if op.power then pcall(setPin, env, "power", op.power) end
     if op.turbidity then pcall(setPin, env, "turbidity", op.turbidity) end
+    -- 0.8.15: the sun disc's size and the ground's colour
+    if op.sunSize then pcall(setPin, env, "sun_size", op.sunSize) end
+    if op.groundColor then pcall(setPin, env, "groundColor", op.groundColor) end
   end
+  if op.kind ~= "color" then dropOsl("env", "color") end
   connect(renderTarget(), "environment", env)
 end
 

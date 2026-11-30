@@ -63,6 +63,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.scene.asked, [[7]])
         self.scene.revision = "b"
         self.ack()
+        self.live.refresh()             # the next full snapshot is due
         self.assertIsNotNone(self.live.tick())
         self.assertEqual(self.scene.asked, [[7], [7]])
 
@@ -70,9 +71,31 @@ class LiveTests(unittest.TestCase):
         self.beat()
         self.live.tick()
         self.scene.revision = "b"
+        self.live.refresh()
         self.assertIsNone(self.live.tick())
         self.ex.sent_at = time.time() - 10      # the service never answered
         self.assertIsNotNone(self.live.tick())
+
+    def test_between_full_snapshots_only_the_camera(self):
+        self.beat()
+        calls = []
+        real = self.scene.snapshot
+
+        def counted(*a, **k):
+            calls.append(a or k)
+            return real(*a, **k)
+        self.scene.snapshot = counted
+        self.live.tick()
+        self.assertEqual(len(calls), 2, "the snapshot and the new mesh's geometry")
+        self.ack()
+        self.scene.revision = "b"           # an edit: waits for the next full snapshot
+        self.live.tick()
+        self.assertEqual(len(calls), 2, "no full snapshot before it is due")
+        self.assertGreaterEqual(self.live.next_full - time.time(), 0.4)
+        self.live.next_full = 0.0
+        self.ack()
+        self.assertIsNotNone(self.live.tick())
+        self.assertEqual(len(calls), 4)
 
     def test_camera_from_the_snapshot(self):
         self.beat()

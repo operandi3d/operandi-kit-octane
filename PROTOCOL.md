@@ -36,16 +36,16 @@ and send the newest state afterwards.
 |---|---|---|
 | `reset` | | removes the bridge's objects, meshes and materials; render target, camera, film, kernel, environment stay |
 | `hello` | | the host is live again |
-| `settings` | `res` [w, h], `maxSamples` | film resolution, kernel sample limit |
+| `settings` | `res` [w, h], `maxSamples`, `kernel` (`pathtracing`, `directlighting`, `photontracing`, `pmc`, `info`; service 0.8.15) | film resolution, kernel sample limit, kernel type (the kernel node is replaced when the type changes) |
 | `camera` | `pos`, `target`, `up` (world, metres), `fov` (horizontal, degrees), `orthographic`, `lensShift` [x, y] (fraction of the film), `aperture` (radius, cm; 0 = no depth of field), `focalDepth`, `autofocus` | thin lens camera |
 | `material` | `tag`, `kind: "universal"`, `albedo` [r, g, b], `roughness`, `metallic`, `specular`, `opacity`, `albedoTex`, `roughnessTex`, `bumpTex`, `normalTex` (absolute image paths), `albedoOsl`, `roughnessOsl` (OSL texture shader code, before the image; service 0.8.12) | Universal material, wired to every mesh pin named `tag` |
-| `environment` | `kind: "texture"`, `file`, `power`; `kind: "color"`, `color` [r, g, b], `power` (service 0.8.11); or `kind: "daylight"`, `sundir`, `power`, `turbidity` | environment |
+| `environment` | `kind: "texture"`, `file`, `power`; `kind: "color"`, `color` [r, g, b], `power` (service 0.8.11), `osl` (a gradient as OSL texture code, the colour if it doesn't compile; 0.8.15); or `kind: "daylight"`, `sundir`, `power`, `turbidity`, `sunSize`, `groundColor` (0.8.15) | environment |
 | `lights` | `items`: [{`id`, `kind`, `matrix`, `emission` {`power`, `castShadows`}, `color`, `layer`, and per kind `size`, `radius`, `length`, `sundir`, `spot`, `cone`, `ies`, `pins`}] | the **full** list of lights; lights not listed are removed. Kinds the kit sends: `QUAD`, `DISK`, `SPHERE`, `TUBE` (analytic), `DIRLIGHT`, `VOLSPOT`, `PORTAL` |
-| `objects` | `items`: [{`id`, `key`, `file`, `matrix`, `subd`, `layer`}] | the **full** list of placed objects; objects not listed are removed. `file` is relative to the bridge folder, `key` names the mesh node (same key, one node), `matrix` is 3x4 column-vector (translation in column 4) |
+| `objects` | `items`: [{`id`, `key`, `file`, `matrix`, `subd`, `layer`, `vis`}] | the **full** list of placed objects; objects not listed are removed; an item with `vis` (shown or not) sits behind a visibility switch, for visibility that is animated. `file` is relative to the bridge folder, `key` names the mesh node (same key, one node), `matrix` is 3x4 column-vector (translation in column 4) |
 | `scatters` | `items`: [{`id`, `key`, `file`, `subd`, `matrices`}] | the **full** list of scatters: one mesh, a 3x4 matrix per copy (Replicators); scatters not listed are removed |
 | `xform` | `items`: [{`id`, `matrix`}] | moves placed objects |
-| `visibility` | `items`: [{`id`, `on`}] | switches keyed visibility |
-| `animate` | `file` (an animation file in the bridge folder), `t`; none: clears the animators | Octane's animators from the samples (format in the service, "animation"): moving objects, camera pins, lights, bending meshes (an OBJ per sample), Replicator copies |
+| `visibility` | `items`: [{`kind`: `obj`, `id`, `on`}] | flips the switch of items sent with `vis` |
+| `animate` | `file` (an animation file in the bridge folder), `t`; none: clears the animators | Octane's animators from the samples (format in the service, "animation"): moving objects, camera pins, lights, bending meshes (an OBJ per sample), Replicator copies, material values (`materials` {tag: {`@root`: {pin: {`type`, `values`}}}}), light colours, visibility (`visibility` {`obj`: {id: [shown per sample]}}) |
 | `time` | `t` (seconds) | Octane's time: with the animators, the frame shown |
 | `motionblur` | `shutter` (frames, 0 = off), `alignment` (1 before, 2 centred, 3 after), `fps` | Octane's animation settings on the render target |
 | `aovs` | `on`, `values` {`renderPass<Name>`: true, `Z_depth_max`, `aodist`} | Octane render AOVs (`renderPassZDepth` is `NT_AOV_Z_DEPTH`, and so on); the service lists them in `out/aovs.json` |
@@ -57,6 +57,7 @@ and send the newest state afterwards.
 | `lut` | `file` (empty: none), `strength` | a custom LUT on the imager |
 | `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples) | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`} |
 | `render` | `action`: `pause`, `resume`, `restart` | render control |
+| `selftest` | `gen`, `expect` {`objects` [{`id`, `key`}], `lights` [id], `scatters` [{`id`, `count`}]} | checks what arrived; writes `out/selftest.json` |
 | `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX) | packs an ORBX (identical meshes and textures merged) |
 
 Material pins: a mesh's materials are its OBJ `usemtl` names; tags have
