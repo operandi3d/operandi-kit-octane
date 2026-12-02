@@ -2021,8 +2021,31 @@ function OPS.material(op)
         NEWNODE(it)
       end
     end
+  elseif op.kind == "tree" and op.tree then
+    -- A material of Octane's own plug-in for the reference, from the scene
+    -- file's records (plugin.py): its node tree, rebuilt only when it changed.
+    S.matTreeSig = S.matTreeSig or {}
+    m = find(name)
+    if not (m and S.matTreeSig[op.tag] and S.matTreeSig[op.tag] == op.sig) then
+      if m then m:destroy() end
+      destroyPrefix(PFX .. "matnode " .. op.tag .. " ")
+      local ok, top = pcall(buildTree, op.tree, PFX .. "matnode " .. op.tag)
+      if ok and top then
+        top:updateProperties{ name = name }
+        m = top
+        S.matTreeSig[op.tag] = op.sig
+      else
+        logError("material " .. op.tag .. ": " .. tostring(top))
+        S.matTreeSig[op.tag] = nil
+        m = ensure(octane.NT_MAT_UNIVERSAL, name)
+      end
+    end
   else
     m = find(name)
+    if S.matTreeSig and S.matTreeSig[op.tag] then
+      destroyPrefix(PFX .. "matnode " .. op.tag .. " ")
+      S.matTreeSig[op.tag] = nil
+    end
     if m and m:getProperties().type ~= octane.NT_MAT_UNIVERSAL then m:destroy(); m = nil end
     m = m or ensure(octane.NT_MAT_UNIVERSAL, name)
     if op.albedoOsl then connect(m, "albedo", oslNode(op.tag, "albedo", op.albedoOsl))
@@ -2204,6 +2227,32 @@ function OPS.nodetrees(op)
       local ix = pinFor(target, pin)
       if ix then pcall(target.disconnect, target, target:getPinInfoIx(ix).name) end
     end
+  end
+end
+
+-- A settings node of Octane's plug-in for the reference, from the scene
+-- file's oc_ channels (plugin.py): {node, nt, values, rtPin}. The node is
+-- made (or remade, for another type) when `nt` is given; the values go
+-- onto the pins and attributes it has, the others are counted only (the
+-- plug-in keeps several nodes' values on one item).
+function OPS.pluginnode(op)
+  local name = PFX .. op.node
+  local nt = op.nt and octane[op.nt]
+  if op.nt and not nt then logError(op.node .. ": no node type " .. op.nt .. " in this Octane"); return end
+  local n = find(name)
+  if n and nt and n:getProperties().type ~= nt then n:destroy(); n = nil end
+  if not n then
+    if not nt then return end
+    n = octane.node.create{ type = nt, name = name, graphOwner = root() }
+    NEWNODE(n)
+  end
+  local missed = applyValues(n, op.values or {}, {})
+  S.pluginMissed = S.pluginMissed or {}
+  S.pluginMissed[op.node] = missed
+  if op.rtPin then
+    local rt = renderTarget()
+    connect(rt, op.rtPin, n)
+    if S.offline and OFFLINE_WIRE then OFFLINE_WIRE(rt) end
   end
 end
 

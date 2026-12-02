@@ -102,6 +102,13 @@ class Live:
             follow_view(snap, self.view())
         if self.focus is not None and snap.get("camera"):
             snap["camera"] = dict(snap["camera"], focus_distance=self.focus)
+        if self.sync.wants_plugin(snap):
+            # a scene from Octane's plug-in for the reference: its records once
+            try:
+                lxo = self.scene.snapshot(lxo=True).get("lxo")
+            except TypeError:       # a scene object without lxo= (tests)
+                lxo = None
+            self.sync.set_plugin(lxo, snap.get("lxo_kept"))
         need = self.sync.needs_geometry(snap)
         if need:
             merge_geometry(snap, self.scene.snapshot(geometry=need))
