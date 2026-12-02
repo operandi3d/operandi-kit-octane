@@ -18,10 +18,10 @@ Licences: `LICENSE` (MIT) and `DEPENDENCIES.md`.
 on, start the service in Octane, then `octane_bridge.live on:true`. Every
 0.1 s the live link reads `operandi.scene_snapshot()` (render camera,
 materials, environment, meshes with their revision) and sends what changed.
-The camera follows the 3D view (`operandi.view_camera()`) while you
-navigate, at the render's width and the view's aspect; in Camera view, or
-with `octane_bridge.camera source:render`, Octane renders through the
-render camera instead.
+Octane renders through the scene's render camera. With
+`octane_bridge.camera source:view` (the panel's "Camera Follows 3D View")
+it follows the 3D view (`operandi.view_camera()`) while you navigate, at
+the render's width and the view's aspect.
 
 Replicators become Octane scatters (the source mesh once, a matrix per
 copy), Mesh Instances share one Octane mesh, and a shader's Visible to
@@ -119,7 +119,7 @@ the Octane Render view shows it (see below).
 | `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
 | `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |
 | `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
-| `octane_bridge.camera source:view\|render` | camera follows the 3D view (default) or is the render camera; also the panel's "Camera Follows 3D View" |
+| `octane_bridge.camera source:view\|render` | camera follows the 3D view or is the render camera (default); also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.pick mode:object\|material\|focus\|whitebalance x: y:` | the render view's pickers (0..1 from the top left) |
 | `octane_bridge.scale value:-1280\|0.5\|...` | preview size: -n fits the longer side into n pixels, a fraction scales the render size |
@@ -208,13 +208,54 @@ lights, Replicators (`scatters`), Render Outputs and the time range;
 physical camera form (`focal_length`, `aperture`, `film_fit`), which
 `tools/push_test_scene.py` uses.
 
+## Scenes from Octane's plug-in
+
+A `.lxo` made with Octane's own plug-in for the reference opens in
+Operandi with what the plug-in stored in it: Operandi's LXO import keeps
+the records it has no item for, and `scene_snapshot(lxo=True)` hands them
+to the kit (a snapshot carries only a short `lxo_kept` summary, so the
+live link reads them once per scene). `plugin.py` turns them into the
+same ops qkLiveBridge built from the plug-in inside the reference:
+
+- **Materials:** a tag's topmost Octane material in the Shader Tree
+  (`material.octaneRenderer` under a mask for that tag, or for all tags)
+  becomes the Octane node tree linked into it, node by node with its
+  values (the service's `buildTree`, as for qkLiveBridge). Tags without
+  one keep Operandi's own material.
+- **Kernel:** its type (`oc_kernel`) and values, the light ID masks.
+- **Camera:** its type (thin lens, panoramic, baking, OSL, universal,
+  realistic lens) with the lens, imager and post-processing values; the
+  f-stop, focus, clipping and film offset stay Operandi's while the
+  plug-in's "use Modo ..." switches are on. Node trees linked into the
+  camera (post volume, distortion, aperture) and the custom LUT.
+- **Environment:** daylight, texture or planetary with its values and
+  light pass mask, node trees linked into it; a texture environment
+  without a linked texture takes its image map, else the mean of its
+  environment material's colours (as qkLiveBridge did).
+- **Render passes:** the plug-in's pass switches (over Operandi's Render
+  Outputs).
+- **Meshes and instances:** Octane subdivision level and the object
+  layer (visibility switches, layer and baking group, random seed, custom
+  AOV, light pass mask).
+
+Enum channels are stored by name in the file; `plugin_channels.json`
+(written by `tools/make_plugin_channels.py` from a dump of the plug-in's
+channel definitions) gives their numbers.
+
+Not translated yet: the plug-in's lights (Octane light switch, emission
+trees on light materials, light IDs), ORBX proxies on meshes, render
+layers, part and selection-set masks, item masks and Shader Tree layer
+stacks, Modo materials under a mask beside an Octane one, keyed (animated)
+plug-in values and gradients' tangents (keys are read as straight lines),
+values driven by non-Octane nodes (math, rigs: the saved value is used),
+render pass groups' values, volumes and the plug-in's own XML channels
+(node graph, OSL projection XML).
+
 ## Not ported
 
-- **plugin_compat** and everything that reads the official Modo Octane
-  plugin (Octane overrides, plugin node trees and settings popovers,
-  ORBX proxies on mesh items, light IDs, render layers, YT Bridge): that
-  data comes from OTOY's plugin and is not ours to ship; Operandi has no
-  such plugin.
+- **plugin_compat** (qkOctaneCompat, which stands in for the plug-in in
+  the reference) and YT Bridge: the kit reads the plug-in's data from the
+  scene file instead (above).
 - **The Modo procedural OSL shaders**: their patterns come from a third-party
   re-creation of Modo's textures; Operandi writes OSL from its own
   procedural textures instead (`shader_osl`).

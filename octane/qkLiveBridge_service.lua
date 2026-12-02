@@ -1165,6 +1165,8 @@ local VALUE_CHANNELS = { float = true, integer = true, enabled = true, color = t
 local function snake(s) return (s:gsub("(%l)(%u)", "%1_%2"):gsub("(%d)(%u)", "%1_%2"):upper()) end
 
 local function typeFor(desc)
+  -- the node type the kit names (plugin_nodes.json), when this Octane has it
+  if desc.nt and octane[desc.nt] then return octane[desc.nt] end
   local cm = desc.cm or ""
   local mapped = CM_MAP[cm]
   if mapped and octane[mapped] then return octane[mapped] end
@@ -1368,7 +1370,12 @@ local function applyValues(node, values, links)
             t:setAttribute(octane.A_TRANSFORM, v, true)
           end)
           if not okT then missed[#missed + 1] = name .. " (matrix)" end
-        elseif VALUE_PINS[info.type] or type(v) == "table" then setPinIx(node, ix, v) end
+        elseif VALUE_PINS[info.type] or type(v) == "table" then setPinIx(node, ix, v)
+        elseif info.type == octane.PT_TEXTURE and type(v) == "number" then
+          -- a plain value on a texture pin (metallic, roughness, specular
+          -- ...): the plug-in's value for it, as a float texture
+          if not setPinIx(node, ix, v) then missed[#missed + 1] = name end
+        end
       elseif attrs[name] then
         if name == "filename" then
           if usableFile(v) then pcall(node.setAttribute, node, name, v, false)
@@ -2021,8 +2028,31 @@ function OPS.material(op)
         NEWNODE(it)
       end
     end
+  elseif op.kind == "tree" and op.tree then
+    -- A material of Octane's own plug-in for the reference, from the scene
+    -- file's records (plugin.py): its node tree, rebuilt only when it changed.
+    S.matTreeSig = S.matTreeSig or {}
+    m = find(name)
+    if not (m and S.matTreeSig[op.tag] and S.matTreeSig[op.tag] == op.sig) then
+      if m then m:destroy() end
+      destroyPrefix(PFX .. "matnode " .. op.tag .. " ")
+      local ok, top = pcall(buildTree, op.tree, PFX .. "matnode " .. op.tag)
+      if ok and top then
+        top:updateProperties{ name = name }
+        m = top
+        S.matTreeSig[op.tag] = op.sig
+      else
+        logError("material " .. op.tag .. ": " .. tostring(top))
+        S.matTreeSig[op.tag] = nil
+        m = ensure(octane.NT_MAT_UNIVERSAL, name)
+      end
+    end
   else
     m = find(name)
+    if S.matTreeSig and S.matTreeSig[op.tag] then
+      destroyPrefix(PFX .. "matnode " .. op.tag .. " ")
+      S.matTreeSig[op.tag] = nil
+    end
     if m and m:getProperties().type ~= octane.NT_MAT_UNIVERSAL then m:destroy(); m = nil end
     m = m or ensure(octane.NT_MAT_UNIVERSAL, name)
     if op.albedoOsl then connect(m, "albedo", oslNode(op.tag, "albedo", op.albedoOsl))
@@ -2207,6 +2237,32 @@ function OPS.nodetrees(op)
   end
 end
 
+-- A settings node of Octane's plug-in for the reference, from the scene
+-- file's oc_ channels (plugin.py): {node, nt, values, rtPin}. The node is
+-- made (or remade, for another type) when `nt` is given; the values go
+-- onto the pins and attributes it has, the others are counted only (the
+-- plug-in keeps several nodes' values on one item).
+function OPS.pluginnode(op)
+  local name = PFX .. op.node
+  local nt = op.nt and octane[op.nt]
+  if op.nt and not nt then logError(op.node .. ": no node type " .. op.nt .. " in this Octane"); return end
+  local n = find(name)
+  if n and nt and n:getProperties().type ~= nt then n:destroy(); n = nil end
+  if not n then
+    if not nt then return end
+    n = octane.node.create{ type = nt, name = name, graphOwner = root() }
+    NEWNODE(n)
+  end
+  local missed = applyValues(n, op.values or {}, {})
+  S.pluginMissed = S.pluginMissed or {}
+  S.pluginMissed[op.node] = missed
+  if op.rtPin then
+    local rt = renderTarget()
+    connect(rt, op.rtPin, n)
+    if S.offline and OFFLINE_WIRE then OFFLINE_WIRE(rt) end
+  end
+end
+
 -- Custom LUT on the camera's imager (the plugin's oc_customLutFilename).
 function OPS.lut(op)
   local im = find(PFX .. "Imager")
@@ -2287,6 +2343,17 @@ function OPS.ocio(op)
   local im = find(PFX .. "Imager")
   if not im then return end
   local view = op.view or ""
+  -- An OCIO view without a config loaded in Octane makes Octane stop at an
+  -- error dialog and render nothing: leave the imager's own colour then.
+  if view ~= "" and not view:lower():match("^none") then
+    local prefs = octane.project.getPreferences()
+    local okU, use = pcall(prefs.getAttribute, prefs, "ocioUseConfigOverride")
+    local okF, file = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+    if okU and okF and not (use and file and file ~= "") then
+      logError("OCIO: no OCIO config in Octane's preferences (Color management); view " .. view .. " not set")
+      return
+    end
+  end
   local display, vname = view:match("^%s*(.-)%s*:%s*(.-)%s*$")
   if not display then display, vname = "", view end
   local vn = im:getInputNode("ocioView")

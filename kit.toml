@@ -318,7 +318,7 @@ section = "Colour"
 key = "follow"
 label = "Camera Follows 3D View"
 kind = "check"
-default = true
+default = false
 section = "Live"
 
 [[panel.field]]

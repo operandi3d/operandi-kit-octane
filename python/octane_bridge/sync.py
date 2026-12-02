@@ -16,7 +16,7 @@ switch (`visibility` op), and an animation keys it.
 """
 import json
 
-from . import objfile, ops, textures
+from . import objfile, ops, plugin, textures
 
 
 def _sig(value):
@@ -35,10 +35,15 @@ class Sync:
         self.xforms = {}          # id -> matrix
         self.mesh_keys = {}       # id -> (shape signature, key, file)
         self.by_revision = {}     # shape signature -> (key, file): instances share one
+        self.mesh_tags = {}       # id -> material tags of its geometry (once read)
         self.keyed_vis = set()    # mesh ids (str) whose visibility is animated
         self.vis = {}             # id -> shown, for those
         self.expect = {}          # what Octane should have now (selftest.expect)
         self.textures = textures.Finder(getattr(exchange, "root", None))
+        # A scene made with Octane's plug-in for the reference (plugin.py):
+        # its records and the snapshot summary they were read for.
+        self.plugin = None
+        self.plugin_key = None
 
     def needs_geometry(self, snap):
         """Ids of the meshes whose shape this Sync hasn't written yet (shown
@@ -48,7 +53,7 @@ class Sync:
         sources = {sc.get("source") for sc in snap.get("scatters") or []}
         out = []
         for m in snap.get("meshes") or []:
-            shown = m.get("visible", True) or str(m["id"]) in self.keyed_vis
+            shown = self._renders(m) or str(m["id"]) in self.keyed_vis
             if "points" in m or not (shown or m["id"] in sources):
                 continue
             rev = m.get("revision")
@@ -73,7 +78,8 @@ class Sync:
             return key, rel
         if "points" not in m:
             raise ValueError("mesh %s: no geometry in the snapshot (see needs_geometry)" % m["id"])
-        text, _tags = objfile.to_obj(m)
+        text, tags = objfile.to_obj(m)
+        self.mesh_tags[m["id"]] = list(tags)
         key = objfile.content_key(text)
         rel = self.exchange.write_mesh(key, text)
         self.mesh_keys[m["id"]] = (shape, key, rel)
@@ -87,6 +93,46 @@ class Sync:
             return False
         self.sent[name] = s
         return True
+
+    def _renders(self, m):
+        """Whether a mesh renders: shown, unless the scene file's Render
+        switch says otherwise (on: renders while hidden, off: never)."""
+        if self.plugin is not None:
+            r = self.plugin.render_switches().get(m["id"])
+            if r is not None:
+                return r
+        return m.get("visible", True)
+
+    def wants_plugin(self, snap):
+        """True when the snapshot's scene has kept LXO records this Sync
+        hasn't read (a new scene): ask for them with lxo=True and give them
+        to set_plugin()."""
+        key = snap.get("lxo_kept")
+        return bool(key) and key != self.plugin_key
+
+    def set_plugin(self, lxo, key):
+        """The kept records of the scene (snapshot "lxo") for `key` (its
+        "lxo_kept" summary). Its kernel becomes the render kernel."""
+        self.plugin_key = key
+        self.plugin = plugin.PluginScene.from_snapshot({"lxo": lxo}, self.textures)
+        for name in [n for n in self.sent if n.startswith(("plugin ", "mat "))]:
+            del self.sent[name]
+        if self.plugin is not None and self.plugin.kernel():
+            self.kernel = self.plugin.kernel()
+
+    def _plugin_ops(self, snap, out):
+        """The plug-in's settings (kernel values, camera type, imager, post
+        processing, environment, passes, linked node trees), each sent when
+        it changed. A remade camera node gets the camera op again."""
+        cam = snap.get("camera") or {}
+        remade = False
+        for op in self.plugin.settings_ops(cam.get("id"), snap.get("lights")):
+            name = "plugin " + op["op"] + " " + str(op.get("node", ""))
+            if self._changed(name, op):
+                out.append(op)
+                remade = remade or (op["op"] == "pluginnode" and op["node"] == "Camera")
+        if remade and snap.get("camera"):
+            out.append(ops.camera_op(snap["camera"], snap.get("render", {})))
 
     def collect_view(self, snap):
         """Only the settings and camera ops: while Octane plays a baked
@@ -116,41 +162,68 @@ class Sync:
             op = ops.camera_op(snap["camera"], render)
             if self._changed("camera", op):
                 out.append(op)
+        pl = self.plugin
+        if pl is not None:
+            self._plugin_ops(snap, out)
         # materials before objects: a new mesh wires itself to existing pins
-        for tag, mat in sorted((snap.get("materials") or {}).items()):
-            op = ops.material_op(tag, mat, self.textures)
+        mats = dict(snap.get("materials") or {})
+        # tags of meshes the scene file renders while hidden (Operandi lists
+        # the materials of shown meshes only)
+        for m in snap.get("meshes") or []:
+            if self._renders(m) and not m.get("visible", True):
+                for t in m.get("tags") or self.mesh_tags.get(m["id"]) or []:
+                    mats.setdefault(t, {})
+        for tag, mat in sorted(mats.items()):
+            op = pl.material_op(tag, ops.pin_name(tag)) if pl is not None else None
+            if op is None:
+                op = ops.material_op(tag, mat, self.textures)
             if self._changed("mat " + tag, op):
                 out.append(op)
-        op = ops.environment_op(snap.get("environment"), self.textures)
-        if self._changed("environment", op):
-            out.append(op)
-        if "outputs" in snap:       # Render Outputs -> Octane render passes
+        if pl is None or pl.environment_item() is None:
+            op = ops.environment_op(snap.get("environment"), self.textures)
+            if self._changed("environment", op):
+                out.append(op)
+        if "outputs" in snap and (pl is None or pl.render_item() is None):
+            # Render Outputs -> Octane render passes
             op = ops.aovs_op(snap["outputs"])
             if self._changed("aovs", op):
                 out.append(op)
         if "lights" in snap:        # an Operandi that lists its lights
-            op = ops.lights_op(snap["lights"], self.textures, ops.sun_light(snap))
+            sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
+            op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
+            if pl is not None:
+                # the plug-in's light settings over Operandi's
+                kept = pl.lights_by_item()
+                op["items"] = [e for e in op["items"]
+                               if e["id"] not in {str(k) for k in kept}
+                               or plugin.apply_light(pl, e, kept[int(e["id"])])]
             if self._changed("lights", op):
                 out.append(op)
                 self.expect["lights"] = [e["id"] for e in op["items"]]
 
         items = []
         vis = {}
+        mesh_plugin = pl.mesh_settings() if pl is not None else {}
         for m in snap.get("meshes") or []:
             mid = str(m["id"])
             keyed = mid in self.keyed_vis
-            if not (m.get("visible", True) or keyed):
+            if not (self._renders(m) or keyed):
                 continue
             key, rel = self._mesh_file(m)
             item = {"id": mid, "key": key, "file": rel,
                     "matrix": ops.octane_matrix(m["world"]), "subd": 0}
             layer = ops.object_layer(m.get("render"))
+            extra = mesh_plugin.get(m["id"])
+            if extra:
+                item["subd"] = extra.get("subd", 0)
+                if extra.get("layer"):
+                    layer = dict(layer or {}, **extra["layer"])
             if layer:
                 item["layer"] = layer
             if keyed:
                 item["vis"] = vis[mid] = bool(m.get("visible", True))
             items.append(item)
-        shape_sig = _sig([(o["id"], o["key"], o.get("layer"), "vis" in o) for o in items])
+        shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o) for o in items])
         if shape_sig != self.objects:
             self.objects = shape_sig
             out.append({"op": "objects", "items": items})
@@ -199,5 +272,7 @@ class Sync:
     def forget(self):
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel = self.keyed_vis, self.kernel
+        pl, key = self.plugin, self.plugin_key
         self.__init__(self.exchange, self.scale, self.max_samples)
         self.keyed_vis, self.kernel = keyed, kernel
+        self.plugin, self.plugin_key = pl, key

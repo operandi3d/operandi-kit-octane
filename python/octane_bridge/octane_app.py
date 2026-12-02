@@ -75,14 +75,18 @@ def running():
 
 
 def command(app, script, headless):
-    """The command line that starts Octane with the service."""
+    """The command line that starts Octane with the service. The service
+    file goes along as a script argument: a script started with --script
+    can't tell its own folder, and the start script would otherwise fall
+    back to ~/qkLiveBridge (the Modo kit's copy)."""
+    service = ["-a", os.path.join(os.path.dirname(script), "qkLiveBridge_service.lua")]
     if app.endswith(".app"):
         if headless:
-            return [_mac_exe(app), "--no-gui", "--script", script, "-a", "headless"]
-        return ["open", "-a", app, "--args", "--script", script]
+            return [_mac_exe(app), "--no-gui", "--script", script, "-a", "headless"] + service
+        return ["open", "-a", app, "--args", "--script", script] + service
     if headless:
-        return [app, "--no-gui", "--script", script, "-a", "headless"]
-    return [app, "--script", script]
+        return [app, "--no-gui", "--script", script, "-a", "headless"] + service
+    return [app, "--script", script] + service
 
 
 def launch(exchange, headless=False, configured=""):
