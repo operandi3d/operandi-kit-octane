@@ -421,10 +421,17 @@ class PluginScene:
             out.append({"op": "nodetrees", "node": "Environment", "trees": trees})
             if nt == "NT_ENV_TEXTURE" and "texture" not in trees:
                 # as the plug-in does without a linked texture: the
-                # environment's image map, else its colours' mean
+                # environment's image map, else its environment material
+                # (gradients as an OSL texture, as for Operandi's own)
                 image = self.environment_image(env)
-                xml = _image_xml(image) if image else _rgb_xml(self.environment_colour(env))
-                out.append({"op": "graphpin", "node": "Environment", "pin": "texture", "xml": xml})
+                if image:
+                    out.append({"op": "graphpin", "node": "Environment", "pin": "texture",
+                                "xml": _image_xml(image)})
+                else:
+                    from . import ops as _ops
+                    op = _ops.environment_op(self.environment_material(env))
+                    op["power"] = float(vals.get("power", 1.0))
+                    out.append(op)
         return out
 
     def _shader_children(self, item):
@@ -449,6 +456,25 @@ class PluginScene:
                     if found:
                         return found
         return None
+
+    def environment_material(self, env):
+        """The environment material under `env` in the snapshot's
+        environment shape (kind, zenith, sky, ground, nadir, exponents)."""
+        kinds = {"grad4": "gradient", "grad2": "two_color", "constant": "constant",
+                 "overcast": "overcast"}
+        for layer in self._shader_children(env):
+            if layer["kind"] != "envMaterial" or not _on((layer.get("channels") or {}).get("enable", 1)):
+                continue
+            ch = layer.get("channels") or {}
+
+            def col(name, default):
+                return [float(ch.get(name + "." + c, d)) for c, d in zip("RGB", default)]
+            return {"kind": kinds.get(ch.get("type"), "gradient"),
+                    "zenith": col("zenColor", (0.9,) * 3), "sky": col("skyColor", (0.34,) * 3),
+                    "ground": col("gndColor", (0.34,) * 3), "nadir": col("nadColor", (0.03,) * 3),
+                    "sky_exponent": float(ch.get("skyExp", 4.0)),
+                    "ground_exponent": float(ch.get("gndExp", 4.0))}
+        return {"kind": "constant", "zenith": [0.5, 0.5, 0.5]}
 
     def environment_colour(self, env):
         """Mean of the environment material's four colours (qkLiveBridge's
@@ -476,6 +502,18 @@ class PluginScene:
         return envs[0] if envs else None
 
     # ------------------------------------------------------------ meshes
+
+    def render_switches(self):
+        """{Operandi item id: True/False} for meshes and instances whose
+        Render switch isn't Default: On renders a hidden item, Off never
+        renders it (Operandi has no such switch; the file's is kept)."""
+        if not hasattr(self, "_render"):
+            self._render = {}
+            for m in self.of_kind("mesh") + self.of_kind("meshInst"):
+                r = (m.get("channels") or {}).get("render")
+                if m.get("item") is not None and r in ("on", "off"):
+                    self._render[int(m["item"])] = r == "on"
+        return self._render
 
     def mesh_settings(self):
         """{Operandi mesh id: {"subd": level, "layer": {...}}} from the

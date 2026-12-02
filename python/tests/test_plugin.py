@@ -118,9 +118,10 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(env["nt"], "NT_ENV_TEXTURE")
         self.assertEqual(env["values"]["power"], 2.0)
         self.assertEqual(env["values"]["lightPassMask"], 0)
-        pin = ops[("graphpin", "Environment")]
-        self.assertIn('type="33"', pin["xml"])                # the colours' mean
-        self.assertIn("0.5 0.5 0", pin["xml"])
+        grad = ops[("environment", None)]                     # the Modo gradient as OSL
+        self.assertEqual(grad["kind"], "color")
+        self.assertIn("OperandiGradient", grad["osl"])
+        self.assertEqual(grad["power"], 2.0)
 
     def test_meshes_get_subdivision_and_object_layer(self):
         m = self.pl.mesh_settings()[41]
@@ -128,6 +129,13 @@ class PluginTests(unittest.TestCase):
         self.assertFalse(m["layer"]["camera_visibility"])
         self.assertEqual(m["layer"]["customAov"], 2)
         self.assertEqual(m["layer"]["lightPassMask"], 0)
+
+    def test_the_files_render_switch_wins_over_visibility(self):
+        pl = plugin.PluginScene({"items": [
+            item(1, "mesh", "Hidden light card", {"visible": "off", "render": "on"}, item_id=2),
+            item(3, "mesh", "Sweep", {"render": "off"}, item_id=4),
+            item(5, "mesh", "Plain", {"render": "default"}, item_id=6)]})
+        self.assertEqual(pl.render_switches(), {2: True, 4: False})
 
     def test_gradients_become_control_points(self):
         t = self.pl.tree(self.pl.items[50])
@@ -173,7 +181,10 @@ class SyncTests(unittest.TestCase):
             self.assertIn(("material", "tree"), kinds)
             self.assertIn(("material", "universal"), kinds)      # "Other": Operandi's own
             self.assertIn(("pluginnode", "Camera"), kinds)
-            self.assertFalse(any(o["op"] == "environment" for o in out))
+            # only the plug-in's environment (its Modo gradient), not Operandi's
+            envs = [o for o in out if o["op"] == "environment"]
+            self.assertEqual(len(envs), 1)
+            self.assertIn("osl", envs[0])
             objs = next(o for o in out if o["op"] == "objects")
             self.assertEqual(objs["items"][0]["subd"], 2)
             self.assertFalse(objs["items"][0]["layer"]["camera_visibility"])

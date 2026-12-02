@@ -52,7 +52,7 @@ class Sync:
         sources = {sc.get("source") for sc in snap.get("scatters") or []}
         out = []
         for m in snap.get("meshes") or []:
-            shown = m.get("visible", True) or str(m["id"]) in self.keyed_vis
+            shown = self._renders(m) or str(m["id"]) in self.keyed_vis
             if "points" in m or not (shown or m["id"] in sources):
                 continue
             rev = m.get("revision")
@@ -91,6 +91,15 @@ class Sync:
             return False
         self.sent[name] = s
         return True
+
+    def _renders(self, m):
+        """Whether a mesh renders: shown, unless the scene file's Render
+        switch says otherwise (on: renders while hidden, off: never)."""
+        if self.plugin is not None:
+            r = self.plugin.render_switches().get(m["id"])
+            if r is not None:
+                return r
+        return m.get("visible", True)
 
     def wants_plugin(self, snap):
         """True when the snapshot's scene has kept LXO records this Sync
@@ -182,7 +191,7 @@ class Sync:
         for m in snap.get("meshes") or []:
             mid = str(m["id"])
             keyed = mid in self.keyed_vis
-            if not (m.get("visible", True) or keyed):
+            if not (self._renders(m) or keyed):
                 continue
             key, rel = self._mesh_file(m)
             item = {"id": mid, "key": key, "file": rel,
