@@ -16,7 +16,7 @@ switch (`visibility` op), and an animation keys it.
 """
 import json
 
-from . import objfile, ops, textures
+from . import objfile, ops, pages, textures
 
 
 def _sig(value):
@@ -29,6 +29,7 @@ class Sync:
         self.scale = scale
         self.max_samples = max_samples
         self.kernel = None        # Octane's kernel type (ops.KERNELS), None: path tracing
+        self.node_values = {}     # the settings pages' values (pages.py), page -> {key: value}
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -100,7 +101,20 @@ class Sync:
             op = ops.camera_op(snap["camera"], render)
             if self._changed("camera", op):
                 out.append(op)
+        self._node_ops(out)
         return out
+
+    def _node_ops(self, out):
+        """The settings pages (pages.py) as "nodepins" ops. The kernel's
+        and the environment's are sent again whenever their node may have
+        been made anew (another kernel type, another environment op)."""
+        changed = pages.changed_nodes(self.node_values)
+        for node, op in sorted(pages.node_ops(self.node_values).items()):
+            if node not in changed and "nodepins " + node not in self.sent:
+                continue
+            after = {"Kernel": self.kernel, "Environment": self.sent.get("environment")}.get(node)
+            if self._changed("nodepins " + node, [op, after]):
+                out.append(op)
 
     def collect(self, snap):
         """The ops that bring Octane to `snap`; [] when nothing changed."""
@@ -124,6 +138,7 @@ class Sync:
         op = ops.environment_op(snap.get("environment"), self.textures)
         if self._changed("environment", op):
             out.append(op)
+        self._node_ops(out)
         if "outputs" in snap:       # Render Outputs -> Octane render passes
             op = ops.aovs_op(snap["outputs"])
             if self._changed("aovs", op):
@@ -198,6 +213,6 @@ class Sync:
 
     def forget(self):
         """After the service restarted (another Octane project): send all again."""
-        keyed, kernel = self.keyed_vis, self.kernel
+        keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
         self.__init__(self.exchange, self.scale, self.max_samples)
-        self.keyed_vis, self.kernel = keyed, kernel
+        self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values

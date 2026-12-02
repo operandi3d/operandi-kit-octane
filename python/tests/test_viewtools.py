@@ -85,7 +85,8 @@ class ViewToolsTest(unittest.TestCase):
             self.assertTrue(viewtools.write_view(tmp, {"spp": 3}, {"live": True}))
             self.assertFalse(viewtools.write_view(tmp, {"spp": 3}, {"live": True}))
             with open(os.path.join(tmp, "ui", "view.json")) as f:
-                self.assertEqual(json.load(f), {"spp": 3, "live": True})
+                self.assertEqual(json.load(f), {"spp": 3, "live": True,
+                                                 "line": {"viewing": "Beauty", "state": "3"}})
             self.assertTrue(viewtools.write_passes(tmp, [{"id": 0, "name": "Beauty"}, {"id": 5, "name": "Z"}]))
             with open(os.path.join(tmp, "ui", "passes.json")) as f:
                 self.assertEqual(json.load(f), [["Beauty", "Beauty"], ["Z", "Z"]])

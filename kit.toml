@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.3.0"
+version = "0.4.0"
 api_version = 2
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -149,6 +149,12 @@ name = "compLayer"
 label = "Comp Layer"
 description = "A comp's layer: action:add (on top), update, remove, up, down; layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue; renderPass by name; blend; opacity in percent; amount for adjustments."
 args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "amount", "on"]
+
+[[python.command]]
+name = "settings"
+label = "Octane Settings"
+description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling), imager (exposure, tone mapping, denoiser, post processing), environment (importance sampling, cast photons). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
+args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "denoise", "post", "cutoff", "bloom", "glare", "importance", "castPhotons"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
@@ -363,6 +369,284 @@ kind = "text"
 default = ""
 section = "Colour"
 
+# -- Octane's own settings (pages.py): one panel per page, opened from the
+# render view's buttons. Apply sends the page and keeps it with the scene.
+
+[[panel]]
+id = "kernel"
+label = "Octane Kernel"
+status = "Octane's defaults"
+
+[[panel.field]]
+key = "diffuseDepth"
+label = "Diffuse Depth"
+kind = "count"
+default = 8
+section = "Kernel"
+
+[[panel.field]]
+key = "glossyDepth"
+label = "Specular Depth"
+kind = "count"
+default = 24
+section = "Kernel"
+
+[[panel.field]]
+key = "scatterDepth"
+label = "Scatter Depth"
+kind = "count"
+default = 8
+section = "Kernel"
+
+[[panel.field]]
+key = "giClamp"
+label = "GI Clamp"
+kind = "number"
+default = 1000000.0
+section = "Kernel"
+
+[[panel.field]]
+key = "rayEpsilon"
+label = "Ray Epsilon"
+kind = "number"
+default = 0.0001
+section = "Kernel"
+
+[[panel.field]]
+key = "filterSize"
+label = "Filter Size"
+kind = "number"
+default = 1.2
+section = "Kernel"
+
+[[panel.field]]
+key = "aoDistance"
+label = "AO Distance (Direct Lighting)"
+kind = "number"
+default = 3.0
+section = "Kernel"
+
+[[panel.field]]
+key = "alphaShadows"
+label = "Alpha Shadows"
+kind = "check"
+default = true
+section = "Kernel"
+
+[[panel.field]]
+key = "alphaChannel"
+label = "Alpha Channel"
+kind = "check"
+default = false
+section = "Alpha"
+
+[[panel.field]]
+key = "keepEnvironment"
+label = "Keep Environment"
+kind = "check"
+default = false
+section = "Alpha"
+
+[[panel.field]]
+key = "adaptive"
+label = "Adaptive Sampling"
+kind = "check"
+default = false
+section = "Adaptive Sampling"
+
+[[panel.field]]
+key = "noiseThreshold"
+label = "Noise Threshold"
+kind = "number"
+default = 0.02
+section = "Adaptive Sampling"
+
+[[panel.field]]
+key = "minAdaptive"
+label = "Min Adaptive Samples"
+kind = "count"
+default = 512
+section = "Adaptive Sampling"
+
+[[panel.button]]
+label = "Apply"
+command = "octane_bridge.settings page:kernel action:apply"
+icon = "icons/sync.svg"
+section = "Page"
+
+[[panel.button]]
+label = "Octane Defaults"
+command = "octane_bridge.settings page:kernel action:reset"
+icon = "icons/plug_off.svg"
+section = "Page"
+
+[[panel]]
+id = "imager"
+label = "Octane Camera Imager"
+status = "Octane's defaults"
+
+[[panel.field]]
+key = "exposure"
+label = "Exposure"
+kind = "number"
+default = 1.0
+section = "Imager"
+
+[[panel.field]]
+key = "hotpixel"
+label = "Hotpixel Removal"
+kind = "number"
+default = 1.0
+section = "Imager"
+
+[[panel.field]]
+key = "vignetting"
+label = "Vignetting"
+kind = "number"
+default = 0.0
+section = "Imager"
+
+[[panel.field]]
+key = "saturation"
+label = "Saturation"
+kind = "number"
+default = 1.0
+section = "Imager"
+
+[[panel.field]]
+key = "partialAlpha"
+label = "Disable Partial Alpha"
+kind = "check"
+default = false
+section = "Imager"
+
+[[panel.field]]
+key = "dithering"
+label = "Dithering"
+kind = "check"
+default = false
+section = "Imager"
+
+[[panel.field]]
+key = "minDisplay"
+label = "Min Display Samples"
+kind = "count"
+default = 1
+section = "Imager"
+
+[[panel.field]]
+key = "aces"
+label = "ACES Tone Mapping"
+kind = "check"
+default = false
+section = "Tone Mapping"
+
+[[panel.field]]
+key = "highlights"
+label = "Highlight Compression"
+kind = "number"
+default = 0.0
+section = "Tone Mapping"
+
+[[panel.field]]
+key = "clipToWhite"
+label = "Clip to White"
+kind = "number"
+default = 0.0
+section = "Tone Mapping"
+
+[[panel.field]]
+key = "neutral"
+label = "Neutral Response"
+kind = "check"
+default = false
+section = "Tone Mapping"
+
+[[panel.field]]
+key = "gamma"
+label = "Gamma"
+kind = "number"
+default = 1.0
+section = "Tone Mapping"
+
+[[panel.field]]
+key = "denoise"
+label = "Denoiser"
+kind = "check"
+default = false
+section = "Denoiser"
+
+[[panel.field]]
+key = "post"
+label = "Post Processing"
+kind = "check"
+default = false
+section = "Post Processing"
+
+[[panel.field]]
+key = "cutoff"
+label = "Cutoff"
+kind = "number"
+default = 0.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "bloom"
+label = "Bloom Power"
+kind = "number"
+default = 1.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "glare"
+label = "Glare Power"
+kind = "number"
+default = 1.0
+section = "Post Processing"
+
+[[panel.button]]
+label = "Apply"
+command = "octane_bridge.settings page:imager action:apply"
+icon = "icons/sync.svg"
+section = "Page"
+
+[[panel.button]]
+label = "Octane Defaults"
+command = "octane_bridge.settings page:imager action:reset"
+icon = "icons/plug_off.svg"
+section = "Page"
+
+[[panel]]
+id = "environment"
+label = "Octane Environment"
+status = "Octane's defaults"
+
+[[panel.field]]
+key = "importance"
+label = "Importance Sampling"
+kind = "check"
+default = true
+section = "Environment"
+
+[[panel.field]]
+key = "castPhotons"
+label = "Cast Photons"
+kind = "check"
+default = true
+section = "Environment"
+
+[[panel.button]]
+label = "Apply"
+command = "octane_bridge.settings page:environment action:apply"
+icon = "icons/sync.svg"
+section = "Page"
+
+[[panel.button]]
+label = "Octane Defaults"
+command = "octane_bridge.settings page:environment action:reset"
+icon = "icons/plug_off.svg"
+section = "Page"
+
 # The render view: any view area's content arrow lists it as "Octane Render".
 [[panel]]
 id = "comp"
@@ -477,13 +761,14 @@ image = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
 # the service's status.json with the kit's own state on top (viewtools.py)
 info = "{cache}/OctaneRender/qkLiveBridge/ui/view.json"
 info_keys = [
-    ["Samples", "spp"],
-    ["of", "maxSpp"],
-    ["Samples/s", "stats.samplesPerSecond"],
-    ["Time", "stats.renderTime"],
-    ["Left", "stats.estimatedTime"],
-    ["Triangles", "stats.triangles"],
-    ["Meshes", "stats.meshes"],
+    ["Viewing:", "line.viewing"],
+    ["Beauty:", "line.state"],
+    ["Ms/sec:", "line.msps"],
+    ["Time / Est.:", "line.time"],
+    ["VRAM used / total:", "line.vram"],
+    ["Meshes:", "line.meshes"],
+    ["Tris:", "line.tris"],
+    ["Res:", "line.res"],
 ]
 region = "octane_bridge.region"
 
@@ -557,6 +842,21 @@ label = "Pick white balance: click makes that pixel neutral"
 command = "octane_bridge.pick mode:whitebalance"
 icon = "icons/whitebalance.svg"
 pick = true
+
+[[view.button]]
+label = "Kernel settings"
+command = "octane_bridge.settings page:kernel action:open"
+icon = "icons/kernel.svg"
+
+[[view.button]]
+label = "Camera imager: exposure, tone mapping, denoiser, post"
+command = "octane_bridge.settings page:imager action:open"
+icon = "icons/imager.svg"
+
+[[view.button]]
+label = "Environment settings"
+command = "octane_bridge.settings page:environment action:open"
+icon = "icons/environment.svg"
 
 [[view.button]]
 label = "Export ORBX"

@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.15"
+SVC.VERSION = "0.8.16"
 
 local PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
@@ -221,6 +221,9 @@ local function renderTarget()
   connect(rt, "filmSettings", film)
   connect(rt, "environment", env)
   connect(rt, "kernel", kern)
+  -- the camera imager: OCIO, LUT, white balance and the Imager page set its
+  -- pins (OPS.ocio, OPS.lut, OPS.whitebalance, OPS.nodepins)
+  connect(rt, "imager", ensure(octane.NT_IMAGER_CAMERA, PFX .. "Imager"))
   -- offline compositing: the comps read EXR files, the render target renders
   -- an empty scene with one sample (OFFLINE_WIRE)
   if S.offline and OFFLINE_WIRE then OFFLINE_WIRE(rt) end
@@ -2158,6 +2161,37 @@ function OPS.pins(op)
     connect(rt, op.rtPin, n)
     -- offline the render target keeps its empty scene (kernel, film, geometry)
     if S.offline and OFFLINE_WIRE then OFFLINE_WIRE(rt) end
+  end
+  if #bad > 0 then logError(op.node .. ": pins not set: " .. table.concat(bad, ", ")) end
+end
+
+-- Pins of one of the bridge's settings nodes from the kit's settings pages
+-- (settings.py): {node, pins = {name = value}, nt, rtPin}. With nt the node
+-- is made (or made anew with another type) and wired to the render target's
+-- rtPin; without it only an existing node (Kernel, Environment) is set. A
+-- pin name "a|b" sets the first of the names the node has: the kernels
+-- name the same pin differently. Pins the node doesn't have are skipped.
+function OPS.nodepins(op)
+  local n
+  if op.nt then
+    local nt = octane[op.nt]
+    if not nt then error("no node type " .. tostring(op.nt)) end
+    renderTarget()
+    n = ensure(nt, PFX .. op.node)
+    if op.rtPin then connect(renderTarget(), op.rtPin, n) end
+  else
+    n = find(PFX .. op.node)
+    if not n then return end
+  end
+  local bad = {}
+  for names, v in pairs(op.pins or {}) do
+    for name in tostring(names):gmatch("[^|]+") do
+      local ix = pinIndex(n, name)
+      if ix then
+        if not pcall(n.setPinValueIx, n, ix, v) then bad[#bad + 1] = name end
+        break
+      end
+    end
   end
   if #bad > 0 then logError(op.node .. ": pins not set: " .. table.concat(bad, ", ")) end
 end

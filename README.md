@@ -162,6 +162,32 @@ state on top.
 The panel "Octane Live Bridge" groups its buttons and fields by Octane,
 Live, Render, Animation and Colour, with the same icons.
 
+The line under the picture reads like Octane's own: what is shown, how far
+the frame is (Complete (256) once it has all its samples), mega-samples
+per second, time and time left, graphics memory used and in all, meshes,
+triangles and the size Octane renders at.
+
+**Octane settings.** Three buttons in the tool row open a panel each for
+Octane's own settings that Operandi's scene has no place for:
+
+- **Kernel:** diffuse, specular and scatter depth, GI clamp, ray epsilon,
+  filter size, AO distance (direct lighting), alpha shadows, alpha
+  channel, keep environment, adaptive sampling.
+- **Camera Imager:** exposure, hotpixel removal, vignetting, saturation,
+  ACES tone mapping, highlight compression, clip to white, neutral
+  response, gamma, the denoiser, and post processing (cutoff, bloom,
+  glare). White balance comes from the picker; OCIO and the LUT from the
+  Colour section of the main panel.
+- **Environment:** importance sampling, cast photons.
+
+Apply sends the page and keeps it with the scene (on the render camera,
+like the comps); Octane Defaults goes back. The defaults are Octane's
+own: a node is only touched once one of its values differs, so a kernel
+keeps its own depths until you change them. Kernel type and samples stay
+in the tool row. Needs the service 0.8.16, which also gives the render
+target its camera imager (before, OCIO, the LUT and the white balance
+picker had no imager to work on).
+
 ## Folder
 
 | Path | What |
@@ -170,10 +196,11 @@ Live, Render, Animation and Colour, with the same icons.
 | `python/octane_bridge/__init__.py` | the kit module: start/stop and the commands |
 | `python/octane_bridge/textures.py` | finding image files (`path_map.json`), what's missing |
 | `python/octane_bridge/checkup.py` | the self test's report |
-| `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes and the files it reads |
+| `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes, status line and the files it reads |
+| `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, environment) and where they are kept |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type) |
+| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages) |
 | `octane/qkLiveBridge_start.lua` | starts the service in the open Octane project |
 | `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
 | `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |

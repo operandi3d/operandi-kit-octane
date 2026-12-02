@@ -61,11 +61,56 @@ def write_passes(root, passes):
     return True
 
 
+def _clock(seconds):
+    try:
+        s = int(round(float(seconds)))
+    except (TypeError, ValueError):
+        return None
+    return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
+
+
+def status_line(status, shown_pass=None):
+    """The render view's status line from status.json: what it shows, how
+    far the frame is, speed, time, graphics memory, geometry and size."""
+    st = status or {}
+    stats = st.get("stats") or {}
+    line = {"viewing": shown_pass or "Beauty"}
+    spp, top = st.get("spp"), st.get("maxSpp")
+    if spp is not None:
+        if st.get("paused"):
+            line["state"] = "Paused (%d)" % spp
+        elif top and spp >= top:
+            line["state"] = "Complete (%d)" % spp
+        else:
+            line["state"] = "%d / %d" % (spp, top) if top else str(spp)
+    sps = stats.get("samplesPerSecond")
+    if sps is not None:
+        line["msps"] = "%.2f" % (float(sps) / 1e6)
+    t, left = _clock(stats.get("renderTime")), _clock(stats.get("estimatedTime"))
+    if t:
+        line["time"] = "%s / %s" % (t, left) if left else t
+    devices = stats.get("devices") or []
+    used = sum(d.get("used") or 0 for d in devices)
+    total = sum(d.get("total") or 0 for d in devices)
+    if total:
+        gb = 1024.0 ** 3
+        line["vram"] = "%.2f / %.2f GB" % (used / gb, total / gb)
+    if stats.get("meshes") is not None:
+        line["meshes"] = stats["meshes"]
+    if stats.get("triangles") is not None:
+        line["tris"] = stats["triangles"]
+    if st.get("width") and st.get("height"):
+        line["res"] = "%d x %d" % (st["width"], st["height"])
+    return line
+
+
 def write_view(root, status, state):
     """ui/view.json: the service's status.json with the kit's own state
-    (live, anim, scale, pass, clay) on top, the view's info file."""
+    (live, anim, scale, pass, clay) on top, the view's info file, and the
+    status line under "line"."""
     doc = dict(status or {})
     doc.update(state)
+    doc["line"] = status_line(status, state.get("pass"))
     text = json.dumps(doc, sort_keys=True)
     path = os.path.join(ui_dir(root), "view.json")
     try:

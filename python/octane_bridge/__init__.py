@@ -152,6 +152,7 @@ def live(on="true"):
         on = "false" if _timer is not None else "true"
     if _flag(on):
         if _timer is None:
+            _load_settings(link)
             link.resend()
             _send_comps(link)
             _timer = operandi.every(TICK, _tick, "Octane Sync",
@@ -768,3 +769,81 @@ def _selftest_result():
     elif time.time() - sent > 10.0:
         _selftest = None
         print("Octane: no answer to the self test (is the service running?)")
+
+
+# -- the settings pages (pages.py; panels kernel, imager, environment) -------
+
+_settings = None     # the pages' values as last loaded or applied
+
+
+def _settings_store():
+    import operandi
+    from . import pages as cfg
+    return cfg.Store(_need_live().exchange.root,
+                     getattr(operandi, "tag", None), getattr(operandi, "set_tag", None))
+
+
+def _load_settings(link):
+    """The stored pages into the live link (once per session)."""
+    global _settings
+    if _settings is None:
+        try:
+            _settings = _settings_store().load(_render_camera())
+        except Exception:
+            _settings = {}
+    link.sync.node_values = _settings
+
+
+def _settings_panel(page):
+    """The page's panel shows the stored values and what they change."""
+    import operandi
+    from . import pages as cfg
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is None:
+        return
+    vals = dict(cfg.defaults()[page])
+    vals.update((_settings or {}).get(page, {}))
+    try:
+        for key, value in vals.items():
+            panel_set("octane_bridge." + page, key, value)
+        panel_set("octane_bridge." + page, "status", cfg.describe(page, _settings))
+    except Exception:
+        pass
+
+
+def settings(page="kernel", action="apply", **values):
+    """Octane's own settings, by page: kernel (depths, GI clamp, adaptive
+    sampling), imager (exposure, tone mapping, denoiser, post processing),
+    environment (importance sampling, where it is seen). action:open shows
+    the page's panel, apply sends the values given (the panel's) and keeps
+    them with the scene, reset goes back to Octane's defaults."""
+    global _settings
+    import operandi
+    from . import pages as cfg
+    if page not in cfg.PAGES:
+        raise operandi.CommandError("page: " + ", ".join(cfg.PAGES))
+    link = _need_live()
+    _load_settings(link)
+    if action == "open":
+        operandi.run("layout.window", hash="kit.octane_bridge." + page)
+        _settings_panel(page)
+        return
+    if action == "reset":
+        _settings.pop(page, None)
+    elif action == "apply":
+        try:
+            vals = cfg.parse(page, values)
+        except ValueError as e:
+            raise operandi.CommandError("%s: a number (or true/false)" % e)
+        _settings.setdefault(page, {}).update(vals)
+    else:
+        raise operandi.CommandError("action: open, apply or reset")
+    link.sync.node_values = _settings
+    _settings_store().save(_render_camera(), _settings)
+    if _timer is not None:
+        out = []
+        link.sync._node_ops(out)
+        if out:
+            link.exchange.send(out)
+    _settings_panel(page)
+    print("Octane %s: %s" % (page, cfg.describe(page, _settings)))
