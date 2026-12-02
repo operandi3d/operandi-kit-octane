@@ -1165,6 +1165,8 @@ local VALUE_CHANNELS = { float = true, integer = true, enabled = true, color = t
 local function snake(s) return (s:gsub("(%l)(%u)", "%1_%2"):gsub("(%d)(%u)", "%1_%2"):upper()) end
 
 local function typeFor(desc)
+  -- the node type the kit names (plugin_nodes.json), when this Octane has it
+  if desc.nt and octane[desc.nt] then return octane[desc.nt] end
   local cm = desc.cm or ""
   local mapped = CM_MAP[cm]
   if mapped and octane[mapped] then return octane[mapped] end

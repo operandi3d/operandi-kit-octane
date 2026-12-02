@@ -32,6 +32,22 @@ import math
 import os
 
 _TABLE = None
+_NODES = None
+
+
+def node_types():
+    """Plug-in node (cmOctane<Name> without the prefix) -> Octane node type
+    name, as the service's node test resolved them in Octane
+    (plugin_nodes.json); the service falls back to its own matching."""
+    global _NODES
+    if _NODES is None:
+        path = os.path.join(os.path.dirname(__file__), "plugin_nodes.json")
+        try:
+            with open(path) as f:
+                _NODES = json.load(f)
+        except (OSError, ValueError):
+            _NODES = {}
+    return _NODES
 
 
 def table():
@@ -226,7 +242,10 @@ class PluginScene:
         # elsewhere (a math node, a rig) keeps the value it was saved with.
         links = {ch: src for ch, src in into.items() if src[0]["kind"].startswith("cmOctane")}
         values = self.values(item, linked=links)
-        tree = {"cm": item["kind"][len("cmOctane"):], "label": None, "values": values, "links": {}}
+        cm = item["kind"][len("cmOctane"):]
+        tree = {"cm": cm, "label": None, "values": values, "links": {}}
+        if cm in node_types():
+            tree["nt"] = node_types()[cm]
         for ch, (src, _sch) in sorted(links.items()):
             pin = ch.partition(".")[0]
             sub = self.tree(src, depth + 1)
