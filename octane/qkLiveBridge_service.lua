@@ -2343,6 +2343,17 @@ function OPS.ocio(op)
   local im = find(PFX .. "Imager")
   if not im then return end
   local view = op.view or ""
+  -- An OCIO view without a config loaded in Octane makes Octane stop at an
+  -- error dialog and render nothing: leave the imager's own colour then.
+  if view ~= "" and not view:lower():match("^none") then
+    local prefs = octane.project.getPreferences()
+    local okU, use = pcall(prefs.getAttribute, prefs, "ocioUseConfigOverride")
+    local okF, file = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+    if okU and okF and not (use and file and file ~= "") then
+      logError("OCIO: no OCIO config in Octane's preferences (Color management); view " .. view .. " not set")
+      return
+    end
+  end
   local display, vname = view:match("^%s*(.-)%s*:%s*(.-)%s*$")
   if not display then display, vname = "", view end
   local vn = im:getInputNode("ocioView")
