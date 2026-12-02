@@ -35,6 +35,7 @@ class Sync:
         self.xforms = {}          # id -> matrix
         self.mesh_keys = {}       # id -> (shape signature, key, file)
         self.by_revision = {}     # shape signature -> (key, file): instances share one
+        self.mesh_tags = {}       # id -> material tags of its geometry (once read)
         self.keyed_vis = set()    # mesh ids (str) whose visibility is animated
         self.vis = {}             # id -> shown, for those
         self.expect = {}          # what Octane should have now (selftest.expect)
@@ -77,7 +78,8 @@ class Sync:
             return key, rel
         if "points" not in m:
             raise ValueError("mesh %s: no geometry in the snapshot (see needs_geometry)" % m["id"])
-        text, _tags = objfile.to_obj(m)
+        text, tags = objfile.to_obj(m)
+        self.mesh_tags[m["id"]] = list(tags)
         key = objfile.content_key(text)
         rel = self.exchange.write_mesh(key, text)
         self.mesh_keys[m["id"]] = (shape, key, rel)
@@ -168,8 +170,8 @@ class Sync:
         # tags of meshes the scene file renders while hidden (Operandi lists
         # the materials of shown meshes only)
         for m in snap.get("meshes") or []:
-            if self._renders(m):
-                for t in m.get("tags") or []:
+            if self._renders(m) and not m.get("visible", True):
+                for t in m.get("tags") or self.mesh_tags.get(m["id"]) or []:
                     mats.setdefault(t, {})
         for tag, mat in sorted(mats.items()):
             op = pl.material_op(tag, ops.pin_name(tag)) if pl is not None else None
