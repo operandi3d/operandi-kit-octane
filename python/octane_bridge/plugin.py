@@ -401,8 +401,11 @@ class PluginScene:
             out.append({"op": "nodetrees", "node": "Postproc", "trees": post})
             # OCIO view and look, the OSL camera's shader (qkLiveBridge's
             # ocio_op and camera_extra_ops)
-            out.append({"op": "ocio", "view": str(ch.get("oc_ocioView") or ""),
-                        "look": str(ch.get("oc_ocioLook") or "")})
+            # only a real OCIO view: an empty one asks Octane for an OCIO
+            # transform without a config, and Octane stops at a dialog
+            view = str(ch.get("oc_ocioView") or "")
+            if view and not view.lower().startswith("none"):
+                out.append({"op": "ocio", "view": view, "look": str(ch.get("oc_ocioLook") or "")})
             osl = ch.get("oc_oslCameraFilename") or ""
             out.append({"op": "oslcamera", "file": (self._file(osl) or "") if osl else ""})
             lut = ch.get("oc_customLutFilename") or ""
