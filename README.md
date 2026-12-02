@@ -18,10 +18,10 @@ Licences: `LICENSE` (MIT) and `DEPENDENCIES.md`.
 on, start the service in Octane, then `octane_bridge.live on:true`. Every
 0.1 s the live link reads `operandi.scene_snapshot()` (render camera,
 materials, environment, meshes with their revision) and sends what changed.
-The camera follows the 3D view (`operandi.view_camera()`) while you
-navigate, at the render's width and the view's aspect; in Camera view, or
-with `octane_bridge.camera source:render`, Octane renders through the
-render camera instead.
+Octane renders through the scene's render camera. With
+`octane_bridge.camera source:view` (the panel's "Camera Follows 3D View")
+it follows the 3D view (`operandi.view_camera()`) while you navigate, at
+the render's width and the view's aspect.
 
 Replicators become Octane scatters (the source mesh once, a matrix per
 copy), Mesh Instances share one Octane mesh, and a shader's Visible to
@@ -119,7 +119,7 @@ the Octane Render view shows it (see below).
 | `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
 | `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |
 | `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
-| `octane_bridge.camera source:view\|render` | camera follows the 3D view (default) or is the render camera; also the panel's "Camera Follows 3D View" |
+| `octane_bridge.camera source:view\|render` | camera follows the 3D view or is the render camera (default); also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.pick mode:object\|material\|focus\|whitebalance x: y:` | the render view's pickers (0..1 from the top left) |
 | `octane_bridge.scale value:-1280\|0.5\|...` | preview size: -n fits the longer side into n pixels, a fraction scales the render size |

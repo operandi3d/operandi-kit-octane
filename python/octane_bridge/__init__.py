@@ -88,7 +88,9 @@ def _need_live():
 
 def _start_link():
     global _live
-    _live = Live(_Scene())
+    # The render camera by default (Leo, 2026-12-02): what renders is what
+    # the scene sets as its render camera, not the 3D view.
+    _live = Live(_Scene(), follow=False)
 
 
 def start(kit):
