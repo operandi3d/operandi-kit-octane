@@ -518,6 +518,22 @@ class PluginScene:
 
     # ------------------------------------------------------------ meshes
 
+    def light_texture(self, light):
+        """The Octane tree linked into the colour of the light's material."""
+        for _o, c in self.children.get(int(light["id"]), []):
+            if c["kind"] != "lightMaterial":
+                continue
+            for ch in ("lightCol.R", "lightCol.G", "lightCol.B", "lightCol"):
+                src = self.into.get((int(c["id"]), ch))
+                if src is not None and src[0]["kind"].startswith("cmOctane"):
+                    return self.tree(src[0])
+        return None
+
+    def lights_by_item(self):
+        """{Operandi item id: kept light record}."""
+        return {int(i["item"]): i for i in self.items.values()
+                if i["kind"] in _LIGHT_KINDS and i.get("item") is not None}
+
     def render_switches(self):
         """{Operandi item id: True/False} for meshes and instances whose
         Render switch isn't Default: On renders a hidden item, Off never
@@ -577,6 +593,88 @@ class PluginScene:
 _LIGHT_ID_SUFFIXES = ["s", "e"] + [str(i) for i in range(1, 21)]
 # Kernel masks from the render item's switches (as qkLiveBridge reads them).
 KERNEL_MASKS = {"oc_lightID_": "globalLightIdMask", "oc_invertLightID_": "lightPassMask"}
+
+
+_LIGHT_KINDS = {"areaLight", "spotLight", "pointLight", "sunLight", "cylinderLight",
+                "photometryLight", "portal"}
+# The plug-in's emission channels: (channel, emission pin, conversion), as
+# qkLiveBridge's light_ops reads them.
+_EMISSION = (("oc_surfaceBrightness", "surfaceBrightness", bool),
+             ("oc_castShadows", "castShadows", bool),
+             ("oc_doubleSided", "doubleSided", bool),
+             ("oc_keepInstancePower", "keepInstancePower", bool),
+             ("oc_lightPassId", "lightPassId", int),
+             ("oc_illumination", "illumination", bool),
+             ("oc_distribution", "distribution", float),
+             ("oc_samplingRate", "sampling_rate", float),
+             ("oc_visibleOnSpecular", "visibleOnSpecular", bool),
+             ("oc_visibleOnScatteringVolumes", "visibleOnScatteringVolumes", bool),
+             ("oc_transparentEmission", "transparentEmission", bool))
+_SPOT = (("oc_throwDistance", "throwDistance", float), ("oc_coneWidth", "coneWidth", float),
+         ("oc_hardness", "hardness", float), ("oc_enableBarnDoors", "enableBarnDoors", bool),
+         ("oc_barnDoorsSize", "barnDoorsSize", float), ("oc_barnDoor1Angle", "barnDoor1Angle", float),
+         ("oc_barnDoor2Angle", "barnDoor2Angle", float), ("oc_barnDoor3Angle", "barnDoor3Angle", float),
+         ("oc_barnDoor4Angle", "barnDoor4Angle", float))
+
+
+def apply_light(pl, entry, kept):
+    """Changes one `lights` entry (ops.light_entry) to what the plug-in makes
+    of the light from its kept record: Octane quad or sphere light instead of
+    the analytic one, toon lights, the plug-in's emission, spot and analytic
+    pins, its general visibility and the Octane tree linked into the light
+    material's colour. Returns False when the plug-in makes no light of it
+    (a sun or spot without "Octane Light")."""
+    ch = kept.get("channels") or {}
+    if not any(k.startswith("oc_") for k in ch):
+        return True
+    kind = kept["kind"]
+    octane_light = _on(ch.get("oc_octaneLight", 0))
+    analytic = _on(ch.get("oc_analyticLight", 0))
+    toon = _on(ch.get("oc_toonLight", 0))
+    if kind in ("sunLight", "spotLight") and not octane_light:
+        return False
+    k = entry.get("kind")
+    if k in ("QUAD", "DISK") and octane_light and not analytic:
+        entry["kind"] = "QUADLIGHT"
+    elif k == "SPHERE" and kind == "pointLight" and toon:
+        entry["kind"] = "TOONPOINT"
+    elif k == "SPHERE" and octane_light and not analytic:
+        entry["kind"] = "SPHERELIGHT"
+    elif k == "DIRLIGHT" and toon:
+        entry["kind"] = "TOONDIR"
+    if entry["kind"] in ("QUAD", "DISK") and "oc_analyticLightSpreadAngle" in ch:
+        entry["spread"] = float(ch["oc_analyticLightSpreadAngle"])
+        entry["hardness"] = float(ch.get("oc_analyticLightSpreadHardness", 0.0))
+    if entry["kind"] == "VOLSPOT":
+        spot = dict(entry.get("spot") or {})
+        for chan, pin, conv in _SPOT:
+            if chan in ch:
+                spot[pin] = conv(ch[chan])
+        entry["spot"] = spot
+    em = dict(entry.get("emission") or {})
+    for chan, pin, conv in _EMISSION:
+        if chan in ch:
+            em[pin] = conv(ch[chan])
+    entry["emission"] = em
+    pins = dict(entry.get("pins") or {})
+    if entry["kind"] in ("QUAD", "DISK", "SPHERE", "TUBE"):
+        if "oc_analyticLightNormalize" in ch:
+            pins["normalize"] = _on(ch["oc_analyticLightNormalize"])
+        if "oc_analyticLightFalloffRadius" in ch:
+            pins["analyticLightFalloffRadius"] = float(ch["oc_analyticLightFalloffRadius"])
+    if entry["kind"] in ("QUAD", "DISK", "SPHERE", "TUBE", "DIRLIGHT") and "oc_useInPostVolume" in ch:
+        pins["useInPostVolume"] = _on(ch["oc_useInPostVolume"])
+    if pins:
+        entry["pins"] = pins
+    layer = dict(entry.get("layer") or {})
+    if "oc_general_visibility" in ch:
+        layer["general_visibility"] = float(ch["oc_general_visibility"])
+        entry["layer"] = layer
+    tex = pl.light_texture(kept)
+    if tex:
+        entry["colorTex"] = tex
+        entry["colorTexSig"] = _sig(tex)[:16]
+    return True
 
 
 def _bitmask(ch, prefix):

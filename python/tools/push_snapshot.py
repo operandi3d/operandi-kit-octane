@@ -43,7 +43,8 @@ def main():
     end = time.time() + 600
     while time.time() < end:
         st = ex.status() or {}
-        if st.get("gen", 0) >= ex.gen and st.get("frameGen", 0) >= ex.gen \
+        # this batch's own frame (gens of other senders aren't ordered with ours)
+        if st.get("gen") == gen and st.get("frameGen") == gen \
                 and st.get("spp", 0) >= samples:
             break
         time.sleep(0.5)

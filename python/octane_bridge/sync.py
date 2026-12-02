@@ -191,6 +191,12 @@ class Sync:
         if "lights" in snap:        # an Operandi that lists its lights
             sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
             op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
+            if pl is not None:
+                # the plug-in's light settings over Operandi's
+                kept = pl.lights_by_item()
+                op["items"] = [e for e in op["items"]
+                               if e["id"] not in {str(k) for k in kept}
+                               or plugin.apply_light(pl, e, kept[int(e["id"])])]
             if self._changed("lights", op):
                 out.append(op)
                 self.expect["lights"] = [e["id"] for e in op["items"]]

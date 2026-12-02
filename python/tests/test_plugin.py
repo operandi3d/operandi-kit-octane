@@ -137,6 +137,25 @@ class PluginTests(unittest.TestCase):
             item(5, "mesh", "Plain", {"render": "default"}, item_id=6)]})
         self.assertEqual(pl.render_switches(), {2: True, 4: False})
 
+    def test_plugin_light_settings_change_the_light_entry(self):
+        pl = plugin.PluginScene({"items": [
+            item(60, "areaLight", "Key", {"oc_octaneLight": 1, "oc_lightPassId": 3,
+                                          "oc_castShadows": 0, "oc_general_visibility": 0.5},
+                 item_id=61),
+            item(62, "lightMaterial", "", {}, links=[("parent", 60, 0)]),
+            item(63, "cmOctaneRgbSpectrum", "Tint", {"color.R": 1, "color.G": 0.5, "color.B": 0},
+                 channel_links=[("output", 62, "lightCol")]),
+            item(64, "sunLight", "Sun", {"oc_lightPassId": 1}, item_id=65)]})
+        e = {"id": "61", "kind": "QUAD", "emission": {"power": 2.0}, "layer": {}}
+        self.assertTrue(plugin.apply_light(pl, e, pl.lights_by_item()[61]))
+        self.assertEqual(e["kind"], "QUADLIGHT")
+        self.assertEqual(e["emission"], {"power": 2.0, "lightPassId": 3, "castShadows": False})
+        self.assertEqual(e["layer"]["general_visibility"], 0.5)
+        self.assertEqual(e["colorTex"]["cm"], "RgbSpectrum")
+        # a sun without "Octane Light": the plug-in makes no light of it
+        self.assertFalse(plugin.apply_light(pl, {"id": "65", "kind": "DIRLIGHT"},
+                                            pl.lights_by_item()[65]))
+
     def test_gradients_become_control_points(self):
         t = self.pl.tree(self.pl.items[50])
         self.assertEqual(t["values"]["@gradient"], [[0.0, [0.0, 0.0, 1.0]], [1.0, [1.0, 0.5, 1.0]]])
