@@ -124,7 +124,7 @@ class Sync:
         it changed. A remade camera node gets the camera op again."""
         cam = snap.get("camera") or {}
         remade = False
-        for op in self.plugin.settings_ops(cam.get("id")):
+        for op in self.plugin.settings_ops(cam.get("id"), snap.get("lights")):
             name = "plugin " + op["op"] + " " + str(op.get("node", ""))
             if self._changed(name, op):
                 out.append(op)
@@ -187,7 +187,8 @@ class Sync:
             if self._changed("aovs", op):
                 out.append(op)
         if "lights" in snap:        # an Operandi that lists its lights
-            op = ops.lights_op(snap["lights"], self.textures, ops.sun_light(snap))
+            sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
+            op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
             if self._changed("lights", op):
                 out.append(op)
                 self.expect["lights"] = [e["id"] for e in op["items"]]

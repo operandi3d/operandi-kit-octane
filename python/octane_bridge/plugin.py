@@ -354,7 +354,7 @@ class PluginScene:
         name = (r.get("channels") or {}).get("oc_kernel") if r else None
         return KERNELS.get(_norm(name)) if name else None
 
-    def settings_ops(self, camera_id=None):
+    def settings_ops(self, camera_id=None, lights=None):
         """Kernel values, camera, imager and post processing, environment and
         render passes, as the plug-in keeps them."""
         out = []
@@ -399,6 +399,12 @@ class PluginScene:
             out.append({"op": "nodetrees", "node": "Camera",
                         "trees": {k: v for k, v in trees.items() if k not in post}})
             out.append({"op": "nodetrees", "node": "Postproc", "trees": post})
+            # OCIO view and look, the OSL camera's shader (qkLiveBridge's
+            # ocio_op and camera_extra_ops)
+            out.append({"op": "ocio", "view": str(ch.get("oc_ocioView") or ""),
+                        "look": str(ch.get("oc_ocioLook") or "")})
+            osl = ch.get("oc_oslCameraFilename") or ""
+            out.append({"op": "oslcamera", "file": (self._file(osl) or "") if osl else ""})
             lut = ch.get("oc_customLutFilename") or ""
             found = self._file(lut) if lut else None
             out.append({"op": "lut", "file": found or "",
@@ -416,6 +422,12 @@ class PluginScene:
             trees = self.link_trees(env)
             for pin in trees:
                 vals.pop(pin, None)
+            if nt == "NT_ENV_DAYLIGHT":
+                # the sun's direction is the scene's sun light's (Octane's
+                # daylight is the sun; the light isn't sent a second time)
+                sun = _sun_direction(lights)
+                if sun is not None:
+                    vals["sundir"] = sun
             out.append({"op": "pluginnode", "node": "Environment", "nt": nt, "values": vals,
                         "rtPin": "environment"})
             out.append({"op": "nodetrees", "node": "Environment", "trees": trees})
@@ -594,6 +606,26 @@ def _at(keys, x):
         if x <= t1:
             return v0 if t1 == t0 else v0 + (v1 - v0) * (x - t0) / (t1 - t0)
     return keys[-1][1]
+
+
+def _sun_direction(lights):
+    """Toward the first directional (sun) light of the snapshot, or None."""
+    for l in lights or []:
+        if l.get("kind") in ("directional", "sun", "distant") and l.get("world"):
+            z = l["world"][2]
+            return [float(z[0]), float(z[1]), float(z[2])]
+    return None
+
+
+def sun_light_id(pl, lights):
+    """The sun light the plug-in's daylight stands for (not sent as a light)."""
+    env = pl.environment_item() if pl is not None else None
+    if env is None or (env.get("channels") or {}).get("oc_environment") != "DaylightEnvironmentLight":
+        return None
+    for l in lights or []:
+        if l.get("kind") in ("directional", "sun", "distant"):
+            return str(l["id"])
+    return None
 
 
 def _xml_text(s):
