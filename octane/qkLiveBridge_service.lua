@@ -1370,7 +1370,12 @@ local function applyValues(node, values, links)
             t:setAttribute(octane.A_TRANSFORM, v, true)
           end)
           if not okT then missed[#missed + 1] = name .. " (matrix)" end
-        elseif VALUE_PINS[info.type] or type(v) == "table" then setPinIx(node, ix, v) end
+        elseif VALUE_PINS[info.type] or type(v) == "table" then setPinIx(node, ix, v)
+        elseif info.type == octane.PT_TEXTURE and type(v) == "number" then
+          -- a plain value on a texture pin (metallic, roughness, specular
+          -- ...): the plug-in's value for it, as a float texture
+          if not setPinIx(node, ix, v) then missed[#missed + 1] = name end
+        end
       elseif attrs[name] then
         if name == "filename" then
           if usableFile(v) then pcall(node.setAttribute, node, name, v, false)

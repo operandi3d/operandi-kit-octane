@@ -164,7 +164,14 @@ class Sync:
         if pl is not None:
             self._plugin_ops(snap, out)
         # materials before objects: a new mesh wires itself to existing pins
-        for tag, mat in sorted((snap.get("materials") or {}).items()):
+        mats = dict(snap.get("materials") or {})
+        # tags of meshes the scene file renders while hidden (Operandi lists
+        # the materials of shown meshes only)
+        for m in snap.get("meshes") or []:
+            if self._renders(m):
+                for t in m.get("tags") or []:
+                    mats.setdefault(t, {})
+        for tag, mat in sorted(mats.items()):
             op = pl.material_op(tag, ops.pin_name(tag)) if pl is not None else None
             if op is None:
                 op = ops.material_op(tag, mat, self.textures)
