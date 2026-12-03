@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.19"
+SVC.VERSION = "0.8.20"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -726,7 +726,12 @@ function OPS.hello(op) S.live = true end
 local KEEP = { ["Render Target"] = true, Camera = true, Geometry = true, Film = true,
                Environment = true, Kernel = true, Animation = true, ["Render AOVs"] = true,
                ["aov position"] = true, ["aov normal"] = true, ["aov smooth normal"] = true,
-               ["aov depth"] = true }
+               ["aov depth"] = true,
+               -- settings nodes on the render target's pins (0.8.16 the
+               -- camera imager, 0.8.19 the render layer): destroying them
+               -- while Octane renders the target took Octane down (soak,
+               -- 3.12., every reset); they are set again by their ops
+               Imager = true, Postproc = true, RenderLayer = true, lut = true }
 function OPS.reset(op)
   -- the render target's own nodes are kept, each once (a second copy of one
   -- of them, from an older run, is removed)
@@ -2501,7 +2506,12 @@ end
 local CLAY = { normal = 0, grey = 1, clay = 1, color = 2, coloredclay = 2 }
 function OPS.clay(op)
   local mode = CLAY[string.lower(tostring(op.mode or "normal"))] or tonumber(op.mode) or 0
+  -- plug-in scenes send their clay mode with every settings change: only a
+  -- real change goes to Octane (it restarts the render)
+  local okG, cur = pcall(function() return octane.render.getClayMode() end)
+  if (okG and cur == mode) or (not okG and S.clay == mode) then return end
   octane.render.setClayMode(mode)
+  S.clay = mode
 end
 
 -- White balance of the camera's imager (op.rgb, largest part 1), picked in
