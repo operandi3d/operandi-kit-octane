@@ -88,6 +88,7 @@ def _start_link():
 def start(kit):
     global _kit
     _kit = kit
+    _show_idle()
     _show_status()
 
 
@@ -96,6 +97,18 @@ def stop():
     if _timer is not None:
         _timer.stop()
         _timer = None
+    _show_idle()
+
+
+def _show_idle():
+    """The render view's picture goes black with a play symbol: Octane's
+    frame no longer follows the scene. Must never break the caller."""
+    try:
+        from . import viewtools
+        root = _live.exchange.root if _live is not None else default_dir()
+        viewtools.write_display(root, False, _live.exchange.status() if _live is not None else None)
+    except Exception:
+        pass
 
 
 def _panel_follow():
@@ -145,7 +158,7 @@ def _tick():
 # -- commands (kit.toml [[python.command]]) -----------------------------------------
 
 def live(on="true"):
-    global _timer
+    global _timer, _since_gen
     import operandi
     link = _need_live()
     if str(on).lower() == "toggle":
@@ -153,7 +166,7 @@ def live(on="true"):
     if _flag(on):
         if _timer is None:
             _load_settings(link)
-            link.resend()
+            _since_gen = link.resend() or link.exchange.gen
             _send_comps(link)
             _timer = operandi.every(TICK, _tick, "Octane Sync",
                                     kit=_kit.id if _kit else "octane_bridge")
@@ -410,6 +423,7 @@ def status():
 
 # -- the render view's tools (viewtools.py; [[view]] render in kit.toml) ------
 
+_since_gen = 0       # the batch that started this live session: older frames are another scene's
 _shown_pass = "Beauty"
 _clay = "normal"
 _white = [1.0, 1.0, 1.0]     # the white balance last picked
@@ -425,7 +439,10 @@ def _write_view():
         root = _live.exchange.root
         passes, _ = _passes(_live)
         viewtools.write_passes(root, passes)
-        viewtools.write_view(root, _live.exchange.status(), {
+        status = _live.exchange.status()
+        viewtools.write_display(root, viewtools.frame_current(
+            status, _timer is not None, _live.exchange.service_alive(), _since_gen), status)
+        viewtools.write_view(root, status, {
             "live": _timer is not None, "anim": bool(_live.anim_live),
             "follow": bool(_live.follow), "scale": viewtools.scale_label(_live.sync.scale),
             "pass": _shown_pass, "clay": _clay,

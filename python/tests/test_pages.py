@@ -3,6 +3,7 @@
 render view's status line."""
 import json
 import os
+import struct
 import sys
 import tempfile
 import tomllib
@@ -151,6 +152,52 @@ class StatusLineTest(unittest.TestCase):
                                 "meshes": 11, "tris": 13328, "res": "960 x 540"})
         self.assertEqual(viewtools.status_line({"spp": 10, "maxSpp": 256})["state"], "10 / 256")
         self.assertEqual(viewtools.status_line({}), {"viewing": "Beauty"})
+
+
+class DisplayTest(unittest.TestCase):
+    """The view's picture: Octane's frame while current, else black with play."""
+
+    def test_frame_or_idle(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "out"))
+            with open(os.path.join(root, "out", "frame.png"), "wb") as f:
+                f.write(b"octane frame")
+            shown = os.path.join(root, "ui", "frame.png")
+            status = {"frameGen": 5, "width": 1920, "height": 1080}
+            self.assertFalse(viewtools.frame_current(status, False, True, 5))   # live off
+            self.assertFalse(viewtools.frame_current(status, True, False, 5))   # no service
+            self.assertFalse(viewtools.frame_current(status, True, True, 6))    # an older scene's frame
+            self.assertTrue(viewtools.frame_current(status, True, True, 5))
+            self.assertTrue(viewtools.write_display(root, False, status))
+            with open(shown, "rb") as f:
+                idle = f.read()
+            self.assertEqual(idle[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", idle[16:24]), (960, 540))
+            self.assertEqual(viewtools.png_pixel(shown, 0.1, 0.1), (0, 0, 0))
+            self.assertGreater(viewtools.png_pixel(shown, 0.5, 0.5)[0], 128)   # the triangle
+            self.assertFalse(viewtools.write_display(root, False, status))      # unchanged
+            self.assertTrue(viewtools.write_display(root, True, status))
+            with open(shown, "rb") as f:
+                self.assertEqual(f.read(), b"octane frame")
+            self.assertFalse(viewtools.write_display(root, True, status))
+
+    def test_turning_the_link_off_shows_idle(self):
+        fake = types.ModuleType("operandi")
+        fake.CommandError = type("CommandError", (Exception,), {})
+        old = sys.modules.get("operandi")
+        sys.modules["operandi"] = fake
+        import octane_bridge as kit
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                kit._live = Live(None, Exchange(tmp))
+                kit.stop()
+                self.assertEqual(viewtools.png_pixel(os.path.join(tmp, "ui", "frame.png"), 0.1, 0.1), (0, 0, 0))
+        finally:
+            kit._live = None
+            if old is None:
+                sys.modules.pop("operandi", None)
+            else:
+                sys.modules["operandi"] = old
 
 
 if __name__ == "__main__":

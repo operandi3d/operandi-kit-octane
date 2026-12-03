@@ -757,7 +757,9 @@ section = "Layer"
 [[view]]
 id = "render"
 label = "Octane Render"
-image = "{cache}/OctaneRender/OperandiLiveBridge/out/frame.png"
+# ui/frame.png: Octane's frame while it belongs to the live scene, else black
+# with a play symbol (viewtools.write_display)
+image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.png"
 # the service's status.json with the kit's own state on top (viewtools.py)
 info = "{cache}/OctaneRender/OperandiLiveBridge/ui/view.json"
 info_keys = [

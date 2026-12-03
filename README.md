@@ -162,6 +162,13 @@ state on top.
 The panel "Octane Live Bridge" groups its buttons and fields by Octane,
 Live, Render, Animation and Colour, with the same icons.
 
+The picture is Octane's frame only while it belongs to the scene: with the
+live link off, the Octane service gone, or before the first frame of this
+session's scene has arrived, the view is black with a play symbol instead
+of Octane's last picture (perhaps of another scene). Live in the tool row
+starts it. The kit keeps that picture in `ui/frame.png`, a copy of
+`out/frame.png` while it is current.
+
 The line under the picture reads like Octane's own: what is shown, how far
 the frame is (Complete (256) once it has all its samples), mega-samples
 per second, time and time left, graphics memory used and in all, meshes,
