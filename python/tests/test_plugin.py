@@ -259,3 +259,9 @@ class SoakFixTests(unittest.TestCase):
         pl = plugin.PluginScene({"items": [item(9, "camera", "Cam", {"oc_orthographic": 1}, item_id=21)]})
         self.assertEqual(pl.camera_overrides(21), {"orthographic": True})
         self.assertEqual(plugin.PluginScene({"items": []}).camera_overrides(21), {})
+
+    def test_a_daylight_without_a_sun_light_has_its_sun_at_the_zenith(self):
+        pl = plugin.PluginScene({"items": [item(6, "environment", "Env",
+                                                {"oc_environment": "DaylightEnvironmentLight"})]})
+        env = next(o for o in pl.settings_ops(None, []) if o.get("node") == "Environment")
+        self.assertEqual(env["values"]["sundir"], [0.0, 1.0, 0.0])

@@ -462,8 +462,10 @@ class PluginScene:
                 # the sun's direction is the scene's sun light's (Octane's
                 # daylight is the sun; the light isn't sent a second time)
                 sun = _sun_direction(lights)
-                if sun is not None:
-                    vals["sundir"] = sun
+                # without a sun light the plug-in's sun stands at the zenith
+                # (the soak's reference: shadows straight down); Octane's
+                # own default comes from behind on the right
+                vals["sundir"] = sun if sun is not None else [0.0, 1.0, 0.0]
             out.append({"op": "pluginnode", "node": "Environment", "nt": nt, "values": vals,
                         "rtPin": "environment"})
             out.append({"op": "nodetrees", "node": "Environment", "trees": trees})
