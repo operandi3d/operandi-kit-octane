@@ -13,7 +13,7 @@ import time
 
 
 def default_dir():
-    """Octane's temp directory + /qkLiveBridge, where the Lua service looks.
+    """Octane's temp directory + /OperandiLiveBridge, where the Lua service looks.
     OPERANDI_OCTANE_DIR (or QKLB_DIR, as in the Modo kit) overrides it."""
     env = os.environ.get("OPERANDI_OCTANE_DIR") or os.environ.get("QKLB_DIR")
     if env:
@@ -24,7 +24,7 @@ def default_dir():
         base = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "OctaneRender")
     else:
         base = os.path.expanduser("~/.cache/OctaneRender")
-    return os.path.join(base, "qkLiveBridge")
+    return os.path.join(base, "OperandiLiveBridge")
 
 
 def write_atomic(path, data):

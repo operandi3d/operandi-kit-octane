@@ -2,10 +2,10 @@
 
 The kit and Octane Standalone never share a process (KIT-3). They exchange
 files in one folder, the **bridge folder**: Octane's temp directory plus
-`/qkLiveBridge` (on macOS `~/Library/Caches/OctaneRender/qkLiveBridge`;
-`OPERANDI_OCTANE_DIR` overrides it on the Operandi side). The same folder
-and format are used by the Modo kit qkLiveBridge, so one Octane setup serves
-both.
+`/OperandiLiveBridge` (on macOS `~/Library/Caches/OctaneRender/OperandiLiveBridge`;
+`OPERANDI_OCTANE_DIR` overrides it on the Operandi side). The format is the
+Modo kit qkLiveBridge's; the folder has its own name since service 0.8.18,
+so the Modo kit (`/qkLiveBridge`) and Operandi don't share one.
 
 ```
 <bridge folder>/

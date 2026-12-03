@@ -13,7 +13,7 @@ path = "python"
 
 [permissions]
 # The bridge folder the Octane service reads and writes (PROTOCOL.md).
-folders = ["{cache}/OctaneRender/qkLiveBridge", "{documents}/Octane Renders"]
+folders = ["{cache}/OctaneRender/OperandiLiveBridge", "{documents}/Octane Renders"]
 # octane_bridge.launch starts Octane with the service.
 programs = ["Octane Standalone"]
 
@@ -757,9 +757,9 @@ section = "Layer"
 [[view]]
 id = "render"
 label = "Octane Render"
-image = "{cache}/OctaneRender/qkLiveBridge/out/frame.png"
+image = "{cache}/OctaneRender/OperandiLiveBridge/out/frame.png"
 # the service's status.json with the kit's own state on top (viewtools.py)
-info = "{cache}/OctaneRender/qkLiveBridge/ui/view.json"
+info = "{cache}/OctaneRender/OperandiLiveBridge/ui/view.json"
 info_keys = [
     ["Viewing:", "line.viewing"],
     ["Beauty:", "line.state"],
@@ -804,7 +804,7 @@ current = "scale"
 [[view.choice]]
 label = "Pass"
 command = "octane_bridge.showPass"
-file = "{cache}/OctaneRender/qkLiveBridge/ui/passes.json"
+file = "{cache}/OctaneRender/OperandiLiveBridge/ui/passes.json"
 current = "pass"
 
 [[view.choice]]

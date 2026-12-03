@@ -52,7 +52,7 @@ class LiveTests(unittest.TestCase):
 
     def test_no_service_no_batch(self):
         self.assertIsNone(self.live.tick())
-        self.assertIn("qkLiveBridge_start", self.live.note)
+        self.assertIn("OperandiLiveBridge_start", self.live.note)
 
     def test_geometry_only_for_new_revisions(self):
         self.beat()

@@ -745,7 +745,7 @@ def selftest():
         print("Octane: the self test checks what the live link sent; turn it on first")
         return
     if not link.exchange.service_alive():
-        print("Octane: the service isn't running; in Octane, Script > qkLiveBridge_start")
+        print("Octane: the service isn't running; in Octane, Script > OperandiLiveBridge_start")
         return
     gen = link.exchange.gen + 1
     link.send(st.op(link.sync.expect, gen))

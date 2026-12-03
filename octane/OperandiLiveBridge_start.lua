@@ -1,11 +1,11 @@
--- Starts (or restarts) the qkLiveBridge service in the current Octane project.
+-- Starts (or restarts) the Operandi LiveBridge service in the current Octane project.
 -- Run it from Octane's Script menu once per session, or after opening another
--- project. It places a scripted node graph named "qkLiveBridge Service" in the
+-- project. It places a scripted node graph named "Operandi LiveBridge Service" in the
 -- scene; the graph holds the service script and its timer.
 --
 -- Modo can also launch Octane with it (qklb.octane):
---   octane --script qkLiveBridge_start.lua                       window
---   octane --no-gui --script qkLiveBridge_start.lua -a headless  no window
+--   octane --script OperandiLiveBridge_start.lua                       window
+--   octane --no-gui --script OperandiLiveBridge_start.lua -a headless  no window
 -- Without a window Octane quits when its script ends, so in headless mode this
 -- script stays and keeps Octane's event loop (and the service timer) running
 -- until Modo asks it to stop (file "quit" in the bridge folder).
@@ -19,8 +19,8 @@ end
 local headless = false
 local candidates = {}
 local here = scriptDir()
-if here then candidates[#candidates + 1] = here .. "/qkLiveBridge_service.lua" end
-candidates[#candidates + 1] = octane.file.getSpecialDirectories().userHomeDirectory .. "/qkLiveBridge/octane/qkLiveBridge_service.lua"
+if here then candidates[#candidates + 1] = here .. "/OperandiLiveBridge_service.lua" end
+candidates[#candidates + 1] = octane.file.getSpecialDirectories().userHomeDirectory .. "/OperandiLiveBridge/octane/OperandiLiveBridge_service.lua"
 for _, a in ipairs(arg or {}) do
   if a == "headless" then headless = true
   elseif a:sub(-4) == ".lua" then table.insert(candidates, 1, a) end
@@ -31,15 +31,18 @@ for _, p in ipairs(candidates) do
   local f = io.open(p, "rb")
   if f then code = f:read("*a"); f:close(); from = p; break end
 end
-if not code then error("qkLiveBridge_service.lua not found") end
+if not code then error("OperandiLiveBridge_service.lua not found") end
 
 local root = octane.project.getSceneGraph()
 if _G.__qkLiveBridgeBusy then
-  error("qkLiveBridge is still working on a change, probably waiting for a dialog in Octane. Close the dialog, then start again.")
+  error("Operandi LiveBridge is still working on a change, probably waiting for a dialog in Octane. Close the dialog, then start again.")
 end
-for _, it in ipairs(root:findItemsByName("qkLiveBridge Service")) do it:destroy() end
+-- the service under its old name ("qkLiveBridge Service", up to 0.8.17) too
+for _, name in ipairs({ "Operandi LiveBridge Service", "qkLiveBridge Service" }) do
+  for _, it in ipairs(root:findItemsByName(name)) do it:destroy() end
+end
 
-local g = octane.nodegraph.create{ type = octane.GT_SCRIPTED, graphOwner = root, name = "qkLiveBridge Service" }
+local g = octane.nodegraph.create{ type = octane.GT_SCRIPTED, graphOwner = root, name = "Operandi LiveBridge Service" }
 g:setAttribute(octane.A_SCRIPT, code)
 g:evaluate()
 
@@ -68,14 +71,14 @@ elseif rt then
                        callback = function() octane.render.callbackStop() end }
   octane.render.continue()
 end
-print("qkLiveBridge service started from " .. from .. (rt and ", rendering Operandi Render Target" or ""))
+print("Operandi LiveBridge service started from " .. from .. (rt and ", rendering Operandi Render Target" or ""))
 
 if headless then
   -- the service's timer runs in a Lua state of its own: a flag it sets does
   -- not reach this loop, so the loop watches the file "quit" itself (Modo
   -- writes it, qklb.octane_app.quit_headless). With --no-gui Octane stops
   -- once this script ends.
-  local quitFile = octane.file.getSpecialDirectories().tempDirectory .. "/qkLiveBridge/quit"
+  local quitFile = octane.file.getSpecialDirectories().tempDirectory .. "/OperandiLiveBridge/quit"
   _G.__qkLiveBridgeStay = true
   while _G.__qkLiveBridgeStay do
     octane.gui.dispatchGuiEvents(100)
@@ -86,6 +89,6 @@ if headless then
       break
     end
   end
-  print("qkLiveBridge: quit requested")
+  print("Operandi LiveBridge: quit requested")
 end
 return 0

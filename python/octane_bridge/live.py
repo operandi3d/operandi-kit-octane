@@ -133,7 +133,7 @@ class Live:
         """One step; returns the gen sent, or None."""
         ex = self.exchange
         if not ex.service_alive():
-            self.note = "Octane isn't listening: in Octane, Script > qkLiveBridge_start"
+            self.note = "Octane isn't listening: in Octane, Script > OperandiLiveBridge_start"
             return None
         waiting = not ex.acknowledged() and time.time() - ex.sent_at < ACK_TIMEOUT
         if waiting and ex.sent_at:

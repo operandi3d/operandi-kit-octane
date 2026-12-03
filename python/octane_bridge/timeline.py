@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Leonard Billeke
 """Animation for Octane: the scene sampled at several times, written as the
 animation file the service's `animate` and `export` ops read (the format in
-qkLiveBridge_service.lua, "animation"):
+OperandiLiveBridge_service.lua, "animation"):
 
     {fps, times, objects: {id: [matrix per time]}, camera: {pin: [value per
      time]}, lights: {id: {matrix: [...], power: [...], color: [...]}},

@@ -82,7 +82,7 @@ class RenderJobTests(unittest.TestCase):
 class LaunchTests(unittest.TestCase):
     def test_the_command_line_runs_the_kits_start_script(self):
         script = octane_app.start_script()
-        self.assertTrue(script and script.endswith("qkLiveBridge_start.lua"))
+        self.assertTrue(script and script.endswith("OperandiLiveBridge_start.lua"))
         self.assertEqual(octane_app.command("/Applications/Octane X.app", script, False),
                          ["open", "-a", "/Applications/Octane X.app", "--args", "--script", script])
         self.assertEqual(octane_app.command("/opt/octane/octane", script, True),

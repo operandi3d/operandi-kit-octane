@@ -30,7 +30,7 @@ deformers and animation are rendered as they evaluate at the current
 frame; subdivision is baked at its render level.
 
 **Starting Octane.** Kits > Octane > Start Octane (`octane_bridge.launch`)
-starts Octane Standalone with the kit's own `qkLiveBridge_start.lua`, so
+starts Octane Standalone with the kit's own `OperandiLiveBridge_start.lua`, so
 the service runs without the Script menu; Start Octane Without Window
 runs it headless (the render view still shows the picture) and Quit
 Octane ends that one. The newest Octane in the usual places is used, or
@@ -200,8 +200,8 @@ picker had no imager to work on).
 | `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, environment) and where they are kept |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...") |
-| `octane/qkLiveBridge_start.lua` | starts the service in the open Octane project |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`) |
+| `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
 | `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |
 | `python/octane_bridge/ops.py` | camera, film, material, environment ops from a snapshot |
@@ -213,7 +213,7 @@ picker had no imager to work on).
 
 1. In Octane, Preferences: set the Scripts path to this kit's `octane`
    folder. Restart Octane once.
-2. **Script > qkLiveBridge_start**. It places a hidden service node in the
+2. **Script > OperandiLiveBridge_start**. It places a hidden service node in the
    project and starts rendering "Operandi Render Target". Run it again after
    opening another Octane project.
 

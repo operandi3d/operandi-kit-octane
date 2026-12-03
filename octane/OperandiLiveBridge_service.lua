@@ -1,5 +1,5 @@
--- qkLiveBridge service for Octane Standalone
--- Lives inside a scripted node graph ("qkLiveBridge Service") so that its Lua
+-- Operandi LiveBridge service for Octane Standalone (from qkLiveBridge)
+-- Lives inside a scripted node graph ("Operandi LiveBridge Service") so that its Lua
 -- state and timer survive between script calls. Reads command files written by
 -- the Modo kit from <bridge dir>/inbox, keeps the "Operandi ..." nodes in the scene
 -- graph in step, saves the current render to <bridge dir>/out/frame.png and
@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.17"
+SVC.VERSION = "0.8.18"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -30,7 +30,7 @@ local function now() return octane.util.getCurrentMillis() end
 
 local function bridgeDir()
   local sd = octane.file.getSpecialDirectories()
-  return sd.tempDirectory .. "/qkLiveBridge"
+  return sd.tempDirectory .. "/OperandiLiveBridge"
 end
 
 local DIR = bridgeDir()
@@ -396,7 +396,7 @@ local function applyAttrs(mesh, attrs)
 end
 
 local function loadInline(mesh, path)
-  local tmp = octane.nodegraph.createRootGraph("qkLiveBridge mesh load")
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge mesh load")
   local ok, err = pcall(function()
     local src = octane.node.create{ type = octane.NT_GEO_MESH, name = "load", graphOwner = tmp }
     src:setAttribute(octane.A_FILENAME, path, true)
@@ -852,7 +852,7 @@ local function proxyGeometry(px)
   if g then return proxyOutput(g), key end
   local okS, size = pcall(octane.file.getFileSize, px.file)
   if not okS or not size or size <= 0 then error("proxy file missing or empty: " .. px.file) end
-  local tmp = octane.nodegraph.createRootGraph("qkLiveBridge proxy")
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge proxy")
   local okI, err = pcall(octane.nodegraph.importFromFile, tmp, px.file)
   if not okI then tmp:destroy(); error("proxy " .. px.file .. ": " .. tostring(err)) end
   g = octane.nodegraph.create{ type = octane.GT_STANDARD, name = name, graphOwner = root() }
@@ -1154,7 +1154,7 @@ local function nodeTypes()
     if type(k) == "string" and k:sub(1, 3) == "NT_" and type(v) == "number" then keys[#keys + 1] = k end
   end
   table.sort(keys)
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge node names")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge node names")
   for _, k in ipairs(keys) do
     local v = octane[k]
     local ok, node = pcall(octane.node.create, { type = v, name = "", graphOwner = g })
@@ -1477,7 +1477,7 @@ function OPS.nodetest(op)
   local text = readFile(DIR .. "/" .. (op.file or "nodetest.json"))
   local okD, data = pcall(octane.json.decode, text or "")
   if not okD or not data then error("nodetest.json unreadable") end
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge node test")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge node test")
   local res = { total = 0, clean = 0, noType = {}, missed = {}, types = {} }
   local names = {}
   for k in pairs(data.trees or {}) do names[#names + 1] = k end
@@ -2030,7 +2030,7 @@ function OPS.material(op)
   if op.kind == "ocs" and op.xml then
     -- Import into a separate root graph first (importing straight into the
     -- scene while it renders is not safe), then copy the material tree over.
-    local tmp = octane.nodegraph.createRootGraph("qkLiveBridge import")
+    local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge import")
     octane.nodegraph.importFromString(tmp, cleanOcs(op.xml), op.baseDir or DIR)
     local src
     for _, it in ipairs(tmp:getOwnedItems()) do
@@ -2391,7 +2391,7 @@ function OPS.graphpin(op)
   local ix = pinIndex(target, op.pin)
   if not ix then error("no pin " .. op.pin) end
   local wanted = target:getPinInfoIx(ix).type
-  local tmp = octane.nodegraph.createRootGraph("qkLiveBridge import")
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge import")
   octane.nodegraph.importFromString(tmp, cleanOcs(op.xml), op.baseDir or DIR)
   local src
   for _, it in ipairs(tmp:getOwnedItems()) do
@@ -3185,7 +3185,7 @@ local function applyAnimation(tmp, anim, report, live)
           local cache = {}
           for i, f in ipairs(files) do
             if not cache[f] then
-              local g2 = octane.nodegraph.createRootGraph("qkLiveBridge frame")
+              local g2 = octane.nodegraph.createRootGraph("Operandi LiveBridge frame")
               local src = octane.node.create{ type = octane.NT_GEO_MESH, name = "f", graphOwner = g2 }
               src:setAttribute(octane.A_FILENAME, f, true)
               cache[f] = src:getAttribute(octane.A_VERTICES)
@@ -3312,7 +3312,7 @@ local MESH_ATTRS = { "A_VERTICES_PER_POLY", "A_VERTICES", "A_POLY_VERTEX_INDICES
 -- on a mesh whose data lives in the node, not in a file. The frame's OBJ is read
 -- by a loader node and its data copied, with the speeds, into "velmesh <id>".
 function OPS.velocity(op)
-  S.loader = S.loader or octane.nodegraph.createRootGraph("qkLiveBridge loader")
+  S.loader = S.loader or octane.nodegraph.createRootGraph("Operandi LiveBridge loader")
   for _, v in ipairs(op.items or {}) do
     local pl = find(PFX .. "obj " .. v.id)
     local speed = readFloat3(DIR .. "/" .. v.vel)
@@ -3490,7 +3490,7 @@ function OPS.passsnap(op)
   if not rt then error("no render target") end
   local i = op.index or (#S.passes + 1)
   if S.passes[i] then pcall(S.passes[i].graph.destroy, S.passes[i].graph) end
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge pass " .. i)
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge pass " .. i)
   local copy = g:copyItemTree(rt)
   -- the live G-buffer AOVs are a tool for Modo, not part of a pass
   STRIP_GBUFFER(copy)
@@ -3508,7 +3508,7 @@ end
 -- its pins (owned value nodes), without its links. Two passes that give a node
 -- the same signature share one node in the ORBX.
 local function ownSig(node)
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge sig")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge sig")
   pcall(g.copyFrom, g, { node })
   local ok, s = pcall(octane.nodegraph.exportToString, g)
   g:destroy()
@@ -3769,7 +3769,7 @@ end
 -- render target, every mesh and image inside the package, the animation span.
 local function verifyPackage(path)
   local v = { ok = false }
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge verify")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge verify")
   local okI, err = pcall(octane.nodegraph.importFromFile, g, path)
   if not okI then v.error = tostring(err); g:destroy(); return v end
   local counts, outside = {}, {}
@@ -3805,7 +3805,7 @@ function OPS.export(op)
   local t0 = now()
   local report = { path = op.path, unique = { textures = 0, meshes = 0 }, missing = { textures = 0, meshes = 0 },
                    merged = { textures = 0, meshes = 0 }, shared = { textures = 0, meshes = 0 } }
-  local tmp = octane.nodegraph.createRootGraph("qkLiveBridge export")
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge export")
   local anim
   if op.animation then
     local text = readFile(DIR .. "/" .. op.animation)
@@ -4341,7 +4341,7 @@ end
 -- by name, and to check their names).
 function OPS.complayertypes(op)
   local nodes, blends = {}, {}
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge comp layers")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge comp layers")
   for k, v in pairs(octane) do
     if type(k) == "string" and type(v) == "number" then
       if k:sub(1, 20) == "NT_OUTPUT_AOV_LAYER_" then
@@ -4790,7 +4790,7 @@ end
 
 -- ---------------------------------------------------------------- render + image
 
--- Renders cannot be started from inside a scripted graph. qkLiveBridge_start.lua
+-- Renders cannot be started from inside a scripted graph. OperandiLiveBridge_start.lua
 -- starts the render once; afterwards Octane keeps rendering our render target
 -- and picks up every change by itself. Here we only check that it still does.
 local function ensureRendering()
