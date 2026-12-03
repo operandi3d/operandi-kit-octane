@@ -183,7 +183,7 @@ def sample(scene, times, exchange, camera="varying", progress=None):
         for t in times:
             snap = scene.snapshot(geometry=bending, time=t)
             for m in snap.get("meshes") or []:
-                if m["id"] in bending and "points" in m:
+                if m["id"] in bending and "points" in m and m.get("polygons"):
                     text, _ = objfile.to_obj(m)
                     rel = exchange.write_mesh(objfile.content_key(text), text)
                     meshes.setdefault(str(m["id"]), {"files": [], "subd": 0})["files"].append(rel)

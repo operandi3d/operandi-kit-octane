@@ -215,3 +215,42 @@ class SyncTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SoakFixTests(unittest.TestCase):
+    """Findings of the parameter soak (FINDINGS.md)."""
+
+    def test_render_layer_info_pass_settings_and_clay_get_their_own_ops(self):
+        pl = plugin.PluginScene({"items": [item(1, "polyRender", channels={
+            "oc_kernel": "PathTracing", "oc_RL_layerId": 3, "oc_RL_invert": 1,
+            "oc_RP_zDepthMax": 12.0, "oc_clayMode": "ColoredClay", "oc_renderPassZ": 1})]})
+        ops = {(o["op"], o.get("node")): o for o in pl.settings_ops(None)}
+        kern = ops[("pluginnode", "Kernel")]["values"]
+        for k in ("RL_layerId", "layerId", "RP_zDepthMax", "zDepthMax", "clayMode"):
+            self.assertNotIn(k, kern)
+        layer = ops[("pluginnode", "RenderLayer")]
+        self.assertEqual((layer["nt"], layer["rtPin"]), ("NT_RENDER_LAYER", "renderLayer"))
+        self.assertEqual(layer["values"]["layerId"], 3)
+        self.assertEqual(ops[("aovs", None)]["values"]["zDepthMax"], 12.0)
+        self.assertEqual(ops[("clay", None)]["mode"], "color")
+
+    def test_clay_mode_by_name_or_number(self):
+        self.assertEqual(plugin._clay_mode(0), "normal")
+        self.assertEqual(plugin._clay_mode("1"), "clay")
+        self.assertEqual(plugin._clay_mode("Clay"), "clay")
+        self.assertEqual(plugin._clay_mode(2.0), "color")
+
+    def test_deep_channel_kernel_is_the_info_kernel(self):
+        self.assertEqual(plugin.KERNELS["deepchannelkernel"], "info")
+
+    def test_a_points_only_mesh_is_not_written_as_an_obj(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = Sync(FakeExchange(d))
+            snap = {"render": {"width": 64, "height": 64}, "materials": {}, "environment": None,
+                    "meshes": [{"id": 5, "name": "Points", "visible": True, "revision": "p",
+                                "world": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+                                "points": [[0, 0, 0], [1, 0, 0]], "polygons": [], "tags": []}]}
+            out = s.collect(snap)
+            objs = [o for o in out if o["op"] == "objects"]
+            self.assertTrue(all(not o["items"] for o in objs))
+            self.assertFalse([f for _, _, fs in os.walk(d) for f in fs if f.endswith(".obj")])

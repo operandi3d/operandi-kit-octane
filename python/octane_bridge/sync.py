@@ -79,6 +79,14 @@ class Sync:
             return key, rel
         if "points" not in m:
             raise ValueError("mesh %s: no geometry in the snapshot (see needs_geometry)" % m["id"])
+        if not m.get("polygons"):
+            # points only (a Replicator's point source): Octane can't load an
+            # OBJ without faces and stops on a "File Load Error" dialog, and
+            # there is nothing to render anyway
+            self.mesh_keys[m["id"]] = (shape, None, None)
+            if shape is not None:
+                self.by_revision[shape] = (None, None)
+            return None, None
         text, tags = objfile.to_obj(m)
         self.mesh_tags[m["id"]] = list(tags)
         key = objfile.content_key(text)
@@ -129,7 +137,9 @@ class Sync:
         remade = False
         for op in self.plugin.settings_ops(cam.get("id"), snap.get("lights")):
             name = "plugin " + op["op"] + " " + str(op.get("node", ""))
-            if self._changed(name, op):
+            # a new kernel type is a new node: its values go again
+            sig = [op, self.kernel] if op.get("node") == "Kernel" else op
+            if self._changed(name, sig):
                 out.append(op)
                 remade = remade or (op["op"] == "pluginnode" and op["node"] == "Camera")
         if remade and snap.get("camera"):
@@ -225,6 +235,8 @@ class Sync:
             if not (self._renders(m) or keyed):
                 continue
             key, rel = self._mesh_file(m)
+            if key is None:
+                continue
             item = {"id": mid, "key": key, "file": rel,
                     "matrix": ops.octane_matrix(m["world"]), "subd": 0}
             layer = ops.object_layer(m.get("render"))
@@ -265,6 +277,8 @@ class Sync:
                 if src is None:
                     continue
                 key, rel = self._mesh_file(src)
+                if key is None:
+                    continue
                 scatters.append({"id": sc["id"], "key": key, "file": rel, "subd": 0,
                                  "matrices": [ops.octane_matrix(r) for r in sc["matrices"]]})
             op = {"op": "scatters", "items": scatters}

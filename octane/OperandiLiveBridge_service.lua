@@ -1248,8 +1248,10 @@ local function pinFor(node, name)
   return nil
 end
 
+-- PT_BIT_MASK (light ID and light pass masks) takes a plain number too
+-- (tested in Octane X 2027.1); it used to be dropped without a word
 local VALUE_PINS = { [octane.PT_BOOL] = true, [octane.PT_FLOAT] = true, [octane.PT_INT] = true,
-                     [octane.PT_ENUM] = true, [octane.PT_STRING] = true }
+                     [octane.PT_ENUM] = true, [octane.PT_STRING] = true, [octane.PT_BIT_MASK or -1] = true }
 
 local function setValueAttr(node, v)
   local tries = { v }
@@ -1405,7 +1407,8 @@ local function applyValues(node, values, links)
             t:setAttribute(octane.A_TRANSFORM, v, true)
           end)
           if not okT then missed[#missed + 1] = name .. " (matrix)" end
-        elseif VALUE_PINS[info.type] or type(v) == "table" then setPinIx(node, ix, v)
+        elseif VALUE_PINS[info.type] or type(v) == "table" then
+          if not setPinIx(node, ix, v) then missed[#missed + 1] = name end
         elseif info.type == octane.PT_TEXTURE and type(v) == "number" then
           -- a plain value on a texture pin (metallic, roughness, specular
           -- ...): the plug-in's value for it, as a float texture

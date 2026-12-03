@@ -67,7 +67,13 @@ _SKIP = {"enable", "draw", "output"}
 # The plug-in's kernel names -> the kit's kernel keys (ops.KERNELS).
 KERNELS = {"pathtracing": "pathtracing", "directlighting": "directlighting",
            "photontracing": "photontracing", "pmc": "pmc", "infochannel": "info",
-           "infochannels": "info", "info": "info"}
+           "infochannels": "info", "info": "info",
+           # the plug-in's name for the info channel kernel (oc_kernel 0; its
+           # oc_type lists the info channels: normals, Z depth, wireframe ...)
+           "deepchannelkernel": "info"}
+# Render layer pins (NT_RENDER_LAYER); the plug-in keeps them on the render
+# item next to the kernel's, some as RL_<pin>.
+RENDER_LAYER_PINS = ("enabled", "layerId", "invert", "mode")
 # oc_cameraType -> Octane node type name.
 CAMERA_TYPES = {"Thinlens": "NT_CAM_THINLENS", "Panoramic": "NT_CAM_PANORAMIC",
                 "Baking": "NT_CAM_BAKING", "OSL": "NT_CAM_OSL", "Universal": "NT_CAM_UNIVERSAL",
@@ -364,14 +370,31 @@ class PluginScene:
             passes = {k: v for k, v in vals.items() if k.startswith("renderPass")}
             kern = {k: v for k, v in vals.items() if not k.startswith("renderPass")
                     and not k.startswith(("lightID_", "invertLightID_"))}
+            # render layer (RL_*) and the info passes' settings (RP_*) have
+            # nodes of their own; the clay mode is a render setting
+            layer, info = {}, {}
+            for k in list(kern):
+                if k.startswith("RL_"):
+                    layer[k[3:]] = kern.pop(k)
+                elif k in RENDER_LAYER_PINS:
+                    layer[k] = kern.pop(k)
+                elif k.startswith("RP_"):
+                    info[k[3:]] = kern.pop(k)
+            clay = kern.pop("clayMode", None)
             for prefix, pin in KERNEL_MASKS.items():
                 mask = _bitmask(r.get("channels") or {}, prefix)
                 if mask is not None:
                     kern[pin] = mask
             out.append({"op": "pluginnode", "node": "Kernel", "values": kern})
+            if layer:
+                out.append({"op": "pluginnode", "node": "RenderLayer", "nt": "NT_RENDER_LAYER",
+                            "values": layer, "rtPin": "renderLayer"})
+            if clay is not None:
+                out.append({"op": "clay", "mode": _clay_mode(clay)})
             on = bool(passes.pop("renderPasses", 0)) or any(
                 v is True or v == 1 for k, v in passes.items()
                 if k != "renderPassesRaw" and not k.endswith(("Count", "SeedFactor", "MaxSamples")))
+            passes.update(info)          # the info passes' settings (not switches)
             out.append({"op": "aovs", "on": on, "values": passes})
         cam = self.camera_item(camera_id)
         if cam is not None:
@@ -748,3 +771,18 @@ def _rgb_xml(rgb):
 
 def _sig(value):
     return hashlib.md5(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _clay_mode(v):
+    """oc_clayMode (Normal 0, Clay 1, ColoredClay 2, by name or number) as
+    the clay op takes it."""
+    names = {0: "normal", 1: "clay", 2: "color"}
+    if isinstance(v, str):
+        low = v.strip().lower()
+        if low in ("normal", "clay", "coloredclay", "color"):
+            return "color" if low.startswith("color") else low
+        try:
+            v = int(float(low))
+        except ValueError:
+            return "normal"
+    return names.get(int(v), "normal")
