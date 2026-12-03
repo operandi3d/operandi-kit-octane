@@ -10,12 +10,18 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.20"
+SVC.VERSION = "0.8.21"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
 local PFX = "Operandi "
 local OLD_PFX = "qkLB "
+-- the service's own graphs ("Operandi LiveBridge Service", "... loader")
+-- share the prefix since 0.8.18 but are not scene nodes: a reset that took
+-- them for ours destroyed the running service and Octane with it
+local function isOurs(name)
+  return name:sub(1, #PFX) == PFX and name:sub(1, 20) ~= "Operandi LiveBridge "
+end
 local TICK = 0.025                 -- seconds between timer callbacks
 
 local S = {
@@ -667,7 +673,7 @@ local function nameOne(it)
   local ok, pr = pcall(it.getProperties, it)
   if not ok or not pr then return end
   local internal = S.intOf[pr.id]
-  if not internal and pr.name:sub(1, #PFX) == PFX then
+  if not internal and isOurs(pr.name) then
     internal = pr.name
     S.intOf[pr.id] = internal
   end
@@ -747,7 +753,7 @@ function OPS.reset(op)
   local kept = {}       -- internal name -> list of copies
   for _, it in ipairs(root():getOwnedItems()) do
     local n = INAME(it)
-    if n:sub(1, #PFX) == PFX then
+    if isOurs(n) then
       if not KEEP[n:sub(#PFX + 1)] then
         it:destroy()
       else
