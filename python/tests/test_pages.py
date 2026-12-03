@@ -143,11 +143,11 @@ class StatusLineTest(unittest.TestCase):
     def test_the_line_reads_like_octanes(self):
         status = {"spp": 256, "maxSpp": 256, "width": 960, "height": 540, "paused": False,
                   "stats": {"samplesPerSecond": 1.5e6, "renderTime": 3.2, "estimatedTime": 3.4,
-                            "devices": [{"used": 3 * 1024 ** 3, "total": 64 * 1024 ** 3}],
+                            "devices": [{"used": 3499.8, "total": 65536}],
                             "meshes": 11, "triangles": 13328}}
         line = viewtools.status_line(status, "Beauty")
         self.assertEqual(line, {"viewing": "Beauty", "state": "Complete (256)", "msps": "1.50",
-                                "time": "00:00:03 / 00:00:03", "vram": "3.00 / 64.00 GB",
+                                "time": "00:00:03 / 00:00:03", "vram": "3.42 / 64.00 GB",
                                 "meshes": 11, "tris": 13328, "res": "960 x 540"})
         self.assertEqual(viewtools.status_line({"spp": 10, "maxSpp": 256})["state"], "10 / 256")
         self.assertEqual(viewtools.status_line({}), {"viewing": "Beauty"})

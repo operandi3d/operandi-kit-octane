@@ -93,8 +93,8 @@ def status_line(status, shown_pass=None):
     used = sum(d.get("used") or 0 for d in devices)
     total = sum(d.get("total") or 0 for d in devices)
     if total:
-        gb = 1024.0 ** 3
-        line["vram"] = "%.2f / %.2f GB" % (used / gb, total / gb)
+        # Octane reports device memory in MB (getMemoryUsage)
+        line["vram"] = "%.2f / %.2f GB" % (used / 1024.0, total / 1024.0)
     if stats.get("meshes") is not None:
         line["meshes"] = stats["meshes"]
     if stats.get("triangles") is not None:
