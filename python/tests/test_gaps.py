@@ -211,10 +211,10 @@ class SelftestTests(unittest.TestCase):
     def test_all_arrived(self):
         ok, lines = checkup.report({
             "version": "0.8.15", "objects": [{"id": "1", "placed": True, "meshOk": True, "vertices": 8}],
-            "materials": [{"mesh": "m", "slot": "Paint", "material": "qkLB mat Paint"}],
+            "materials": [{"mesh": "m", "slot": "Paint", "material": "Operandi mat Paint"}],
             "images": [], "lights": [{"id": "7", "exists": True, "emission": True}],
             "scatters": [], "rt": {p: "x" for p in ("camera", "environment", "mesh", "filmSettings", "kernel")},
-            "rendering": "qkLB Render Target"})
+            "rendering": "Operandi Render Target"})
         self.assertTrue(ok)
         self.assertIn("all arrived", lines[0])
 

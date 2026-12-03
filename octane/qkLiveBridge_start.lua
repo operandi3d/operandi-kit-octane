@@ -43,14 +43,14 @@ local g = octane.nodegraph.create{ type = octane.GT_SCRIPTED, graphOwner = root,
 g:setAttribute(octane.A_SCRIPT, code)
 g:evaluate()
 
--- The service creates "qkLB Render Target" in its onInit. Renders cannot be
+-- The service creates "Operandi Render Target" in its onInit. Renders cannot be
 -- started from inside a scripted graph, so this script starts it once: stop at
 -- the first callback and let the engine continue in the background.
 local rt
 -- with the readable graph the target shows another name; the service keeps
 -- its registry in _G
 do
-  for _, it in ipairs(root:findItemsByName("qkLB Render Target")) do rt = it end
+  for _, it in ipairs(root:findItemsByName("Operandi Render Target")) do rt = it end
 end
 if not rt then
   for _, it in ipairs(root:findItemsByName("Render target")) do
@@ -68,7 +68,7 @@ elseif rt then
                        callback = function() octane.render.callbackStop() end }
   octane.render.continue()
 end
-print("qkLiveBridge service started from " .. from .. (rt and ", rendering qkLB Render Target" or ""))
+print("qkLiveBridge service started from " .. from .. (rt and ", rendering Operandi Render Target" or ""))
 
 if headless then
   -- the service's timer runs in a Lua state of its own: a flag it sets does

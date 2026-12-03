@@ -1,7 +1,7 @@
 -- qkLiveBridge service for Octane Standalone
 -- Lives inside a scripted node graph ("qkLiveBridge Service") so that its Lua
 -- state and timer survive between script calls. Reads command files written by
--- the Modo kit from <bridge dir>/inbox, keeps the "qkLB ..." nodes in the scene
+-- the Modo kit from <bridge dir>/inbox, keeps the "Operandi ..." nodes in the scene
 -- graph in step, saves the current render to <bridge dir>/out/frame.png and
 -- packs ORBX files on request.
 --
@@ -10,9 +10,12 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.16"
+SVC.VERSION = "0.8.17"
 
-local PFX = "qkLB "
+-- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
+-- migrateOldPrefix() renames such nodes when the service starts.
+local PFX = "Operandi "
+local OLD_PFX = "qkLB "
 local TICK = 0.025                 -- seconds between timer callbacks
 
 local S = {
@@ -59,7 +62,7 @@ end
 
 local function root() return octane.project.getSceneGraph() end
 
--- Readable graph: every node of ours has a fixed internal name ("qkLB obj
+-- Readable graph: every node of ours has a fixed internal name ("Operandi obj
 -- mesh283"), which all of this service uses to find it. In the readable mode
 -- the node itself carries a name from Modo ("Bein_links"); the registry maps
 -- internal names to nodes and back. After every batch applyNames() registers
@@ -79,6 +82,35 @@ S.display = NM.display       -- internal name -> name shown
 S.shown = NM.shown           -- name shown -> internal name
 S.labels = NM.labels
 S.readable = NM.readable
+
+-- Nodes and registry entries from a service before 0.8.17 carry the old
+-- prefix "qkLB ": give them the new one, so a running project keeps its
+-- nodes instead of getting a second set.
+local function renamed(name)
+  if type(name) == "string" and name:sub(1, #OLD_PFX) == OLD_PFX then
+    return PFX .. name:sub(#OLD_PFX + 1)
+  end
+  return name
+end
+
+local function migrateOldPrefix()
+  local function rekey(t)
+    local moved = {}
+    for k, v in pairs(t) do
+      if renamed(k) ~= k then moved[k] = v end
+    end
+    for k, v in pairs(moved) do t[k] = nil; t[renamed(k)] = v end
+  end
+  rekey(S.known); rekey(S.display)
+  for id, internal in pairs(S.intOf) do S.intOf[id] = renamed(internal) end
+  for shown, internal in pairs(S.shown) do S.shown[shown] = renamed(internal) end
+  local ok, items = pcall(function() return root():getOwnedItems() end)
+  for _, it in ipairs(ok and items or {}) do
+    local name = it.name
+    if renamed(name) ~= name then pcall(it.updateProperties, it, { name = renamed(name) }) end
+  end
+end
+pcall(migrateOldPrefix)
 
 -- true if node n is ours with this internal name (whatever it shows)
 function NAMED(n, internal)
@@ -780,7 +812,7 @@ end
 
 -- ---------------------------------------------------------------- ORBX proxies
 -- A mesh item with the plugin's oc_proxyFilename renders an ORBX in place of
--- its mesh. The file is imported once into a nodegraph of its own ("qkLB proxy
+-- its mesh. The file is imported once into a nodegraph of its own ("Operandi proxy
 -- <key>", key from file, date and timing); what a scene file brings besides
 -- geometry (render target, camera, settings) is dropped; an output linker hands
 -- the geometry to the placements. Delay, speed and the custom time range of
