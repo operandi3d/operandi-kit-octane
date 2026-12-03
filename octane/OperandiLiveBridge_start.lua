@@ -20,7 +20,13 @@ local headless = false
 local candidates = {}
 local here = scriptDir()
 if here then candidates[#candidates + 1] = here .. "/OperandiLiveBridge_service.lua" end
-candidates[#candidates + 1] = octane.file.getSpecialDirectories().userHomeDirectory .. "/OperandiLiveBridge/octane/OperandiLiveBridge_service.lua"
+-- from the Script menu the chunk has no file name: Octane's script folder
+local dirs = octane.file.getSpecialDirectories()
+if dirs.userScriptDirectory and dirs.userScriptDirectory ~= "" then
+  candidates[#candidates + 1] = dirs.userScriptDirectory .. "/OperandiLiveBridge_service.lua"
+  candidates[#candidates + 1] = dirs.userScriptDirectory .. "/octane/OperandiLiveBridge_service.lua"
+end
+candidates[#candidates + 1] = dirs.userHomeDirectory .. "/OperandiLiveBridge/octane/OperandiLiveBridge_service.lua"
 for _, a in ipairs(arg or {}) do
   if a == "headless" then headless = true
   elseif a:sub(-4) == ".lua" then table.insert(candidates, 1, a) end
@@ -31,7 +37,7 @@ for _, p in ipairs(candidates) do
   local f = io.open(p, "rb")
   if f then code = f:read("*a"); f:close(); from = p; break end
 end
-if not code then error("OperandiLiveBridge_service.lua not found") end
+if not code then error("OperandiLiveBridge_service.lua not found in:\n" .. table.concat(candidates, "\n")) end
 
 local root = octane.project.getSceneGraph()
 if _G.__qkLiveBridgeBusy then
