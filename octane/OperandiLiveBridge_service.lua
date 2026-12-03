@@ -1194,6 +1194,7 @@ local CM_MAP = {
   TransformLookat = "NT_TRANSFORM_LOOKAT", VecRotation = "NT_VEC_ROTATION",
   VertexDisplacement = "NT_VERTEX_DISPLACEMENT", VertexDisplacementMixer = "NT_VERTEX_DISPLACEMENT_MIXER",
   OutputAov = "NT_OUTPUT_AOV", AOVOutputGroup = "NT_OUTPUT_AOV_GROUP", RenderAovGroup = "NT_RENDER_AOV_GROUP",
+  CompositeAOVLayer = "NT_COMPOSITE_AOV_LAYER",
 }
 -- the value of a value node (Float, Integer, Bool, RGB ...) is its A_VALUE attribute
 local VALUE_CHANNELS = { float = true, integer = true, enabled = true, color = true, value = true, string = true }
