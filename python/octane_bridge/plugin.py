@@ -348,6 +348,16 @@ class PluginScene:
         r = self.of_kind("polyRender")
         return r[0] if r else None
 
+    def camera_overrides(self, camera_id=None):
+        """What the plug-in's camera settings change in Operandi's camera op:
+        its own orthographic switch (oc_orthographic) wins over the
+        projection."""
+        cam = self.camera_item(camera_id)
+        if cam is None:
+            return {}
+        ch = cam.get("channels") or {}
+        return {"orthographic": True} if _on(ch.get("oc_orthographic", 0)) else {}
+
     def camera_item(self, operandi_id=None):
         cams = self.of_kind("camera")
         for c in cams:

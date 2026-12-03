@@ -143,7 +143,13 @@ class Sync:
                 out.append(op)
                 remade = remade or (op["op"] == "pluginnode" and op["node"] == "Camera")
         if remade and snap.get("camera"):
-            out.append(ops.camera_op(snap["camera"], snap.get("render", {})))
+            out.append(self._camera_op(snap, snap.get("render", {})))
+
+    def _camera_op(self, snap, render):
+        op = ops.camera_op(snap["camera"], render)
+        if self.plugin is not None:
+            op.update(self.plugin.camera_overrides((snap.get("camera") or {}).get("id")))
+        return op
 
     def collect_view(self, snap):
         """Only the settings and camera ops: while Octane plays a baked
@@ -154,7 +160,7 @@ class Sync:
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
-            op = ops.camera_op(snap["camera"], render)
+            op = self._camera_op(snap, render)
             if self._changed("camera", op):
                 out.append(op)
         self._node_ops(out)
@@ -183,7 +189,7 @@ class Sync:
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
-            op = ops.camera_op(snap["camera"], render)
+            op = self._camera_op(snap, render)
             if self._changed("camera", op):
                 out.append(op)
         pl = self.plugin

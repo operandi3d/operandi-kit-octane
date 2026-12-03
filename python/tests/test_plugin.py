@@ -254,3 +254,8 @@ class SoakFixTests(unittest.TestCase):
             objs = [o for o in out if o["op"] == "objects"]
             self.assertTrue(all(not o["items"] for o in objs))
             self.assertFalse([f for _, _, fs in os.walk(d) for f in fs if f.endswith(".obj")])
+
+    def test_the_plugins_orthographic_switch_wins(self):
+        pl = plugin.PluginScene({"items": [item(9, "camera", "Cam", {"oc_orthographic": 1}, item_id=21)]})
+        self.assertEqual(pl.camera_overrides(21), {"orthographic": True})
+        self.assertEqual(plugin.PluginScene({"items": []}).camera_overrides(21), {})

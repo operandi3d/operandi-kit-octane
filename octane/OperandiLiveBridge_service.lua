@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.18"
+SVC.VERSION = "0.8.19"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1193,11 +1193,14 @@ local CM_MAP = {
   VolumeGradient2 = "NT_VOLUME_RAMP", Transform2dFromUv = "NT_TRANSFORM_2D_FROM_UV",
   TransformLookat = "NT_TRANSFORM_LOOKAT", VecRotation = "NT_VEC_ROTATION",
   VertexDisplacement = "NT_VERTEX_DISPLACEMENT", VertexDisplacementMixer = "NT_VERTEX_DISPLACEMENT_MIXER",
+  OutputAov = "NT_OUTPUT_AOV", AOVOutputGroup = "NT_OUTPUT_AOV_GROUP", RenderAovGroup = "NT_RENDER_AOV_GROUP",
 }
 -- the value of a value node (Float, Integer, Bool, RGB ...) is its A_VALUE attribute
 local VALUE_CHANNELS = { float = true, integer = true, enabled = true, color = true, value = true, string = true }
 
 local function snake(s) return (s:gsub("(%l)(%u)", "%1_%2"):gsub("(%d)(%u)", "%1_%2"):upper()) end
+-- also splits a capital before a capitalised word ("ZDepth" -> Z_DEPTH)
+local function snake2(s) return snake((s:gsub("(%u)(%u%l)", "%1_%2"))) end
 
 local function typeFor(desc)
   -- the node type the kit names (plugin_nodes.json), when this Octane has it
@@ -1211,6 +1214,16 @@ local function typeFor(desc)
                                 OutputAovLayer = "NT_OUTPUT_AOV_LAYER_", Proj = "NT_PROJ_" }) do
     if cm:sub(1, #prefix) == prefix and #cm > #prefix then
       local nt = octane[family .. snake(cm:sub(#prefix + 1))]
+      if nt then return nt end
+    end
+  end
+  -- render AOVs (AovZDepth -> NT_AOV_Z_DEPTH), geometry (GeoSdfBox ->
+  -- NT_GEO_SDF_BOX, GeoGaussianSplat, GeoMeshVolumeSdf); the soak found no
+  -- node for them by their default names
+  for prefix, family in pairs({ Aov = "NT_AOV_", Geo = "NT_GEO_" }) do
+    if cm:sub(1, #prefix) == prefix and #cm > #prefix then
+      local rest = cm:sub(#prefix + 1)
+      local nt = octane[family .. snake2(rest)] or octane[family .. snake(rest)]
       if nt then return nt end
     end
   end
