@@ -27,8 +27,14 @@ _selftest = None    # (gen, sent at) while a self test waits for Octane
 class _Scene:
     """The scene as the live link reads it, through the operandi module."""
 
-    def snapshot(self, geometry=None, time=None):
+    def snapshot(self, geometry=None, time=None, lxo=False):
         import operandi
+        if lxo:
+            # records an LXO import kept (an Operandi before them: no lxo=)
+            try:
+                return operandi.scene_snapshot(geometry, lxo=True)
+            except TypeError:
+                return {}
         if time is None:
             return operandi.scene_snapshot(geometry)
         return operandi.scene_snapshot(geometry, time=time)
@@ -82,7 +88,9 @@ def _need_live():
 
 def _start_link():
     global _live
-    _live = Live(_Scene())
+    # The render camera by default (Leo, 2026-12-02): what renders is what
+    # the scene sets as its render camera, not the 3D view.
+    _live = Live(_Scene(), follow=False)
 
 
 def start(kit):

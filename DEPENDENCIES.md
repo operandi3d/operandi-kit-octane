@@ -12,10 +12,17 @@ The kit drives Octane Standalone (Octane X on the Mac) only through
 Octane's Lua scripting API in Octane's own process and contains no OTOY
 SDK code; each user needs their own Octane licence.
 
-Left out of the port: data read from OTOY's official Modo Octane plugin
-(`plugin_compat`, Octane overrides, YT Bridge), the Modo SDK Alembic
-plug-in, and the procedural OSL shaders derived from MoonRayForModo's
-re-creation of Modo textures.
+`python/octane_bridge/plugin_channels.json` lists, for the channels of
+OTOY's Octane plug-in for Modo, the names and numbers of its enum values
+and which channels hold angles, file paths or gradients: the facts needed
+to read the plug-in's scene files (it stores an enum by name). It was
+generated (`python/tools/make_plugin_channels.py`) from a dump of the
+plug-in's channel definitions taken through Modo's scripting interface;
+it holds no OTOY code, labels or help text.
+
+Left out of the port: qkOctaneCompat (`plugin_compat`), YT Bridge, the
+Modo SDK Alembic plug-in, and the procedural OSL shaders derived from
+MoonRayForModo's re-creation of Modo textures.
 
 The kit is not part of Operandi: Operandi runs its Python commands and
 reads the pictures and files it writes (Operandi's docs/KITS.md,
