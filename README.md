@@ -276,14 +276,23 @@ Enum channels are stored by name in the file; `plugin_channels.json`
 (written by `tools/make_plugin_channels.py` from a dump of the plug-in's
 channel definitions) gives their numbers.
 
-Not translated yet: the plug-in's lights (Octane light switch, emission
-trees on light materials, light IDs), ORBX proxies on meshes, render
-layers, part and selection-set masks, item masks and Shader Tree layer
-stacks, Modo materials under a mask beside an Octane one, keyed (animated)
-plug-in values and gradients' tangents (keys are read as straight lines),
-values driven by non-Octane nodes (math, rigs: the saved value is used),
-render pass groups' values, volumes and the plug-in's own XML channels
-(node graph, OSL projection XML).
+Also translated: the plug-in's lights (Octane light switch, analytic and
+toon lights, emission and spot pins, light pass ids, the Octane tree on a
+light material's colour), ORBX proxies on meshes (delay, speed, custom
+time range), the render layer (`RL_*`), the info passes' settings
+(`RP_*`), the clay mode, a visible environment (`oc_environmentUse`
+Visible) and the camera's own aperture, focus and lens shift when its
+"use Modo's ..." switches are off.
+
+Not translated yet: part and selection-set masks, item masks and Shader
+Tree layer stacks, Modo materials under a mask beside an Octane one, keyed
+(animated) plug-in values and gradients' tangents (keys are read as
+straight lines), values driven by non-Octane nodes (math, rigs: the saved
+value is used), render pass groups' values, AOV output graphs (the AOV
+node types are found, but no graph is built from them), volumes, the
+mesh's smoothing angle and vertex welding (Operandi's normals are used),
+motion blur switches of meshes and Replicators, and the plug-in's own XML
+channels (node graph, OSL projection XML).
 
 ## Not ported
 
