@@ -1,8 +1,8 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.4.0"
-api_version = 2
+version = "0.5.0"
+api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
 description = "Renders the Operandi scene live in Octane Standalone through Octane's own script service (see README.md)."
@@ -1015,3 +1015,689 @@ icon = "icons/selftest.svg"
 label = "Status"
 command = "octane_bridge.status"
 icon = "icons/stats.svg"
+
+# --- Octane materials (begin)
+# Octane materials in the Shader Tree (made by `python3 -m octane_bridge.materials`
+# from python/octane_bridge/materials.py; edit there).
+
+[[material]]
+name = "universal"
+label = "Octane Universal"
+color = [0.7, 0.7, 0.7]
+
+  [[material.field]]
+  key = "color_r"
+  label = "Albedo Red"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_g"
+  label = "Albedo Green"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_b"
+  label = "Albedo Blue"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "metallic"
+  label = "Metallic"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "specular"
+  label = "Specular"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "roughness"
+  label = "Roughness"
+  kind = "percent"
+  default = 0.0632
+
+  [[material.field]]
+  key = "brdf"
+  label = "BRDF Model"
+  kind = "choice"
+  choices = ["Octane", "Beckmann", "GGX", "GGX (energy preserving)", "STD"]
+  default = 0
+
+  [[material.field]]
+  key = "diffuseBrdf"
+  label = "Diffuse BRDF"
+  kind = "choice"
+  choices = ["Octane", "Lambertian", "Oren-Nayar", "Oren-Nayar (energy preserving)"]
+  default = 0
+
+  [[material.field]]
+  key = "edgeTint"
+  label = "Edge Tint"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "metallicMode"
+  label = "Metallic Reflection"
+  kind = "choice"
+  choices = ["Artistic", "IOR", "RGB IOR", "Artist-friendly fresnel"]
+  default = 0
+
+  [[material.field]]
+  key = "ior"
+  label = "IOR"
+  kind = "number"
+  default = 1.5
+
+  [[material.field]]
+  key = "transmission"
+  label = "Transmission"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "transmissionType"
+  label = "Transmission Type"
+  kind = "choice"
+  choices = ["Specular", "Diffuse", "Thin wall", "Thin wall diffuse"]
+  default = 0
+
+  [[material.field]]
+  key = "dispersion_coefficient_B"
+  label = "Dispersion"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "dispersionMode"
+  label = "Dispersion Mode"
+  kind = "choice"
+  choices = ["Abbe number", "Cauchy formula"]
+  default = 0
+
+  [[material.field]]
+  key = "coating"
+  label = "Coating"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "coatingRoughness"
+  label = "Coating Roughness"
+  kind = "percent"
+  default = 0.0632
+
+  [[material.field]]
+  key = "coatingIor"
+  label = "Coating IOR"
+  kind = "number"
+  default = 1.5
+
+  [[material.field]]
+  key = "filmwidth"
+  label = "Film Width"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "filmIor"
+  label = "Film IOR"
+  kind = "number"
+  default = 1.45
+
+  [[material.field]]
+  key = "sheen"
+  label = "Sheen"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "sheenRoughness"
+  label = "Sheen Roughness"
+  kind = "percent"
+  default = 0.2
+
+  [[material.field]]
+  key = "sheenBrdf"
+  label = "Sheen BRDF"
+  kind = "choice"
+  choices = ["Sheen", "Fuzz"]
+  default = 0
+
+  [[material.field]]
+  key = "fake_shadows"
+  label = "Fake Shadows"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "hasCaustics"
+  label = "Allow Caustics"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "opacity"
+  label = "Opacity"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "bumpHeight"
+  label = "Bump Height"
+  kind = "number"
+  default = 0.01
+
+  [[material.field]]
+  key = "smooth"
+  label = "Smooth Normals"
+  kind = "check"
+  default = true
+
+[[material]]
+name = "diffuse"
+label = "Octane Diffuse"
+color = [0.7, 0.7, 0.7]
+
+  [[material.field]]
+  key = "color_r"
+  label = "Diffuse Red"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_g"
+  label = "Diffuse Green"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_b"
+  label = "Diffuse Blue"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "roughness"
+  label = "Roughness"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "diffuseBrdf"
+  label = "Diffuse BRDF"
+  kind = "choice"
+  choices = ["Octane", "Lambertian", "Oren-Nayar", "Oren-Nayar (energy preserving)"]
+  default = 0
+
+  [[material.field]]
+  key = "shadowCatcher"
+  label = "Shadow Catcher"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "opacity"
+  label = "Opacity"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "bumpHeight"
+  label = "Bump Height"
+  kind = "number"
+  default = 0.01
+
+  [[material.field]]
+  key = "smooth"
+  label = "Smooth Normals"
+  kind = "check"
+  default = true
+
+[[material]]
+name = "glossy"
+label = "Octane Glossy"
+color = [0.7, 0.7, 0.7]
+
+  [[material.field]]
+  key = "color_r"
+  label = "Diffuse Red"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_g"
+  label = "Diffuse Green"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_b"
+  label = "Diffuse Blue"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "specular"
+  label = "Specular"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "roughness"
+  label = "Roughness"
+  kind = "percent"
+  default = 0.0632
+
+  [[material.field]]
+  key = "brdf"
+  label = "BRDF Model"
+  kind = "choice"
+  choices = ["Octane", "Beckmann", "GGX", "Ward", "GGX (energy preserving)", "STD"]
+  default = 0
+
+  [[material.field]]
+  key = "diffuseBrdf"
+  label = "Diffuse BRDF"
+  kind = "choice"
+  choices = ["Octane", "Lambertian", "Oren-Nayar", "Oren-Nayar (energy preserving)"]
+  default = 0
+
+  [[material.field]]
+  key = "ior"
+  label = "IOR"
+  kind = "number"
+  default = 1.3
+
+  [[material.field]]
+  key = "filmwidth"
+  label = "Film Width"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "filmIor"
+  label = "Film IOR"
+  kind = "number"
+  default = 1.45
+
+  [[material.field]]
+  key = "sheen"
+  label = "Sheen"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "sheenRoughness"
+  label = "Sheen Roughness"
+  kind = "percent"
+  default = 0.2
+
+  [[material.field]]
+  key = "sheenBrdf"
+  label = "Sheen BRDF"
+  kind = "choice"
+  choices = ["Sheen", "Fuzz"]
+  default = 0
+
+  [[material.field]]
+  key = "hasCaustics"
+  label = "Allow Caustics"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "opacity"
+  label = "Opacity"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "bumpHeight"
+  label = "Bump Height"
+  kind = "number"
+  default = 0.01
+
+  [[material.field]]
+  key = "smooth"
+  label = "Smooth Normals"
+  kind = "check"
+  default = true
+
+[[material]]
+name = "specular"
+label = "Octane Specular"
+color = [1.0, 1.0, 1.0]
+
+  [[material.field]]
+  key = "color_r"
+  label = "Transmission Red"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "color_g"
+  label = "Transmission Green"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "color_b"
+  label = "Transmission Blue"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "reflection"
+  label = "Reflection"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "roughness"
+  label = "Roughness"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "brdf"
+  label = "BRDF Model"
+  kind = "choice"
+  choices = ["Octane", "Beckmann", "GGX", "GGX (energy preserving)", "STD"]
+  default = 0
+
+  [[material.field]]
+  key = "ior"
+  label = "IOR"
+  kind = "number"
+  default = 1.5
+
+  [[material.field]]
+  key = "dispersion_coefficient_B"
+  label = "Dispersion"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "dispersionMode"
+  label = "Dispersion Mode"
+  kind = "choice"
+  choices = ["Abbe number", "Cauchy formula"]
+  default = 0
+
+  [[material.field]]
+  key = "filmwidth"
+  label = "Film Width"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "filmIor"
+  label = "Film IOR"
+  kind = "number"
+  default = 1.45
+
+  [[material.field]]
+  key = "fake_shadows"
+  label = "Fake Shadows"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "thinWall"
+  label = "Thin Wall"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "refractionAlpha"
+  label = "Affect Alpha"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "hasCaustics"
+  label = "Allow Caustics"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "opacity"
+  label = "Opacity"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "bumpHeight"
+  label = "Bump Height"
+  kind = "number"
+  default = 0.01
+
+  [[material.field]]
+  key = "smooth"
+  label = "Smooth Normals"
+  kind = "check"
+  default = true
+
+[[material]]
+name = "metallic"
+label = "Octane Metallic"
+color = [0.7, 0.7, 0.7]
+
+  [[material.field]]
+  key = "color_r"
+  label = "Diffuse Red"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_g"
+  label = "Diffuse Green"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_b"
+  label = "Diffuse Blue"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "roughness"
+  label = "Roughness"
+  kind = "percent"
+  default = 0.0632
+
+  [[material.field]]
+  key = "brdf"
+  label = "BRDF Model"
+  kind = "choice"
+  choices = ["Octane", "Beckmann", "GGX", "Ward", "GGX (energy preserving)", "STD"]
+  default = 0
+
+  [[material.field]]
+  key = "edgeTint"
+  label = "Edge Tint"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "metallicMode"
+  label = "Metallic Reflection"
+  kind = "choice"
+  choices = ["Artistic", "IOR", "RGB IOR", "Artist-friendly fresnel"]
+  default = 0
+
+  [[material.field]]
+  key = "ior"
+  label = "IOR"
+  kind = "number"
+  default = 1.1
+
+  [[material.field]]
+  key = "filmwidth"
+  label = "Film Width"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "filmIor"
+  label = "Film IOR"
+  kind = "number"
+  default = 1.45
+
+  [[material.field]]
+  key = "sheen"
+  label = "Sheen"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "sheenRoughness"
+  label = "Sheen Roughness"
+  kind = "percent"
+  default = 0.2
+
+  [[material.field]]
+  key = "sheenBrdf"
+  label = "Sheen BRDF"
+  kind = "choice"
+  choices = ["Sheen", "Fuzz"]
+  default = 0
+
+  [[material.field]]
+  key = "hasCaustics"
+  label = "Allow Caustics"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "opacity"
+  label = "Opacity"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "bumpHeight"
+  label = "Bump Height"
+  kind = "number"
+  default = 0.01
+
+  [[material.field]]
+  key = "smooth"
+  label = "Smooth Normals"
+  kind = "check"
+  default = true
+
+[[material]]
+name = "toon"
+label = "Octane Toon"
+color = [0.7, 0.7, 0.7]
+
+  [[material.field]]
+  key = "color_r"
+  label = "Diffuse Red"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_g"
+  label = "Diffuse Green"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "color_b"
+  label = "Diffuse Blue"
+  kind = "percent"
+  default = 0.7
+
+  [[material.field]]
+  key = "specular"
+  label = "Specular"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "roughness"
+  label = "Roughness"
+  kind = "percent"
+  default = 0.0
+
+  [[material.field]]
+  key = "toonLightMode"
+  label = "Toon Light Mode"
+  kind = "choice"
+  choices = ["Toon lights", "Camera light"]
+  default = 0
+
+  [[material.field]]
+  key = "width"
+  label = "Outline Width"
+  kind = "number"
+  default = 0.3
+
+  [[material.field]]
+  key = "opacity"
+  label = "Opacity"
+  kind = "percent"
+  default = 1.0
+
+  [[material.field]]
+  key = "bumpHeight"
+  label = "Bump Height"
+  kind = "number"
+  default = 0.01
+
+  [[material.field]]
+  key = "smooth"
+  label = "Smooth Normals"
+  kind = "check"
+  default = true
+
+[[material]]
+name = "nodes"
+label = "Octane Node Tree"
+color = [0.6, 0.6, 0.6]
+
+  [[material.field]]
+  key = "tree"
+  label = "Node Tree"
+  kind = "text"
+  default = ""
+  hint = "The Octane node tree as JSON (from a converted Modo scene, or Copy Node Tree)."
+
+[[menu]]
+path = "Octane/Add Material/Universal"
+separator_before = true
+command = "operandi.shader.create octane_bridge.universal"
+
+[[menu]]
+path = "Octane/Add Material/Diffuse"
+command = "operandi.shader.create octane_bridge.diffuse"
+
+[[menu]]
+path = "Octane/Add Material/Glossy"
+command = "operandi.shader.create octane_bridge.glossy"
+
+[[menu]]
+path = "Octane/Add Material/Specular"
+command = "operandi.shader.create octane_bridge.specular"
+
+[[menu]]
+path = "Octane/Add Material/Metallic"
+command = "operandi.shader.create octane_bridge.metallic"
+
+[[menu]]
+path = "Octane/Add Material/Toon"
+command = "operandi.shader.create octane_bridge.toon"
+
+[[menu]]
+path = "Octane/Add Material/Node Tree"
+command = "operandi.shader.create octane_bridge.nodes"
+# --- Octane materials (end)

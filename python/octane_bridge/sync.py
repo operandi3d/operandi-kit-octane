@@ -16,7 +16,7 @@ switch (`visibility` op), and an animation keys it.
 """
 import json
 
-from . import objfile, ops, pages, plugin, textures
+from . import materials, objfile, ops, pages, plugin, textures
 
 
 def _sig(value):
@@ -214,8 +214,15 @@ class Sync:
             if self._renders(m) and not m.get("visible", True):
                 for t in m.get("tags") or self.mesh_tags.get(m["id"]) or []:
                     mats.setdefault(t, {})
+        kit_layers = snap.get("kit_layers") or {}
         for tag, mat in sorted(mats.items()):
-            op = pl.material_op(tag, ops.pin_name(tag)) if pl is not None else None
+            # an Octane material of this kit in the Shader Tree comes first,
+            # then the plug-in's records, then Operandi's own material
+            kid = mat.get("kit_layer")
+            layer = (kit_layers.get(str(kid)) or kit_layers.get(kid)) if kid is not None else None
+            op = materials.material_op(tag, mat, layer, self.textures) if layer else None
+            if op is None and pl is not None:
+                op = pl.material_op(tag, ops.pin_name(tag))
             if op is None:
                 op = ops.material_op(tag, mat, self.textures)
             if self._changed("mat " + tag, op):

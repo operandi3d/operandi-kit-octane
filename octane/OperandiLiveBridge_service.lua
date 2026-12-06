@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.22"
+SVC.VERSION = "0.8.23"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2117,11 +2117,21 @@ function OPS.material(op)
       destroyPrefix(PFX .. "matnode " .. op.tag .. " ")
       S.matTreeSig[op.tag] = nil
     end
-    if m and m:getProperties().type ~= octane.NT_MAT_UNIVERSAL then m:destroy(); m = nil end
-    m = m or ensure(octane.NT_MAT_UNIVERSAL, name)
-    if op.albedoOsl then connect(m, "albedo", oslNode(op.tag, "albedo", op.albedoOsl))
-    elseif op.albedoTex then connect(m, "albedo", imageNode(op.albedoTex))
-    elseif op.albedo then setPin(m, "albedo", op.albedo) end
+    -- an Octane material of the kit in Operandi's Shader Tree (materials.py):
+    -- its Octane type and its values; a node of another type, or one that
+    -- holds a kit material's values when Operandi's own material takes
+    -- over, is made again
+    local nt = (op.nt and octane[op.nt]) or octane.NT_MAT_UNIVERSAL
+    S.matKit = S.matKit or {}
+    if m and (m:getProperties().type ~= nt or (S.matKit[op.tag] and not op.values)) then
+      m:destroy(); m = nil
+    end
+    m = m or ensure(nt, name)
+    S.matKit[op.tag] = op.values and true or nil
+    local cpin = op.colorPin or "albedo"
+    if op.albedoOsl then connect(m, cpin, oslNode(op.tag, "albedo", op.albedoOsl))
+    elseif op.albedoTex then connect(m, cpin, imageNode(op.albedoTex))
+    elseif op.albedo then setPin(m, cpin, op.albedo) end
     if not op.albedoOsl then dropOsl(op.tag, "albedo") end
     if op.roughnessOsl then connect(m, "roughness", oslNode(op.tag, "roughness", op.roughnessOsl))
     elseif op.roughnessTex then connect(m, "roughness", imageNode(op.roughnessTex, true))
@@ -2132,6 +2142,13 @@ function OPS.material(op)
     if op.opacity then setPin(m, "opacity", op.opacity) end
     if op.bumpTex then connect(m, "bump", imageNode(op.bumpTex, true)) end
     if op.normalTex then connect(m, "normal", imageNode(op.normalTex, true)) end
+    if op.values then
+      local missed = applyValues(m, op.values, {})
+      if #missed > 0 then
+        table.sort(missed)
+        logError("material " .. op.tag .. ": no pin for " .. table.concat(missed, ", "))
+      end
+    end
   end
   -- connect to every mesh that has this material pin (not the shapes of
   -- mesh lights: they keep the light's emitter material)
