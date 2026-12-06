@@ -737,7 +737,8 @@ local KEEP = { ["Render Target"] = true, Camera = true, Geometry = true, Film = 
                -- camera imager, 0.8.19 the render layer): destroying them
                -- while Octane renders the target took Octane down (soak,
                -- 3.12., every reset); they are set again by their ops
-               Imager = true, Postproc = true, RenderLayer = true, lut = true }
+               Imager = true, Postproc = true, RenderLayer = true, lut = true,
+               VisibleEnvironment = true }
 function OPS.reset(op)
   -- the render target's own nodes are kept, each once (a second copy of one
   -- of them, from an older run, is removed)

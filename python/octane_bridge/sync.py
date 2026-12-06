@@ -139,8 +139,17 @@ class Sync:
             name = "plugin " + op["op"] + " " + str(op.get("node", ""))
             # a new kernel type is a new node: its values go again
             sig = [op, self.kernel] if op.get("node") == "Kernel" else op
+            if op["op"] == "droppins" and "plugin pluginnode " + op["node"] not in self.sent:
+                continue        # never made
             if self._changed(name, sig):
                 out.append(op)
+                if op["op"] == "droppins":
+                    # made again later: everything for that node goes again
+                    for k in [k for k in self.sent if k.endswith(" " + op["node"])
+                              and k.startswith("plugin ") and k != name]:
+                        del self.sent[k]
+                else:
+                    self.sent.pop("plugin droppins " + str(op.get("node", "")), None)
                 remade = remade or (op["op"] == "pluginnode" and op["node"] == "Camera")
         if remade and snap.get("camera"):
             out.append(self._camera_op(snap, snap.get("render", {})))
@@ -213,6 +222,11 @@ class Sync:
             op = ops.environment_op(snap.get("environment"), self.textures)
             if self._changed("environment", op):
                 out.append(op)
+            op = ops.visible_environment_op(snap.get("environment"))
+            # nothing to drop when none was ever made
+            if (op["op"] != "droppins" or "visible environment" in self.sent) \
+                    and self._changed("visible environment", op):
+                out.append(op)
         self._node_ops(out)
         if "outputs" in snap and (pl is None or pl.render_item() is None):
             # Render Outputs -> Octane render passes
@@ -251,12 +265,15 @@ class Sync:
                 item["subd"] = extra.get("subd", 0)
                 if extra.get("layer"):
                     layer = dict(layer or {}, **extra["layer"])
+                if extra.get("proxy"):
+                    item["proxy"] = extra["proxy"]
             if layer:
                 item["layer"] = layer
             if keyed:
                 item["vis"] = vis[mid] = bool(m.get("visible", True))
             items.append(item)
-        shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o) for o in items])
+        shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o, o.get("proxy"))
+                          for o in items])
         if shape_sig != self.objects:
             self.objects = shape_sig
             out.append({"op": "objects", "items": items})

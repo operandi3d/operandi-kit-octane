@@ -356,7 +356,19 @@ class PluginScene:
         if cam is None:
             return {}
         ch = cam.get("channels") or {}
-        return {"orthographic": True} if _on(ch.get("oc_orthographic", 0)) else {}
+        out = {"orthographic": True} if _on(ch.get("oc_orthographic", 0)) else {}
+        # with a "use Modo's ..." switch off the plug-in's own value wins over
+        # the one the camera op takes from Operandi's camera
+        vals = self.values(cam, prefix="oc_")
+        if not _on(ch.get("oc_useModoFStop", 1)) and "aperture" in vals:
+            out["aperture"] = float(vals["aperture"])
+        if not _on(ch.get("oc_useModoFocusDistance", 1)):
+            for k in ("focalDepth", "autofocus"):
+                if k in vals:
+                    out[k] = vals[k] if k == "focalDepth" else _on(vals[k])
+        if not _on(ch.get("oc_useModoFilmOffset", 1)) and "lensShift" in vals:
+            out["lensShift"] = [float(v) for v in vals["lensShift"]]
+        return out
 
     def camera_item(self, operandi_id=None):
         cams = self.of_kind("camera")
@@ -447,41 +459,12 @@ class PluginScene:
                         "strength": float(ch.get("oc_customLutStrength", 1.0) or 0.0)})
         env = self.environment_item()
         if env is not None:
-            ch = env.get("channels") or {}
-            nt = ENVIRONMENT_TYPES.get(str(ch.get("oc_environment", "")), "NT_ENV_TEXTURE")
-            vals = {k: v for k, v in
-                    self.values(env, prefix="oc_", skip={"environment", "environmentUse"}).items()
-                    if not k.startswith("envLightPassMaskID_")}
-            mask = _bitmask(ch, "oc_envLightPassMaskID_")
-            if mask is not None:
-                vals["lightPassMask"] = mask
-            trees = self.link_trees(env)
-            for pin in trees:
-                vals.pop(pin, None)
-            if nt == "NT_ENV_DAYLIGHT":
-                # the sun's direction is the scene's sun light's (Octane's
-                # daylight is the sun; the light isn't sent a second time)
-                sun = _sun_direction(lights)
-                # without a sun light the plug-in's sun stands at the zenith
-                # (the soak's reference: shadows straight down); Octane's
-                # own default comes from behind on the right
-                vals["sundir"] = sun if sun is not None else [0.0, 1.0, 0.0]
-            out.append({"op": "pluginnode", "node": "Environment", "nt": nt, "values": vals,
-                        "rtPin": "environment"})
-            out.append({"op": "nodetrees", "node": "Environment", "trees": trees})
-            if nt == "NT_ENV_TEXTURE" and "texture" not in trees:
-                # as the plug-in does without a linked texture: the
-                # environment's image map, else its environment material
-                # (gradients as an OSL texture, as for Operandi's own)
-                image = self.environment_image(env)
-                if image:
-                    out.append({"op": "graphpin", "node": "Environment", "pin": "texture",
-                                "xml": _image_xml(image)})
-                else:
-                    from . import ops as _ops
-                    op = _ops.environment_op(self.environment_material(env))
-                    op["power"] = float(vals.get("power", 1.0))
-                    out.append(op)
+            out += self._environment_ops(env, "Environment", "environment", lights)
+            vis = self.visible_environment_item()
+            if vis is not None:
+                out += self._environment_ops(vis, "VisibleEnvironment", "visibleEnvironment", lights)
+            else:
+                out.append({"op": "droppins", "node": "VisibleEnvironment"})
         return out
 
     def _shader_children(self, item):
@@ -539,6 +522,62 @@ class PluginScene:
             if cols:
                 return [sum(c[i] for c in cols) / len(cols) for i in range(3)]
         return [0.5, 0.5, 0.5]
+
+    def _environment_ops(self, env, node, rt_pin, lights):
+        """Node, linked trees and image of one plug-in environment on the
+        render target's pin `rt_pin` (environment or visibleEnvironment)."""
+        out = []
+        ch = env.get("channels") or {}
+        nt = ENVIRONMENT_TYPES.get(str(ch.get("oc_environment", "")), "NT_ENV_TEXTURE")
+        vals = {k: v for k, v in
+                self.values(env, prefix="oc_", skip={"environment", "environmentUse"}).items()
+                if not k.startswith("envLightPassMaskID_")}
+        mask = _bitmask(ch, "oc_envLightPassMaskID_")
+        if mask is not None:
+            vals["lightPassMask"] = mask
+        trees = self.link_trees(env)
+        for pin in trees:
+            vals.pop(pin, None)
+        if nt == "NT_ENV_DAYLIGHT":
+            # the sun's direction is the scene's sun light's (Octane's
+            # daylight is the sun; the light isn't sent a second time)
+            sun = _sun_direction(lights)
+            # without a sun light the plug-in's sun stands at the zenith
+            # (the soak's reference: shadows straight down); Octane's
+            # own default comes from behind on the right
+            vals["sundir"] = sun if sun is not None else [0.0, 1.0, 0.0]
+        out.append({"op": "pluginnode", "node": node, "nt": nt, "values": vals, "rtPin": rt_pin})
+        out.append({"op": "nodetrees", "node": node, "trees": trees})
+        if nt == "NT_ENV_TEXTURE" and "texture" not in trees:
+            # as the plug-in does without a linked texture: the
+            # environment's image map, else its environment material
+            # (gradients as an OSL texture, as for Operandi's own)
+            image = self.environment_image(env)
+            if image:
+                out.append({"op": "graphpin", "node": node, "pin": "texture",
+                            "xml": _image_xml(image)})
+            elif node == "Environment":
+                from . import ops as _ops
+                op = _ops.environment_op(self.environment_material(env))
+                op["power"] = float(vals.get("power", 1.0))
+                out.append(op)
+            else:
+                colour = self.environment_colour(env)
+                if colour:
+                    out.append({"op": "graphpin", "node": node, "pin": "texture",
+                                "xml": _rgb_xml(colour)})
+        return out
+
+    def visible_environment_item(self):
+        """The plug-in's environment for what the camera sees
+        (oc_environmentUse Visible), when it has a lighting one too."""
+        light = self.environment_item()
+        for e in self.of_kind("environment"):
+            ch = e.get("channels") or {}
+            if e is not light and any(k.startswith("oc_") for k in ch) \
+                    and ch.get("oc_environmentUse") in ("VisibleEnvironment", 1):
+                return e
+        return None
 
     def environment_item(self):
         """The environment the plug-in lights with (oc_environmentUse
@@ -620,9 +659,36 @@ class PluginScene:
                 layer["lightPassMask"] = mask
             if layer:
                 entry["layer"] = layer
+            proxy = self._proxy(ch)
+            if proxy:
+                entry["proxy"] = proxy
             if entry:
                 out[int(m["item"])] = entry
         return out
+
+    def _proxy(self, ch):
+        """An ORBX the plug-in renders in place of the mesh (oc_proxyFilename,
+        with its delay, speed and custom time range), as the service's
+        objects op takes it; None without one or when the file is missing."""
+        name = ch.get("oc_proxyFilename") or ""
+        path = self._file(name) if name else None
+        if not path:
+            return None
+        px = {"file": path}
+        try:
+            px["mtime"] = int(os.path.getmtime(path))
+        except OSError:
+            pass
+        delay = float(ch.get("oc_proxyDelay", 0.0) or 0.0)
+        speed = float(ch.get("oc_proxySpeedUp", 1.0) or 1.0)
+        if delay:
+            px["delay"] = delay
+        if speed != 1.0:
+            px["speed"] = speed
+        if _on(ch.get("oc_proxySetCustomTime", 0)):
+            px["range"] = [float(ch.get("oc_proxyCustomTimeStart", 0.0) or 0.0),
+                           float(ch.get("oc_proxyCustomTimeEnd", 0.0) or 0.0)]
+        return px
 
 
 _LIGHT_ID_SUFFIXES = ["s", "e"] + [str(i) for i in range(1, 21)]

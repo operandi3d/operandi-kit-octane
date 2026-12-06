@@ -215,6 +215,16 @@ def environment_op(env, finder=None):
             "osl": gradient_osl(env)}
 
 
+def visible_environment_op(env):
+    """An environment the camera doesn't see (Operandi's "visible to
+    camera" off): a black visible environment in front of it, which leaves
+    lighting, reflections and refractions to the environment."""
+    if env and env.get("visible_to_camera") is False:
+        return {"op": "pluginnode", "node": "VisibleEnvironment", "nt": "NT_ENV_TEXTURE",
+                "values": {"power": 0.0}, "rtPin": "visibleEnvironment"}
+    return {"op": "droppins", "node": "VisibleEnvironment"}
+
+
 def sun_light(snap):
     """The id (str) of the light that is the daylight's sun: Octane's
     daylight has its own sun, so that light isn't sent again."""

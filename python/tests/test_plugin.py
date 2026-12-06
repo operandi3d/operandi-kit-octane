@@ -265,3 +265,51 @@ class SoakFixTests(unittest.TestCase):
                                                 {"oc_environment": "DaylightEnvironmentLight"})]})
         env = next(o for o in pl.settings_ops(None, []) if o.get("node") == "Environment")
         self.assertEqual(env["values"]["sundir"], [0.0, 1.0, 0.0])
+
+    def test_a_visible_environment_goes_on_its_own_pin(self):
+        pl = plugin.PluginScene({"items": [
+            item(6, "environment", "Light", {"oc_environment": "DaylightEnvironmentLight",
+                                             "oc_environmentUse": "LightingEnvironment"}),
+            item(7, "environment", "Seen", {"oc_environment": "TextureEnvironment",
+                                            "oc_environmentUse": "VisibleEnvironment",
+                                            "oc_power": 2.0})]})
+        ops = {(o["op"], o.get("node")): o for o in pl.settings_ops(None, [])}
+        self.assertEqual(ops[("pluginnode", "Environment")]["nt"], "NT_ENV_DAYLIGHT")
+        vis = ops[("pluginnode", "VisibleEnvironment")]
+        self.assertEqual((vis["nt"], vis["rtPin"]), ("NT_ENV_TEXTURE", "visibleEnvironment"))
+        self.assertEqual(vis["values"]["power"], 2.0)
+        self.assertIn(("graphpin", "VisibleEnvironment"), ops)
+        one = plugin.PluginScene({"items": [item(6, "environment", "Light",
+                                                 {"oc_environment": "DaylightEnvironmentLight"})]})
+        self.assertIn(("droppins", "VisibleEnvironment"),
+                      {(o["op"], o.get("node")) for o in one.settings_ops(None, [])})
+
+    def test_an_environment_the_camera_doesnt_see(self):
+        from octane_bridge import ops
+        op = ops.visible_environment_op({"kind": "constant", "visible_to_camera": False})
+        self.assertEqual((op["op"], op["rtPin"], op["values"]["power"]),
+                         ("pluginnode", "visibleEnvironment", 0.0))
+        self.assertEqual(ops.visible_environment_op({"kind": "constant"})["op"], "droppins")
+
+    def test_the_plugins_lens_values_win_when_modos_are_off(self):
+        pl = plugin.PluginScene({"items": [item(9, "camera", "Cam", {
+            "oc_useModoFilmOffset": 0, "oc_lensShift.X": 0.2, "oc_lensShift.Y": 0.0,
+            "oc_useModoFStop": 0, "oc_aperture": 3.0}, item_id=21)]})
+        self.assertEqual(pl.camera_overrides(21), {"aperture": 3.0, "lensShift": [0.2, 0.0]})
+
+    def test_a_mesh_with_an_orbx_proxy(self):
+        with tempfile.TemporaryDirectory() as d:
+            orbx = os.path.join(d, "tree.orbx")
+            with open(orbx, "w") as f:
+                f.write("x")
+            pl = plugin.PluginScene({"items": [item(40, "mesh", "Tree", {
+                "oc_proxyFilename": orbx, "oc_proxyDelay": 2.0,
+                "oc_proxySetCustomTime": 1, "oc_proxyCustomTimeStart": 0.0,
+                "oc_proxyCustomTimeEnd": 1.5}, item_id=41)]})
+            px = pl.mesh_settings()[41]["proxy"]
+            self.assertEqual(px["file"], os.path.realpath(orbx))
+            self.assertEqual((px["delay"], px["range"]), (2.0, [0.0, 1.5]))
+            self.assertNotIn("speed", px)
+            missing = plugin.PluginScene({"items": [item(40, "mesh", "Tree", {
+                "oc_proxyFilename": os.path.join(d, "gone.orbx")}, item_id=41)]})
+            self.assertNotIn(41, missing.mesh_settings())
