@@ -153,8 +153,8 @@ args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "am
 [[python.command]]
 name = "settings"
 label = "Octane Settings"
-description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling), imager (exposure, tone mapping, denoiser, post processing), environment (importance sampling, cast photons). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
-args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "denoise", "post", "cutoff", "bloom", "glare", "importance", "castPhotons"]
+description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling), imager (exposure, tone mapping, denoiser, post processing), passes (render layer, cryptomatte bins), environment (importance sampling, cast photons). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
+args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "denoise", "post", "cutoff", "bloom", "glare", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "importance", "castPhotons"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
@@ -617,6 +617,132 @@ icon = "icons/plug_off.svg"
 section = "Page"
 
 [[panel]]
+id = "passes"
+label = "Octane Render Passes"
+status = "Octane's defaults"
+
+[[panel.field]]
+key = "layerOn"
+label = "Render Layer"
+kind = "check"
+default = false
+section = "Render Layer"
+
+[[panel.field]]
+key = "layerId"
+label = "Active Layer ID"
+kind = "count"
+default = 1
+section = "Render Layer"
+
+[[panel.field]]
+key = "layerInvert"
+label = "Invert"
+kind = "check"
+default = false
+section = "Render Layer"
+
+[[panel.field]]
+key = "layerMode"
+label = "Mode"
+kind = "choice"
+choices = ["Normal", "Hide Inactive Layers", "Only Side Effects", "Hide From Camera"]
+default = 0
+section = "Render Layer"
+
+[[panel.field]]
+key = "cryptoBins"
+label = "Cryptomatte Bins"
+kind = "count"
+default = 6
+section = "Cryptomatte"
+
+[[panel.button]]
+label = "Apply"
+command = "octane_bridge.settings page:passes action:apply"
+icon = "icons/sync.svg"
+section = "Page"
+
+[[panel.button]]
+label = "Octane Defaults"
+command = "octane_bridge.settings page:passes action:reset"
+icon = "icons/plug_off.svg"
+section = "Page"
+
+[[panel]]
+id = "animation"
+label = "Octane Animation"
+status = "Renders frames in Octane; motion blur for the live render and the frames."
+
+[[panel.field]]
+key = "path"
+label = "Animation Files"
+kind = "text"
+default = "~/Documents/Octane Renders/frame.####.png"
+section = "Output"
+
+[[panel.field]]
+key = "start"
+label = "Start (s, empty: scene)"
+kind = "text"
+default = ""
+section = "Output"
+
+[[panel.field]]
+key = "end"
+label = "End (s, empty: scene)"
+kind = "text"
+default = ""
+section = "Output"
+
+[[panel.field]]
+key = "step"
+label = "Frame Step"
+kind = "count"
+default = 1
+section = "Output"
+
+[[panel.field]]
+key = "samples"
+label = "Samples per Frame (empty: render's)"
+kind = "text"
+default = ""
+section = "Output"
+
+[[panel.button]]
+label = "Render Animation"
+command = "octane_bridge.renderAnimation"
+icon = "icons/render_anim.svg"
+section = "Output"
+
+[[panel.button]]
+label = "Stop"
+command = "octane_bridge.stopRender"
+icon = "icons/pause.svg"
+section = "Output"
+
+[[panel.field]]
+key = "shutter"
+label = "Shutter (frames, 0 = off)"
+kind = "number"
+default = 0.0
+section = "Motion Blur"
+
+[[panel.field]]
+key = "alignment"
+label = "Shutter Alignment"
+kind = "choice"
+choices = ["Before", "Center", "After"]
+default = 1
+section = "Motion Blur"
+
+[[panel.button]]
+label = "Apply Motion Blur"
+command = "octane_bridge.motionblur"
+icon = "icons/sync.svg"
+section = "Motion Blur"
+
+[[panel]]
 id = "environment"
 label = "Octane Environment"
 status = "Octane's defaults"
@@ -854,6 +980,16 @@ icon = "icons/kernel.svg"
 label = "Camera imager: exposure, tone mapping, denoiser, post"
 command = "octane_bridge.settings page:imager action:open"
 icon = "icons/imager.svg"
+
+[[view.button]]
+label = "Render passes: render layer, cryptomatte"
+command = "octane_bridge.settings page:passes action:open"
+icon = "icons/passes.svg"
+
+[[view.button]]
+label = "Animation: render frames, motion blur"
+command = "octane_bridge.settings page:animation action:open"
+icon = "icons/render_anim.svg"
 
 [[view.button]]
 label = "Environment settings"

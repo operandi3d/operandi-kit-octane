@@ -183,7 +183,9 @@ class Sync:
         for node, op in sorted(pages.node_ops(self.node_values).items()):
             if node not in changed and "nodepins " + node not in self.sent:
                 continue
-            after = {"Kernel": self.kernel, "Environment": self.sent.get("environment")}.get(node)
+            after = {"Kernel": self.kernel, "Environment": self.sent.get("environment"),
+                     # the passes op sets the group's pins again
+                     "Render AOVs": [self.sent.get("aovs"), self.sent.get("plugin aovs ")]}.get(node)
             if self._changed("nodepins " + node, [op, after]):
                 out.append(op)
 

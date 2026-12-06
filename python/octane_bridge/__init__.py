@@ -278,6 +278,7 @@ def motionblur(shutter="0.5", alignment="center"):
     sampled before, centred on or after the frame."""
     import operandi
     from . import timeline as anim_mod
+    alignment = _choice(alignment, ("before", "center", "after")) or alignment
     if alignment not in anim_mod.ALIGNMENTS:
         raise operandi.CommandError("alignment: before, center or after")
     try:
@@ -845,8 +846,12 @@ def settings(page="kernel", action="apply", **values):
     global _settings
     import operandi
     from . import pages as cfg
+    if page == "animation" and action == "open":
+        # a panel of commands (render animation, motion blur), no values kept
+        operandi.run("layout.window", hash="kit.octane_bridge.animation")
+        return
     if page not in cfg.PAGES:
-        raise operandi.CommandError("page: " + ", ".join(cfg.PAGES))
+        raise operandi.CommandError("page: " + ", ".join(cfg.PAGES + ("animation",)))
     link = _need_live()
     _load_settings(link)
     if action == "open":

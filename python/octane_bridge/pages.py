@@ -3,7 +3,7 @@
 """Octane's own settings that Operandi's scene has no place for: the
 kernel's depths and sampling, the camera imager (exposure, tone mapping,
 denoiser), post processing and how the environment is used. Each page is
-a kit panel (kit.toml: kernel, imager, environment) that the render view's
+a kit panel (kit.toml: kernel, imager, passes, environment) that the render view's
 buttons open; Apply sends the page and keeps it with the scene.
 
 A field is (key, label, kind, default, node, pins, section). `pins` names
@@ -28,6 +28,14 @@ NODES = {
     "Environment": (None, None),
     "Imager": ("NT_IMAGER_CAMERA", "imager"),
     "Postproc": ("NT_POSTPROCESSING", "postproc"),
+    "RenderLayer": ("NT_RENDER_LAYER", "renderLayer"),
+    # made by the passes ("aovs"): only its pins
+    "Render AOVs": (None, None),
+}
+
+# A "choice" field's entries, in Octane's order (the value is the index).
+CHOICES = {
+    "layerMode": ("Normal", "Hide Inactive Layers", "Only Side Effects", "Hide From Camera"),
 }
 
 FIELDS = {
@@ -65,6 +73,14 @@ FIELDS = {
         ("bloom", "Bloom Power", "number", 1.0, "Postproc", "bloom_power", "Post Processing"),
         ("glare", "Glare Power", "number", 1.0, "Postproc", "glare_power", "Post Processing"),
     ),
+    "passes": (
+        ("layerOn", "Render Layer", "check", False, "RenderLayer", "enabled", "Render Layer"),
+        ("layerId", "Active Layer ID", "count", 1, "RenderLayer", "layerId", "Render Layer"),
+        ("layerInvert", "Invert", "check", False, "RenderLayer", "invert", "Render Layer"),
+        ("layerMode", "Mode", "choice", 0, "RenderLayer", "mode", "Render Layer"),
+        ("cryptoBins", "Cryptomatte Bins", "count", 6, "Render AOVs", "renderPassCryptomatteCount",
+         "Cryptomatte"),
+    ),
     "environment": (
         ("importance", "Importance Sampling", "check", True, "Environment", "importance_sampling", "Environment"),
         ("castPhotons", "Cast Photons", "check", True, "Environment", "castPhotons", "Environment"),
@@ -96,6 +112,16 @@ def parse(page, values):
                 if low not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
                     raise ValueError
                 out[key] = low in ("true", "1", "yes", "on")
+            elif kind == "choice":
+                names = CHOICES[key]
+                low = [n.lower() for n in names]
+                if text.lower() in low:
+                    out[key] = low.index(text.lower())
+                    continue
+                n = int(float(text))
+                if not 0 <= n < len(names):
+                    raise ValueError
+                out[key] = n
             elif kind == "count":
                 n = int(float(text))
                 if n < 0:
@@ -134,11 +160,13 @@ def describe(page, values):
     """Lines for the page's status: what differs from Octane's defaults."""
     vals = dict(defaults()[page])
     vals.update((values or {}).get(page, {}))
-    changed = ["%s %s" % (f[1], _fmt(vals[f[0]])) for f in FIELDS[page] if vals[f[0]] != f[3]]
+    changed = ["%s %s" % (f[1], _fmt(vals[f[0]], f[0])) for f in FIELDS[page] if vals[f[0]] != f[3]]
     return ", ".join(changed) if changed else "Octane's defaults"
 
 
-def _fmt(v):
+def _fmt(v, key=None):
+    if key in CHOICES and isinstance(v, int) and 0 <= v < len(CHOICES[key]):
+        return CHOICES[key][v]
     if isinstance(v, bool):
         return "on" if v else "off"
     if isinstance(v, float):

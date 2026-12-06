@@ -30,6 +30,26 @@ class PagesTest(unittest.TestCase):
                 self.assertIn(key, args)
                 self.assertEqual((fields[key]["kind"], fields[key]["default"]), (kind, default), key)
 
+    def test_the_passes_page(self):
+        self.assertEqual(pages.parse("passes", {"layerOn": "true", "layerId": "3",
+                                                "layerMode": "2", "cryptoBins": "8"}),
+                         {"layerOn": True, "layerId": 3, "layerMode": 2, "cryptoBins": 8})
+        self.assertEqual(pages.parse("passes", {"layerMode": "hide from camera"})["layerMode"], 3)
+        with self.assertRaises(ValueError):
+            pages.parse("passes", {"layerMode": "7"})
+        ops = pages.node_ops({"passes": {"layerOn": True, "layerId": 2}})
+        layer = ops["RenderLayer"]
+        self.assertEqual((layer["nt"], layer["rtPin"]), ("NT_RENDER_LAYER", "renderLayer"))
+        self.assertEqual((layer["pins"]["enabled"], layer["pins"]["layerId"]), (True, 2))
+        self.assertNotIn("nt", ops["Render AOVs"])
+        self.assertEqual(pages.describe("passes", {"passes": {"layerMode": 1}}),
+                         "Mode Hide Inactive Layers")
+        with open(KIT, "rb") as f:
+            kit = tomllib.load(f)
+        field = next(f for p in kit["panel"] if p["id"] == "passes" for f in p["field"]
+                     if f["key"] == "layerMode")
+        self.assertEqual(tuple(field["choices"]), pages.CHOICES["layerMode"])
+
     def test_values_are_parsed_and_checked(self):
         self.assertEqual(pages.parse("kernel", {"diffuseDepth": "4", "adaptive": "true",
                                                 "giClamp": "10", "other": "x"}),
@@ -39,7 +59,8 @@ class PagesTest(unittest.TestCase):
 
     def test_node_ops_cover_every_node(self):
         ops = pages.node_ops({"imager": {"exposure": 2.0}})
-        self.assertEqual(sorted(ops), ["Environment", "Imager", "Kernel", "Postproc"])
+        self.assertEqual(sorted(ops), ["Environment", "Imager", "Kernel", "Postproc", "Render AOVs",
+                                       "RenderLayer"])
         self.assertEqual(ops["Imager"]["pins"]["exposure"], 2.0)
         self.assertEqual((ops["Imager"]["nt"], ops["Imager"]["rtPin"]), ("NT_IMAGER_CAMERA", "imager"))
         self.assertNotIn("nt", ops["Kernel"])
