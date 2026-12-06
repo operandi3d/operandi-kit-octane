@@ -895,7 +895,9 @@ def _shader_layers():
 def _group_for(tag, layers):
     """The topmost enabled Material Group with polygon tag `tag`, or None."""
     for row in layers:
-        if row.get("type") == "Group" and row.get("tag") == tag and row.get("enable", True):
+        if (row.get("type") == "Material Group" and row.get("tag") == tag
+                and row.get("tag_type", "Material") == "Material"
+                and row.get("enable", True) and not row.get("library")):
             return row.get("layer")
     return None
 
@@ -946,5 +948,7 @@ def convertScene(apply="false"):
         for key, value in sorted(m["values"].items()):
             if isinstance(value, bool):
                 value = "true" if value else "false"
-            operandi.run("item.channel", name=key, value=value, layer=new[0])
+            # in braces, so a node tree's JSON (spaces and braces in it)
+            # arrives as one value; the outer pair is taken off
+            operandi.run("item.channel name:%s value:{%s} layer:%d" % (key, value, new[0]))
     print("Octane: " + convert.summary(made, skipped))
