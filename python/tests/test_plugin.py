@@ -58,6 +58,7 @@ def scene_records():
                                    "oc_exposure": 2.0, "oc_response": "r401"}, item_id=21),
         # environment with its Modo colours below it
         item(30, "environment", "Env", {"oc_environment": "TextureEnvironment", "oc_power": 2.0,
+                                        "oc_useModoEnvironmentPower": 0,
                                         "oc_envLightPassMaskID_s": 0}),
         item(31, "envMaterial", "", {"zenColor.R": 1, "zenColor.G": 0, "zenColor.B": 0,
                                      "skyColor.R": 0, "skyColor.G": 1, "skyColor.B": 0},
@@ -272,7 +273,7 @@ class SoakFixTests(unittest.TestCase):
                                              "oc_environmentUse": "LightingEnvironment"}),
             item(7, "environment", "Seen", {"oc_environment": "TextureEnvironment",
                                             "oc_environmentUse": "VisibleEnvironment",
-                                            "oc_power": 2.0})]})
+                                            "oc_power": 2.0, "oc_useModoEnvironmentPower": 0})]})
         ops = {(o["op"], o.get("node")): o for o in pl.settings_ops(None, [])}
         self.assertEqual(ops[("pluginnode", "Environment")]["nt"], "NT_ENV_DAYLIGHT")
         vis = ops[("pluginnode", "VisibleEnvironment")]
@@ -313,3 +314,40 @@ class SoakFixTests(unittest.TestCase):
             missing = plugin.PluginScene({"items": [item(40, "mesh", "Tree", {
                 "oc_proxyFilename": os.path.join(d, "gone.orbx")}, item_id=41)]})
             self.assertNotIn(41, missing.mesh_settings())
+
+
+class SoakRun4Tests(unittest.TestCase):
+    def test_use_modo_switches_take_the_environment_items_own_values(self):
+        env = item(6, "environment", "Env", {"oc_environment": "DaylightEnvironmentLight",
+                                             "oc_power": 0.25, "oc_northoffset": 0.25,
+                                             "oc_iblGamma": 2.0, "intensity": 1.5})
+        vals = plugin.PluginScene({"items": [env]}).settings_ops(None, [])
+        node = [o for o in vals if o.get("node") == "Environment" and o["op"] == "pluginnode"][0]
+        self.assertEqual(node["values"]["power"], 1.5)
+        self.assertNotIn("northoffset", node["values"])
+        self.assertNotIn("iblGamma", node["values"])
+
+    def test_paths_of_the_reference_app_are_found(self):
+        with tempfile.TemporaryDirectory() as d:
+            scenes = os.path.join(d, "scenes")
+            os.makedirs(os.path.join(d, "assets"))
+            os.makedirs(scenes)
+            img = os.path.join(d, "assets", "checker.png")
+            with open(img, "wb") as f:
+                f.write(b"png")
+            self.assertEqual(plugin._native_path("../assets/checker.png",
+                                                 os.path.join(scenes, "a.lxo")),
+                             os.path.normpath(img))
+        self.assertEqual(plugin._native_path("Users:leo/sky.png"), "/Users/leo/sky.png")
+        self.assertEqual(plugin._native_path("C:/tex/a.png"), "C:/tex/a.png")
+        self.assertEqual(plugin._native_path("/abs/a.png", "/x/s.lxo"), "/abs/a.png")
+
+    def test_the_plugins_aperture_focuses_where_the_camera_does(self):
+        recs = [item(20, "camera", "Cam", {"oc_useModoFStop": 0, "oc_aperture": 1.0}, item_id=21)]
+        s = Sync(None)
+        s.plugin = plugin.PluginScene({"items": recs})
+        cam = {"id": 21, "world": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 5, 1]],
+               "fov": 50.0, "focus_distance": 4.0}
+        op = s._camera_op({"camera": cam}, {})
+        self.assertEqual(op["aperture"], 1.0)
+        self.assertEqual(op["focalDepth"], 4.0)

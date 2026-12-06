@@ -158,6 +158,12 @@ class Sync:
         op = ops.camera_op(snap["camera"], render)
         if self.plugin is not None:
             op.update(self.plugin.camera_overrides((snap.get("camera") or {}).get("id")))
+            # the plug-in's own aperture focuses where Modo's camera does
+            # unless its own focus distance is used (soak run 4: without a
+            # focal depth Octane's default blurred the whole picture)
+            if op.get("aperture") and "focalDepth" not in op:
+                op["focalDepth"] = float(snap["camera"].get("focus_distance", 4.0))
+                op["autofocus"] = False
         return op
 
     def collect_view(self, snap):

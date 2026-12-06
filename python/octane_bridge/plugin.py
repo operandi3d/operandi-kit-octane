@@ -90,6 +90,25 @@ _CAMERA_OWN = {"useModoFStop", "useModoFocusDistance", "useModoClippingDistance"
                "pos", "target", "up", "fov", "orthographic", "sensorWidth", "focalLength"}
 
 
+def _native_path(path, scene=""):
+    """A file path as the reference app writes it, as this computer has it:
+    "Volume:rest" (its own form of an absolute path; "Users:" is the system
+    disk's /Users) -> "/Volume/rest", else "/Volumes/Volume/rest"; a
+    relative path from the scene file's folder. A Windows drive (C:/...)
+    and absolute paths stay as they are."""
+    p = str(path).replace("\\", "/")
+    head, sep, rest = p.partition(":")
+    if sep and len(head) > 1 and "/" not in head and not rest.startswith("//"):
+        for cand in ("/" + head + "/" + rest.lstrip("/"),
+                     "/Volumes/" + head + "/" + rest.lstrip("/")):
+            if os.path.exists(cand):
+                return cand
+        return "/" + head + "/" + rest.lstrip("/")
+    if not os.path.isabs(p) and not (len(p) > 1 and p[1] == ":") and scene:
+        return os.path.normpath(os.path.join(os.path.dirname(scene), p))
+    return p
+
+
 def _norm(s):
     return "".join(ch for ch in str(s).lower() if ch.isalnum())
 
@@ -100,6 +119,8 @@ class PluginScene:
     def __init__(self, lxo, finder=None):
         self.items = {int(i["id"]): i for i in (lxo or {}).get("items") or []}
         self.finder = finder
+        # the scene file, for paths relative to it
+        self.source = (lxo or {}).get("source") or ""
         self.missing = set()
         # (to item, to channel) -> (from item, from channel)
         self.into = {}
@@ -166,6 +187,7 @@ class PluginScene:
     def _file(self, path):
         if not path:
             return None
+        path = _native_path(path, self.source)
         found = self.finder.find(path) if self.finder else (path if os.path.isfile(path) else None)
         if not found:
             self.missing.add(path)
@@ -538,6 +560,17 @@ class PluginScene:
         trees = self.link_trees(env)
         for pin in trees:
             vals.pop(pin, None)
+        # "use Modo's ..." switches (on by default): the environment item's
+        # own intensity and rotation win, the plug-in's power, north offset,
+        # texture rotation and IBL gamma are left at Octane's own (soak
+        # run 4: power and north offset changed nothing in the reference)
+        if _on(ch.get("oc_useModoEnvironmentPower", 1)):
+            vals["power"] = float(ch.get("intensity", 1.0))
+        if _on(ch.get("oc_useModoEnvironmentRotation", 1)):
+            vals.pop("northoffset", None)
+            vals.pop("rotation", None)
+        if _on(ch.get("oc_useModoIblGamma", 1)):
+            vals.pop("iblGamma", None)
         if nt == "NT_ENV_DAYLIGHT":
             # the sun's direction is the scene's sun light's (Octane's
             # daylight is the sun; the light isn't sent a second time)
