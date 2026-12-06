@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.23"
+SVC.VERSION = "0.8.24"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2468,6 +2468,30 @@ function OPS.ocio(op)
   end
   local display, vname = view:match("^%s*(.-)%s*:%s*(.-)%s*$")
   if not display then display, vname = "", view end
+  -- A view (or display) the config doesn't have stops Octane at an error
+  -- dialog too, and every render after it saves no picture (soak run 4,
+  -- 6.12.): look for them in the config file before setting anything.
+  if vname ~= "" and not vname:lower():match("^none") then
+    local prefs = octane.project.getPreferences()
+    local _, file = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+    local text = (type(file) == "string" and file ~= "") and readFile(file) or nil
+    if not text then
+      logError("OCIO: the OCIO config " .. tostring(file) .. " can't be read; view " .. view .. " not set")
+      return
+    end
+    local function has(name)
+      local plain = name:gsub("(%W)", "%%%1")
+      return text:find("name:%s*[\"']?" .. plain .. "[\"']?%s*[,}\n]") ~= nil
+    end
+    local function hasDisplay(name)
+      local plain = name:gsub("(%W)", "%%%1")
+      return text:find("\n%s*[\"']?" .. plain .. "[\"']?%s*:") ~= nil
+    end
+    if not has(vname) or (display ~= "" and not hasDisplay(display)) then
+      logError("OCIO: the config " .. file .. " has no view " .. view .. "; not set")
+      return
+    end
+  end
   local vn = im:getInputNode("ocioView")
   if vn then
     pcall(vn.setAttribute, vn, "ocioDisplayName", display, false)
