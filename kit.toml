@@ -134,6 +134,12 @@ description = "Saves Octane's picture: path (png, exr, tif or jpg; the panel's I
 args = ["path", "when", "fmt"]
 
 [[python.command]]
+name = "convertScene"
+label = "Convert Octane Plug-in Scene"
+description = "Turns the Octane materials of a scene made with Octane's plug-in for the reference into Octane materials in the Shader Tree; without apply:true it only lists what it would make."
+args = ["apply"]
+
+[[python.command]]
 name = "selftest"
 label = "Self Test"
 description = "Checks in Octane that what the live link sent arrived: objects and meshes, materials and images, lights, Replicators, the render target."
@@ -1015,6 +1021,11 @@ icon = "icons/selftest.svg"
 label = "Status"
 command = "octane_bridge.status"
 icon = "icons/stats.svg"
+
+[[menu]]
+path = "Octane/Convert Plug-in Scene"
+separator_before = true
+command = "octane_bridge.convertScene apply:true"
 
 # --- Octane materials (begin)
 # Octane materials in the Shader Tree (made by `python3 -m octane_bridge.materials`

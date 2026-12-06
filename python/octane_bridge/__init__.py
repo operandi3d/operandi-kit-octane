@@ -877,3 +877,74 @@ def settings(page="kernel", action="apply", **values):
             link.exchange.send(out)
     _settings_panel(page)
     print("Octane %s: %s" % (page, cfg.describe(page, _settings)))
+
+
+# -- scenes of Octane's plug-in, made editable (convert.py) -------------------
+
+def _shader_layers():
+    """The Shader Tree's layers (operandi.shader.tree), or None in an
+    Operandi without that query."""
+    import operandi
+    try:
+        answer = operandi.query("operandi.shader.tree")
+    except Exception:
+        return None
+    return answer.get("layers") if isinstance(answer, dict) else None
+
+
+def _group_for(tag, layers):
+    """The topmost enabled Material Group with polygon tag `tag`, or None."""
+    for row in layers:
+        if row.get("type") == "Group" and row.get("tag") == tag and row.get("enable", True):
+            return row.get("layer")
+    return None
+
+
+def convertScene(apply="false"):
+    """Turns the plug-in's Octane materials of an opened Modo scene into this
+    kit's Shader Tree materials (apply:true); without apply it only says
+    what it would make."""
+    import operandi
+    from . import convert, plugin as plugin_mod
+    snap = _Scene().snapshot(lxo=True) or {}
+    scene = plugin_mod.PluginScene.from_snapshot(snap)
+    if scene is None:
+        print("Octane: this scene has no materials of Octane's plug-in")
+        return
+    made, skipped = convert.plan(scene)
+    if not _flag(apply):
+        for m in made:
+            print("Octane: %s -> %s under tag %s%s" % (
+                m["label"], m["kind"], m["tag"] or "(all)",
+                (" (left out: %s)" % ", ".join(m["left_out"])) if m["left_out"] else ""))
+        print("Octane: would be " + convert.summary(made, skipped) + " (apply:true makes them)")
+        return
+    layers = _shader_layers()
+    if layers is None:
+        raise operandi.CommandError(
+            "this Operandi can't list the Shader Tree for kits yet (operandi.shader.tree)")
+    if any(str(r.get("kit") or "").startswith("octane_bridge.") for r in layers):
+        raise operandi.CommandError("the Shader Tree already has Octane materials: delete them first")
+    # bottom-most first: each new layer goes on top of its group
+    for m in reversed(made):
+        group = None
+        if m["tag"]:
+            group = _group_for(m["tag"], layers)
+            if group is None:
+                operandi.run("operandi.shader.addGroup", tag=m["tag"])
+                layers = _shader_layers() or []
+                group = _group_for(m["tag"], layers)
+        before = {r.get("layer") for r in layers}
+        args = {"type": "octane_bridge." + m["kind"]}
+        if group is not None:
+            args["layer"] = group
+        operandi.run("operandi.shader.create", **args)
+        layers = _shader_layers() or []
+        new = [r.get("layer") for r in layers if r.get("layer") not in before]
+        if not new:
+            raise operandi.CommandError("no new layer for " + m["label"])
+        for key, value in sorted(m["values"].items()):
+            if isinstance(value, bool):
+                value = "true" if value else "false"
+            operandi.run("item.channel", name=key, value=value, layer=new[0])
+    print("Octane: " + convert.summary(made, skipped))
