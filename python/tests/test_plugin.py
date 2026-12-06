@@ -320,7 +320,7 @@ class SoakRun4Tests(unittest.TestCase):
     def test_use_modo_switches_take_the_environment_items_own_values(self):
         env = item(6, "environment", "Env", {"oc_environment": "DaylightEnvironmentLight",
                                              "oc_power": 0.25, "oc_northoffset": 0.25,
-                                             "oc_iblGamma": 2.0, "intensity": 1.5})
+                                             "oc_iblGamma": 2.0, "radiance": 1.5})
         vals = plugin.PluginScene({"items": [env]}).settings_ops(None, [])
         node = [o for o in vals if o.get("node") == "Environment" and o["op"] == "pluginnode"][0]
         self.assertEqual(node["values"]["power"], 1.5)

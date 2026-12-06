@@ -565,7 +565,7 @@ class PluginScene:
         # texture rotation and IBL gamma are left at Octane's own (soak
         # run 4: power and north offset changed nothing in the reference)
         if _on(ch.get("oc_useModoEnvironmentPower", 1)):
-            vals["power"] = float(ch.get("intensity", 1.0))
+            vals["power"] = float(ch.get("radiance", ch.get("intensity", 1.0)))
         if _on(ch.get("oc_useModoEnvironmentRotation", 1)):
             vals.pop("northoffset", None)
             vals.pop("rotation", None)
