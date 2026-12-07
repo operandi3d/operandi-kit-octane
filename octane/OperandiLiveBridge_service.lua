@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.26"
+SVC.VERSION = "0.8.27"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2171,14 +2171,16 @@ function OPS.material(op)
     elseif op.albedoTex then connect(m, cpin, imageNode(op.albedoTex))
     elseif op.albedo then setPin(m, cpin, op.albedo) end
     if not op.albedoOsl then dropOsl(op.tag, "albedo") end
-    if op.roughnessOsl then connect(m, "roughness", oslNode(op.tag, "roughness", op.roughnessOsl))
-    elseif op.roughnessTex then connect(m, "roughness", imageNode(op.roughnessTex, true))
-    elseif op.roughness then setPin(m, "roughness", op.roughness) end
-    if not op.roughnessOsl then dropOsl(op.tag, "roughness") end
-    if op.metallic then setPin(m, "metallic", op.metallic) end
-    if op.specular then setPin(m, "specular", op.specular) end
-    if op.opacity then setPin(m, "opacity", op.opacity) end
-    if op.bumpTex then connect(m, "bump", imageNode(op.bumpTex, true)) end
+    -- 0.8.27: texture layer stacks on roughness, metallic, specular,
+    -- opacity and bump (Operandi's OSL of the stack, else its image file,
+    -- else the plain value); a pin the material type lacks is skipped
+    for _, slot in ipairs({ "roughness", "metallic", "specular", "opacity", "bump" }) do
+      local osl, tex = op[slot .. "Osl"], op[slot .. "Tex"]
+      if osl and pinIndex(m, slot) then connect(m, slot, oslNode(op.tag, slot, osl))
+      elseif tex then connect(m, slot, imageNode(tex, true))
+      elseif op[slot] ~= nil then setPin(m, slot, op[slot]) end
+      if not (osl and pinIndex(m, slot)) then dropOsl(op.tag, slot) end
+    end
     if op.normalTex then connect(m, "normal", imageNode(op.normalTex, true)) end
     if op.values then
       local missed = applyValues(m, op.values, {})

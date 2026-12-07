@@ -66,6 +66,16 @@ class KitMaterialTests(unittest.TestCase):
         self.assertEqual(op["bumpTex"], "/b.png")
         self.assertNotIn("roughness", op["values"])
 
+    def test_stacks_on_metallic_specular_opacity_and_bump_feed_those_pins(self):
+        mat = {"albedo": [0.7, 0.7, 0.7], "metallic_osl": "shader m() {}",
+               "specular_osl": "shader s() {}", "opacity_osl": "shader o() {}",
+               "bump_osl": "shader b() {}"}
+        op = materials.material_op("Body", mat, layer("universal", metallic=0.3), NoFiles())
+        self.assertEqual(op["metallicOsl"], "shader m() {}")
+        self.assertEqual(op["bumpOsl"], "shader b() {}")
+        for pin in ("metallic", "specular", "opacity"):
+            self.assertNotIn(pin, op["values"], pin)
+
     def test_specular_colour_is_transmission(self):
         op = materials.material_op("Glass", {"albedo": [1.0, 1.0, 1.0]}, layer("specular"), NoFiles())
         self.assertEqual(op["nt"], "NT_MAT_SPECULAR")

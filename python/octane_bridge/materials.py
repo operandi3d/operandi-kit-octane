@@ -248,11 +248,13 @@ def material_op(tag, mat, layer, finder=None):
         found = finder.find(mat.get(ours))
         if found:
             op[theirs] = found
-    for ours, theirs in (("albedo_osl", "albedoOsl"), ("roughness_osl", "roughnessOsl")):
+    for ours, theirs in ops._OSL:
         if mat.get(ours):
             op[theirs] = mat[ours]
-    if op.get("roughnessTex") or op.get("roughnessOsl"):
-        out.pop("roughness", None)
+    # a texture stack on a pin wins over the layer's own value for it
+    for pin in ("roughness", "metallic", "specular", "opacity"):
+        if op.get(pin + "Tex") or op.get(pin + "Osl"):
+            out.pop(pin, None)
     return op
 
 

@@ -110,7 +110,15 @@ def camera_op(cam, render):
 
 
 _TEXTURES = (("albedo_tex", "albedoTex"), ("roughness_tex", "roughnessTex"),
+             ("metallic_tex", "metallicTex"), ("specular_tex", "specularTex"),
+             ("opacity_tex", "opacityTex"),
              ("bump_tex", "bumpTex"), ("normal_tex", "normalTex"))
+
+# Texture layer stacks (masks, blend modes, layer opacity) that Operandi
+# writes as OSL texture shaders, by input.
+_OSL = (("albedo_osl", "albedoOsl"), ("roughness_osl", "roughnessOsl"),
+        ("metallic_osl", "metallicOsl"), ("specular_osl", "specularOsl"),
+        ("opacity_osl", "opacityOsl"), ("bump_osl", "bumpOsl"))
 
 
 def object_layer(render):
@@ -146,7 +154,7 @@ def material_op(tag, mat, finder=None):
             op[theirs] = found
     # Procedurals, blends, images through a Texture Locator: an OSL texture
     # shader written by Operandi (the service compiles it in an OSL node).
-    for ours, theirs in (("albedo_osl", "albedoOsl"), ("roughness_osl", "roughnessOsl")):
+    for ours, theirs in _OSL:
         if mat.get(ours):
             op[theirs] = mat[ours]
     return op
