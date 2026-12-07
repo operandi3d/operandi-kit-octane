@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.27"
+SVC.VERSION = "0.8.28"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1452,7 +1452,8 @@ local function applyValues(node, values, links)
   for name, v in pairs(values) do
     if handled[name] or PLUGIN_ONLY[name] then
       -- done above, or nothing to do
-    elseif name == "sundir" and node:getProperties().type == octane.NT_ENV_DAYLIGHT then
+    elseif name == "sundir" and (node:getProperties().type == octane.NT_ENV_DAYLIGHT
+                                 or node:getProperties().type == octane.NT_ENV_PLANETARY) then
       if not setSunDir(node, v) then missed[#missed + 1] = name end
     else
       local ix = pinFor(node, name)

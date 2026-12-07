@@ -515,8 +515,10 @@ class PluginScene:
     def environment_material(self, env):
         """The environment material under `env` in the snapshot's
         environment shape (kind, zenith, sky, ground, nadir, exponents)."""
-        kinds = {"grad4": "gradient", "grad2": "two_color", "constant": "constant",
-                 "overcast": "overcast"}
+        # the plug-in renders Modo's other kinds (overcast, physically
+        # based daylight) as a constant zenith colour (soak run 8: their
+        # references were the constant one's, pixel for pixel)
+        kinds = {"grad4": "gradient", "grad2": "two_color"}
         for layer in self._shader_children(env):
             if layer["kind"] != "envMaterial" or not _on((layer.get("channels") or {}).get("enable", 1)):
                 continue
@@ -524,7 +526,8 @@ class PluginScene:
 
             def col(name, default):
                 return [float(ch.get(name + "." + c, d)) for c, d in zip("RGB", default)]
-            return {"kind": kinds.get(ch.get("type"), "gradient"),
+            # (no type: Modo's default, the 4 colour gradient)
+            return {"kind": kinds.get(ch.get("type", "grad4"), "constant"),
                     "zenith": col("zenColor", (0.9,) * 3), "sky": col("skyColor", (0.34,) * 3),
                     "ground": col("gndColor", (0.34,) * 3), "nadir": col("nadColor", (0.03,) * 3),
                     "sky_exponent": float(ch.get("skyExp", 4.0)),
@@ -571,17 +574,29 @@ class PluginScene:
             vals.pop("rotation", None)
         if _on(ch.get("oc_useModoIblGamma", 1)):
             vals.pop("iblGamma", None)
-        if nt == "NT_ENV_DAYLIGHT":
+        if nt in ("NT_ENV_DAYLIGHT", "NT_ENV_PLANETARY"):
             # the sun's direction is the scene's sun light's (Octane's
             # daylight is the sun; the light isn't sent a second time)
-            # the plug-in's sun stands at the zenith (the soak's reference:
+            # the plug-in's sun stands at the zenith (also the planetary
+            # environment's, soak run 8) (the soak's reference:
             # shadows straight down), also with a sun light in the scene
             # (soak run 7: the reference ignored it); Octane's own default
             # comes from behind on the right
             vals["sundir"] = [0.0, 1.0, 0.0]
         out.append({"op": "pluginnode", "node": node, "nt": nt, "values": vals, "rtPin": rt_pin})
         out.append({"op": "nodetrees", "node": node, "trees": trees})
-        if nt == "NT_ENV_TEXTURE" and "texture" not in trees:
+        rgb_on = _on(vals.pop("useRgbColor", 0))
+        rgb = vals.pop("rgbColor", None)
+        if nt == "NT_ENV_TEXTURE" and "texture" not in trees and rgb_on:
+            # "Use RGB Color": the plug-in's own colour instead of the
+            # environment's image or material (soak run 8, useRgbColor_1)
+            if isinstance(rgb, (int, float)):
+                rgb = [float(rgb)] * 3
+            if not (isinstance(rgb, list) and len(rgb) >= 3):
+                rgb = [float(ch.get("oc_rgbColor." + c, 0.7)) for c in "RGB"]
+            out.append({"op": "graphpin", "node": node, "pin": "texture",
+                        "xml": _rgb_xml([float(c) for c in rgb[:3]])})
+        elif nt == "NT_ENV_TEXTURE" and "texture" not in trees:
             # as the plug-in does without a linked texture: the
             # environment's image map, else its environment material
             # (gradients as an OSL texture, as for Operandi's own)

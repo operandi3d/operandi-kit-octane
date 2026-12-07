@@ -351,3 +351,31 @@ class SoakRun4Tests(unittest.TestCase):
         op = s._camera_op({"camera": cam}, {})
         self.assertEqual(op["aperture"], 1.0)
         self.assertEqual(op["focalDepth"], 4.0)
+
+
+class SoakRun8Tests(unittest.TestCase):
+    def _env_ops(self, channels, children=()):
+        recs = [item(6, "environment", "Env", channels)] + list(children)
+        return plugin.PluginScene({"items": recs}).settings_ops(None, [])
+
+    def test_the_planetary_sun_stands_at_the_zenith(self):
+        ops = self._env_ops({"oc_environment": "PlanetaryEnvironment"})
+        node = [o for o in ops if o.get("node") == "Environment" and o["op"] == "pluginnode"][0]
+        self.assertEqual(node["nt"], "NT_ENV_PLANETARY")
+        self.assertEqual(node["values"]["sundir"], [0.0, 1.0, 0.0])
+
+    def test_use_rgb_color_puts_the_plugins_colour_on_the_texture(self):
+        ops = self._env_ops({"oc_environment": "TextureEnvironment", "oc_useRgbColor": 1,
+                             "oc_rgbColor.R": 0.7, "oc_rgbColor.G": 0.7, "oc_rgbColor.B": 0.7})
+        pins = [o for o in ops if o["op"] == "graphpin" and o["node"] == "Environment"]
+        self.assertEqual(len(pins), 1)
+        self.assertIn("0.7 0.7 0.7", pins[0]["xml"])
+        self.assertFalse([o for o in ops if o["op"] == "environment"])
+
+    def test_overcast_renders_as_the_constant_zenith_colour(self):
+        mat = item(31, "envMaterial", "", {"type": "overcast", "zenColor.R": 0.2,
+                                           "zenColor.G": 0.3, "zenColor.B": 0.4}, links=[("parent", 6, 0)])
+        ops = self._env_ops({"oc_environment": "TextureEnvironment"}, [mat])
+        env = [o for o in ops if o["op"] == "environment"][0]
+        self.assertEqual(env["color"], [0.2, 0.3, 0.4])
+        self.assertNotIn("osl", env)
