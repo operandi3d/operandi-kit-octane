@@ -296,7 +296,8 @@ class SoakFixTests(unittest.TestCase):
         pl = plugin.PluginScene({"items": [item(9, "camera", "Cam", {
             "oc_useModoFilmOffset": 0, "oc_lensShift.X": 0.2, "oc_lensShift.Y": 0.0,
             "oc_useModoFStop": 0, "oc_aperture": 3.0}, item_id=21)]})
-        self.assertEqual(pl.camera_overrides(21), {"aperture": 3.0, "lensShift": [0.2, 0.0]})
+        self.assertEqual(pl.camera_overrides(21), {"orthographic": False, "aperture": 3.0,
+                                                  "lensShift": [0.2, 0.0]})
 
     def test_a_mesh_with_an_orbx_proxy(self):
         with tempfile.TemporaryDirectory() as d:
@@ -351,6 +352,22 @@ class SoakRun4Tests(unittest.TestCase):
         op = s._camera_op({"camera": cam}, {})
         self.assertEqual(op["aperture"], 1.0)
         self.assertEqual(op["focalDepth"], 4.0)
+
+    def test_the_plugin_renders_modos_orthographic_camera_in_perspective(self):
+        # soak run 10: only the plug-in's own switch makes it orthographic
+        recs = [item(20, "camera", "Cam", {}, item_id=21)]
+        s = Sync(None)
+        s.plugin = plugin.PluginScene({"items": recs})
+        cam = {"id": 21, "world": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 5, 1]],
+               "fov": 50.0, "focus_distance": 4.0, "projection": "orthographic", "ortho_width": 6.0}
+        op = s._camera_op({"camera": cam}, {})
+        self.assertFalse(op["orthographic"])
+        self.assertNotIn("scale", op)
+        s.plugin = plugin.PluginScene({"items": [item(20, "camera", "Cam", {"oc_orthographic": 1},
+                                                      item_id=21)]})
+        op = s._camera_op({"camera": cam}, {})
+        self.assertTrue(op["orthographic"])
+        self.assertEqual(op["scale"], 6.0)
 
 
 class SoakRun8Tests(unittest.TestCase):

@@ -158,6 +158,8 @@ class Sync:
         op = ops.camera_op(snap["camera"], render)
         if self.plugin is not None:
             op.update(self.plugin.camera_overrides((snap.get("camera") or {}).get("id")))
+            if not op.get("orthographic"):
+                op.pop("scale", None)
             # the plug-in's own aperture focuses where Modo's camera does
             # unless its own focus distance is used (soak run 4: without a
             # focal depth Octane's default blurred the whole picture)

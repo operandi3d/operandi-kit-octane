@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.29"
+SVC.VERSION = "0.8.30"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2390,6 +2390,11 @@ function OPS.nodetrees(op)
   end
 end
 
+-- the camera op's pins (OPS.camera): not restored by OPS.pluginnode
+local CAMERA_OP_PINS = { pos = true, target = true, up = true, fov = true, orthographic = true,
+                         scale = true, lensShift = true, aperture = true, focalDepth = true,
+                         autofocus = true }
+
 -- A settings node of Octane's plug-in for the reference, from the scene
 -- file's oc_ channels (plugin.py): {node, nt, values, rtPin}. The node is
 -- made (or remade, for another type) when `nt` is given; the values go
@@ -2406,7 +2411,33 @@ function OPS.pluginnode(op)
     n = octane.node.create{ type = nt, name = name, graphOwner = root() }
     NEWNODE(n)
   end
-  local missed = applyValues(n, op.values or {}, {})
+  -- 0.8.30: a pin the plug-in set before and no longer sets goes back to
+  -- the value it had before the first set (soak run 10: a near clip depth
+  -- stayed on the camera when the next scene used Modo's clipping); the
+  -- camera op's own pins are left to it
+  S.pluginSet = S.pluginSet or {}
+  local id = nodeId(n)
+  local rec = S.pluginSet[op.node]
+  if not rec or rec.id ~= id then rec = { id = id, defaults = {}, set = {} }; S.pluginSet[op.node] = rec end
+  local values = op.values or {}
+  for k in pairs(values) do
+    if rec.defaults[k] == nil and not (op.node == "Camera" and CAMERA_OP_PINS[k]) then
+      local ix = pinFor(n, k)
+      if ix then
+        local okV, v = pcall(n.getPinValueIx, n, ix)
+        if okV and v ~= nil then rec.defaults[k] = v end
+      end
+    end
+  end
+  for k in pairs(rec.set) do
+    if values[k] == nil and rec.defaults[k] ~= nil then
+      local ix = pinFor(n, k)
+      if ix then setPinIx(n, ix, rec.defaults[k]) end
+    end
+  end
+  rec.set = {}
+  for k in pairs(values) do rec.set[k] = true end
+  local missed = applyValues(n, values, {})
   S.pluginMissed = S.pluginMissed or {}
   S.pluginMissed[op.node] = missed
   if op.rtPin then

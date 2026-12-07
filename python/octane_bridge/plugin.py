@@ -372,13 +372,15 @@ class PluginScene:
 
     def camera_overrides(self, camera_id=None):
         """What the plug-in's camera settings change in Operandi's camera op:
-        its own orthographic switch (oc_orthographic) wins over the
+        its own orthographic switch (oc_orthographic) replaces Modo's
         projection."""
         cam = self.camera_item(camera_id)
         if cam is None:
             return {}
         ch = cam.get("channels") or {}
-        out = {"orthographic": True} if _on(ch.get("oc_orthographic", 0)) else {}
+        # Modo's own orthographic projection is not the plug-in's: it renders
+        # such a camera in perspective (soak run 10, camera ortho)
+        out = {"orthographic": _on(ch.get("oc_orthographic", 0))}
         # with a "use Modo's ..." switch off the plug-in's own value wins over
         # the one the camera op takes from Operandi's camera
         vals = self.values(cam, prefix="oc_")
