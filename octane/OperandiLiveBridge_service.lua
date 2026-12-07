@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.25"
+SVC.VERSION = "0.8.26"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1088,6 +1088,26 @@ local function cleanOcs(xml)
   end))
 end
 
+-- An 8-bit image (PNG, JPEG, ...) holds sRGB colours. Octane's image node
+-- reads it as linear sRGB unless its colorSpace pin says sRGB (soak run 6,
+-- 7.12.: the HDRI test sky was 1.3-1.8x too bright; gamma has no effect on a
+-- linear image). The pin gets an owned colour space node set to sRGB.
+local EIGHT_BIT = { png = true, jpg = true, jpeg = true, bmp = true, gif = true, tga = true, tif = true, tiff = true }
+local function srgbImage(t, path)
+  local ext = tostring(path or ""):match("%.([%w]+)$")
+  if not (ext and EIGHT_BIT[ext:lower()]) then return end
+  local ix = pinIndex(t, "colorSpace")
+  if not ix then return end
+  pcall(function()
+    local cs = t:getInputNodeIx(ix)
+    if not cs then
+      local info = t:getPinInfoIx(ix)
+      cs = octane.node.create{ type = info.defaultNodeType, name = "colorSpace", pinOwnerNode = t, pinOwnerIx = ix }
+    end
+    cs:setAttribute(octane.A_COLOR_SPACE, octane.namedColorSpace.SRGB, true)
+  end)
+end
+
 local function imageNode(path, linear)
   if not usableFile(path) then
     logError("texture left out (missing or empty): " .. tostring(path))
@@ -1099,7 +1119,7 @@ local function imageNode(path, linear)
     t = ensure(octane.NT_TEX_IMAGE, name)
     t:setAttribute(octane.A_FILENAME, path)
     t:evaluate()
-    if linear then pcall(setPin, t, "gamma", 1.0) end
+    if linear then pcall(setPin, t, "gamma", 1.0) else srgbImage(t, path) end
   end
   return t
 end
@@ -2564,6 +2584,10 @@ function OPS.graphpin(op)
       i = i + 1
       it:updateProperties{ name = prefix .. i .. " " .. pr.name }
       NEWNODE(it)
+      if pr.isNode and pr.type == octane.NT_TEX_IMAGE then
+        local okF, f = pcall(it.getAttribute, it, "filename")
+        if okF then srgbImage(it, f) end
+      end
     end
   end
   target:connectToIx(ix, copy)
