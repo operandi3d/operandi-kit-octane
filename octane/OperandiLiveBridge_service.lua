@@ -4699,7 +4699,10 @@ local function colorProps(op)
     return { type = t.OCIO_COLOR_SPACE, ocioColorSpaceName = op.colorSpace, ocioLookName = op.look or "",
              forceToneMapping = op.force and true or false }
   end
-  if op.fmt == "exr16" or op.fmt == "exr32" then
+  -- 0.8.27: an EXR holds the picture after the imager, as the plugin
+  -- saves it (soak: its EXR matched its PNG; ours was linear, before the
+  -- imager); op.linear asks for the linear render instead
+  if (op.fmt == "exr16" or op.fmt == "exr32") and op.linear then
     return { type = t.KNOWN_COLOR_SPACE, colorSpace = octane.namedColorSpace.LINEAR_SRGB,
              forceToneMapping = op.force and true or false }
   end
