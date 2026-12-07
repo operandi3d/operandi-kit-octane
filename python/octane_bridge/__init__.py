@@ -948,6 +948,8 @@ def convertScene(apply="false"):
         for key, value in sorted(m["values"].items()):
             if isinstance(value, bool):
                 value = "true" if value else "false"
+            elif isinstance(value, list):
+                value = " ".join("%g" % c for c in value)
             # in braces, so a node tree's JSON (spaces and braces in it)
             # arrives as one value; the outer pair is taken off
             operandi.run("item.channel name:%s value:{%s} layer:%d" % (key, value, new[0]))

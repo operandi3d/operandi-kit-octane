@@ -81,14 +81,13 @@ def typed_values(name, tree):
     if isinstance(colour, (int, float)):
         colour = [colour] * 3
     if isinstance(colour, list) and len(colour) >= 3:
-        for c, key in zip(colour, ("color_r", "color_g", "color_b")):
-            try:
-                values[key] = max(0.0, min(1.0, float(c)))
-            except (TypeError, ValueError):
-                pass
+        try:
+            values["color"] = [max(0.0, float(c)) for c in colour[:3]]
+        except (TypeError, ValueError):
+            pass
     for pin, v in sorted(pins.items()):
         f = fields.get(pin)
-        if f is None or pin.startswith("color_"):
+        if f is None or f["kind"] == "color":
             left.append(pin)
             continue
         fv = _field_value(f, v)

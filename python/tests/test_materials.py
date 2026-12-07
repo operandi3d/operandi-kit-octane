@@ -40,7 +40,7 @@ class KitMaterialTests(unittest.TestCase):
 
     def test_universal_values_go_out_as_octane_numbers(self):
         op = materials.material_op("Body", {"albedo": [0.7, 0.7, 0.7]},
-                                   layer("universal", brdf=3, coating=0.5, color_r=0.2), NoFiles())
+                                   layer("universal", brdf=3, coating=0.5, color=[0.2, 0.7, 0.7]), NoFiles())
         self.assertEqual(op["kind"], "universal")
         self.assertEqual(op["nt"], "NT_MAT_UNIVERSAL")
         self.assertEqual(op["colorPin"], "albedo")
@@ -49,7 +49,10 @@ class KitMaterialTests(unittest.TestCase):
         self.assertEqual(op["values"]["ior"], 1.5)          # the default
         self.assertIs(op["values"]["smooth"], True)
         self.assertEqual(op["albedo"], [0.2, 0.7, 0.7])
-        self.assertNotIn("color_r", op["values"])
+        self.assertNotIn("color", op["values"])
+        old = materials.material_op("Body", {"albedo": [0.7, 0.7, 0.7]},
+                                    layer("universal", color_r=0.2), NoFiles())
+        self.assertEqual(old["albedo"], [0.2, 0.7, 0.7], "layers from before the colour field")
 
     def test_layers_above_feed_the_pins(self):
         mat = {"albedo": [0.1, 0.2, 0.3], "albedo_tex": "/a.png", "roughness_tex": "/r.png",

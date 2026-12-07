@@ -20,7 +20,7 @@ material's principled values (`materials[tag]` in the snapshot), and here
 - a plain colour the layers above set (the evaluated albedo differs from
   the kind's stand-in colour) replaces the colour value.
 
-Otherwise the colour is the layer's own Color value.
+Otherwise the colour is the layer's own colour value (a colour field).
 
 `KINDS` is the one place the kinds are described: kit.toml's `[[material]]`
 tables are made from it (`python3 -m octane_bridge.materials` in python/,
@@ -47,10 +47,23 @@ def _f(key, label, kind, default, choices=None, hint=None):
 
 
 def _colour(label, default):
-    """The colour value: three percent rows (kits have no colour field)."""
-    return [_f("color_r", label + " Red", "percent", default[0]),
-            _f("color_g", label + " Green", "percent", default[1]),
-            _f("color_b", label + " Blue", "percent", default[2])]
+    """The colour value: one colour field (Operandi's `color` kind for kit
+    materials)."""
+    return [_f("color", label, "color", list(default))]
+
+
+def _rgb(values, default):
+    """The layer's colour: its `color` value, or the three percent values
+    `color_r/g/b` of layers made before the colour field, or `default`."""
+    c = values.get("color")
+    try:
+        if isinstance(c, (list, tuple)) and len(c) == 3:
+            return [float(x) for x in c]
+        if any(k in values for k in ("color_r", "color_g", "color_b")):
+            return [float(values.get("color_" + ch, d)) for ch, d in zip("rgb", default)]
+    except (TypeError, ValueError):
+        pass
+    return [float(x) for x in default]
 
 
 def _common():
@@ -222,11 +235,10 @@ def material_op(tag, mat, layer, finder=None):
     finder = finder or textures.default()
     out = {}
     for f in spec["fields"]:
-        if f["key"].startswith("color_"):
+        if f["kind"] == "color":
             continue
         out[f["key"]] = _value(f, values.get(f["key"], f["default"]))
-    rgb = [_value(f, values.get(f["key"], f["default"]))
-           for f in spec["fields"] if f["key"].startswith("color_")]
+    rgb = _rgb(values, next(f["default"] for f in spec["fields"] if f["kind"] == "color"))
     # a colour the texture layers above set wins over the layer's own
     if "albedo" in mat and _differs(mat["albedo"], spec["color"]):
         rgb = [float(c) for c in mat["albedo"]]

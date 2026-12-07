@@ -1037,22 +1037,10 @@ label = "Octane Universal"
 color = [0.7, 0.7, 0.7]
 
   [[material.field]]
-  key = "color_r"
-  label = "Albedo Red"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_g"
-  label = "Albedo Green"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_b"
-  label = "Albedo Blue"
-  kind = "percent"
-  default = 0.7
+  key = "color"
+  label = "Albedo"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
 
   [[material.field]]
   key = "metallic"
@@ -1216,22 +1204,10 @@ label = "Octane Diffuse"
 color = [0.7, 0.7, 0.7]
 
   [[material.field]]
-  key = "color_r"
-  label = "Diffuse Red"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_g"
-  label = "Diffuse Green"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_b"
-  label = "Diffuse Blue"
-  kind = "percent"
-  default = 0.7
+  key = "color"
+  label = "Diffuse"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
 
   [[material.field]]
   key = "roughness"
@@ -1276,22 +1252,10 @@ label = "Octane Glossy"
 color = [0.7, 0.7, 0.7]
 
   [[material.field]]
-  key = "color_r"
-  label = "Diffuse Red"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_g"
-  label = "Diffuse Green"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_b"
-  label = "Diffuse Blue"
-  kind = "percent"
-  default = 0.7
+  key = "color"
+  label = "Diffuse"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
 
   [[material.field]]
   key = "specular"
@@ -1386,22 +1350,10 @@ label = "Octane Specular"
 color = [1.0, 1.0, 1.0]
 
   [[material.field]]
-  key = "color_r"
-  label = "Transmission Red"
-  kind = "percent"
-  default = 1.0
-
-  [[material.field]]
-  key = "color_g"
-  label = "Transmission Green"
-  kind = "percent"
-  default = 1.0
-
-  [[material.field]]
-  key = "color_b"
-  label = "Transmission Blue"
-  kind = "percent"
-  default = 1.0
+  key = "color"
+  label = "Transmission"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
 
   [[material.field]]
   key = "reflection"
@@ -1501,22 +1453,10 @@ label = "Octane Metallic"
 color = [0.7, 0.7, 0.7]
 
   [[material.field]]
-  key = "color_r"
-  label = "Diffuse Red"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_g"
-  label = "Diffuse Green"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_b"
-  label = "Diffuse Blue"
-  kind = "percent"
-  default = 0.7
+  key = "color"
+  label = "Diffuse"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
 
   [[material.field]]
   key = "roughness"
@@ -1611,22 +1551,10 @@ label = "Octane Toon"
 color = [0.7, 0.7, 0.7]
 
   [[material.field]]
-  key = "color_r"
-  label = "Diffuse Red"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_g"
-  label = "Diffuse Green"
-  kind = "percent"
-  default = 0.7
-
-  [[material.field]]
-  key = "color_b"
-  label = "Diffuse Blue"
-  kind = "percent"
-  default = 0.7
+  key = "color"
+  label = "Diffuse"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
 
   [[material.field]]
   key = "specular"

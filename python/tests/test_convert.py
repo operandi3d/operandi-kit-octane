@@ -20,7 +20,7 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual(top["brdf"], 2)                 # GGX is the third choice
         self.assertEqual(top["roughness"], 0.25)
         # the RGB Spectrum node on albedo is a plain colour
-        self.assertEqual([top["color_r"], top["color_g"], top["color_b"]], [0.8, 0.2, 0.1])
+        self.assertEqual(top["color"], [0.8, 0.2, 0.1])
         self.assertEqual([s["label"] for s in skipped], ["part"])
 
     def test_textured_material_keeps_its_tree(self):
