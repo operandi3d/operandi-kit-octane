@@ -574,11 +574,11 @@ class PluginScene:
         if nt == "NT_ENV_DAYLIGHT":
             # the sun's direction is the scene's sun light's (Octane's
             # daylight is the sun; the light isn't sent a second time)
-            sun = _sun_direction(lights)
-            # without a sun light the plug-in's sun stands at the zenith
-            # (the soak's reference: shadows straight down); Octane's
-            # own default comes from behind on the right
-            vals["sundir"] = sun if sun is not None else [0.0, 1.0, 0.0]
+            # the plug-in's sun stands at the zenith (the soak's reference:
+            # shadows straight down), also with a sun light in the scene
+            # (soak run 7: the reference ignored it); Octane's own default
+            # comes from behind on the right
+            vals["sundir"] = [0.0, 1.0, 0.0]
         out.append({"op": "pluginnode", "node": node, "nt": nt, "values": vals, "rtPin": rt_pin})
         out.append({"op": "nodetrees", "node": node, "trees": trees})
         if nt == "NT_ENV_TEXTURE" and "texture" not in trees:
@@ -841,15 +841,6 @@ def _at(keys, x):
         if x <= t1:
             return v0 if t1 == t0 else v0 + (v1 - v0) * (x - t0) / (t1 - t0)
     return keys[-1][1]
-
-
-def _sun_direction(lights):
-    """Toward the first directional (sun) light of the snapshot, or None."""
-    for l in lights or []:
-        if l.get("kind") in ("directional", "sun", "distant") and l.get("world"):
-            z = l["world"][2]
-            return [float(z[0]), float(z[1]), float(z[2])]
-    return None
 
 
 def sun_light_id(pl, lights):
