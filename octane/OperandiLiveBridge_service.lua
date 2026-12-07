@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.24"
+SVC.VERSION = "0.8.25"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1314,6 +1314,22 @@ local function setPinIx(node, ix, v)
   return pcall(node.setPinValueIx, node, ix, v)
 end
 
+-- The daylight's sundir pin holds a "Sun direction" node (from latitude,
+-- longitude and time) by default: a direction set on the pin never reached
+-- Octane (soak run 5, 7.12.). The direction goes into an owned float value
+-- node that takes the sun direction node's place.
+local function setSunDir(node, v)
+  local ix = pinIndex(node, "sundir")
+  if not ix or type(v) ~= "table" then return false end
+  return (pcall(function()
+    local cur = node:getInputNodeIx(ix)
+    if not (cur and cur:getProperties().type == octane.NT_FLOAT) then
+      cur = octane.node.create{ type = octane.NT_FLOAT, name = "sundir", pinOwnerNode = node, pinOwnerIx = ix }
+    end
+    cur:setAttribute(octane.A_VALUE, { v[1], v[2], v[3] }, true)
+  end))
+end
+
 -- Channels of the plugin that have no Octane counterpart (its own import
 -- settings), and Octane attributes that size a node's list of inputs.
 local PLUGIN_ONLY = { textureImportType = true, colorType = true, controlPoints = true, xmlString = true }
@@ -1416,6 +1432,8 @@ local function applyValues(node, values, links)
   for name, v in pairs(values) do
     if handled[name] or PLUGIN_ONLY[name] then
       -- done above, or nothing to do
+    elseif name == "sundir" and node:getProperties().type == octane.NT_ENV_DAYLIGHT then
+      if not setSunDir(node, v) then missed[#missed + 1] = name end
     else
       local ix = pinFor(node, name)
       if ix then
@@ -2233,7 +2251,7 @@ function OPS.environment(op)
   elseif op.kind == "daylight" then
     if env and env:getProperties().type ~= octane.NT_ENV_DAYLIGHT then env:destroy(); env = nil end
     env = env or ensure(octane.NT_ENV_DAYLIGHT, PFX .. "Environment")
-    if op.sundir then pcall(setPin, env, "sundir", op.sundir) end
+    if op.sundir then setSunDir(env, op.sundir) end
     if op.power then pcall(setPin, env, "power", op.power) end
     if op.turbidity then pcall(setPin, env, "turbidity", op.turbidity) end
     -- 0.8.15: the sun disc's size and the ground's colour
