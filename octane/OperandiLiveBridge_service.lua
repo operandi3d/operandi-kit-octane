@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.28"
+SVC.VERSION = "0.8.29"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -4957,7 +4957,14 @@ end
 
 function OPS.saveimage(op)
   if op.when == "done" then
-    op.level = octane.render.getRenderResultStatistics().changeLevel
+    -- 0.8.29: the level before the scene changes, not the level
+    -- when this op arrives: a save in its own batch after the change saw
+    -- the old frame's sample count and saved the cleared image (soak run
+    -- 9, black after 2 s when the environment type changed)
+    -- (no change since the last save: nothing to wait for)
+    local cur = octane.render.getRenderResultStatistics().changeLevel
+    op.level = S.levelBeforeChange and math.min(cur, S.levelBeforeChange) or -1
+    S.levelBeforeChange = nil
     op.at = now()
     S.pendingSave = op
   else
@@ -4971,7 +4978,7 @@ local function pendingSave()
   local st = octane.render.getRenderResultStatistics()
   if st.hasPendingUpdates then return end
   -- the new state must have reached the image (or nothing changed at all)
-  if st.changeLevel <= op.level and now() - op.at < 1500 then return end
+  if st.changeLevel <= op.level and now() - op.at < 10000 then return end
   local max = st.beautyMaxSamplesPerPixel or 0
   if max > 0 and (st.beautySamplesPerPixel or 0) < max then return end
   S.pendingSave = nil
@@ -5154,6 +5161,11 @@ local function processInbox()
           if fn then
             journal("start " .. tostring(op.op) .. " " .. tostring(op.tag or op.kind or (op.items and #op.items) or ""))
             local opStart = now()
+            -- the image's state before the first scene change since the
+            -- last save, for a save that waits for it (OPS.saveimage)
+            if op.op ~= "saveimage" and not POST_ONLY[op.op] and not S.levelBeforeChange then
+              S.levelBeforeChange = octane.render.getRenderResultStatistics().changeLevel
+            end
             S.compsRestart = false
             local okOp, err = pcall(fn, op)
             if not POST_ONLY[op.op] or S.compsRestart then restart = true end
