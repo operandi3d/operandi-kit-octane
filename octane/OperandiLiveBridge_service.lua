@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.31"
+SVC.VERSION = "0.8.32"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1310,15 +1310,20 @@ end
 
 -- Dynamic pins (list nodes, ramps) come without their default value node, and
 -- setPinValue only writes into a connected node: make that node, owned by the pin.
+-- texture pins without a default node whose plugin value counts
+local OWN_TEXTURE_PINS = { transmission = true }
+
 local function ownValueNode(node, ix, v)
   local ok, cur = pcall(node.getInputNodeIx, node, ix)
   if ok and cur then return end
   local info = node:getPinInfoIx(ix)
   local t = info and info.defaultNodeType
-  if (not t or t == 0) and info and info.type == octane.PT_TEXTURE then
+  if (not t or t == 0) and info and info.type == octane.PT_TEXTURE and OWN_TEXTURE_PINS[info.name] then
     -- 0.8.31: a texture pin without a default node (the universal
     -- material's transmission) ignored a value set on it (soak run 10):
-    -- the value goes into a float or RGB texture of its own
+    -- the value goes into a float or RGB texture of its own. 0.8.32: only
+    -- on the pins listed (on all of them a white texture replaced the
+    -- environment's sky and bump pins got a texture, soak run 14)
     if type(v) == "number" then t = octane.NT_TEX_FLOAT
     elseif type(v) == "table" and #v >= 3 then t = octane.NT_TEX_RGB end
   end
