@@ -38,6 +38,7 @@ class Sync:
         self.by_revision = {}     # shape signature -> (key, file): instances share one
         self.mesh_tags = {}       # id -> material tags of its geometry (once read)
         self.keyed_vis = set()    # mesh ids (str) whose visibility is animated
+        self.aov_values = {}      # the render passes last collected (aovs op values)
         self.vis = {}             # id -> shown, for those
         self.expect = {}          # what Octane should have now (selftest.expect)
         self.textures = textures.Finder(getattr(exchange, "root", None))
@@ -141,6 +142,8 @@ class Sync:
             sig = [op, self.kernel] if op.get("node") == "Kernel" else op
             if op["op"] == "droppins" and "plugin pluginnode " + op["node"] not in self.sent:
                 continue        # never made
+            if op["op"] == "aovs":
+                self.aov_values = op["values"] if op.get("on") else {}
             if self._changed(name, sig):
                 out.append(op)
                 if op["op"] == "droppins":
@@ -248,6 +251,7 @@ class Sync:
         if "outputs" in snap and (pl is None or pl.render_item() is None):
             # Render Outputs -> Octane render passes
             op = ops.aovs_op(snap["outputs"])
+            self.aov_values = op["values"]
             if self._changed("aovs", op):
                 out.append(op)
         if "lights" in snap:        # an Operandi that lists its lights
@@ -266,6 +270,9 @@ class Sync:
         items = []
         vis = {}
         mesh_plugin = pl.mesh_settings() if pl is not None else {}
+        # Octane tells objects apart by their object layer: with an object
+        # ID pass every mesh gets one (soak run 12: one colour for all)
+        ids = _object_id_passes(self.aov_values)
         for m in snap.get("meshes") or []:
             mid = str(m["id"])
             keyed = mid in self.keyed_vis
@@ -284,8 +291,9 @@ class Sync:
                     layer = dict(layer or {}, **extra["layer"])
                 if extra.get("proxy"):
                     item["proxy"] = extra["proxy"]
-            if layer:
-                item["layer"] = layer
+            if layer or ids:
+                # (a value, so the layer is no empty JSON object)
+                item["layer"] = layer or {"layerId": 1}
             if keyed:
                 item["vis"] = vis[mid] = bool(m.get("visible", True))
             items.append(item)
@@ -345,3 +353,11 @@ class Sync:
         self.__init__(self.exchange, self.scale, self.max_samples)
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
         self.plugin, self.plugin_key = pl, key
+
+
+def _object_id_passes(values):
+    """Whether the render passes `values` tell objects apart (object ID,
+    the instance and object cryptomattes)."""
+    return any(v and k.startswith(("renderPassObjectId", "renderPassCryptomatteObject",
+                                   "renderPassCryptomatteInstance"))
+               for k, v in (values or {}).items())
