@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.30"
+SVC.VERSION = "0.8.31"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1310,18 +1310,25 @@ end
 
 -- Dynamic pins (list nodes, ramps) come without their default value node, and
 -- setPinValue only writes into a connected node: make that node, owned by the pin.
-local function ownValueNode(node, ix)
+local function ownValueNode(node, ix, v)
   local ok, cur = pcall(node.getInputNodeIx, node, ix)
   if ok and cur then return end
   local info = node:getPinInfoIx(ix)
   local t = info and info.defaultNodeType
+  if (not t or t == 0) and info and info.type == octane.PT_TEXTURE then
+    -- 0.8.31: a texture pin without a default node (the universal
+    -- material's transmission) ignored a value set on it (soak run 10):
+    -- the value goes into a float or RGB texture of its own
+    if type(v) == "number" then t = octane.NT_TEX_FLOAT
+    elseif type(v) == "table" and #v >= 3 then t = octane.NT_TEX_RGB end
+  end
   if t and t ~= 0 then
     pcall(octane.node.create, { type = t, name = info.name, pinOwnerNode = node, pinOwnerIx = ix })
   end
 end
 
 local function setPinIx(node, ix, v)
-  ownValueNode(node, ix)
+  ownValueNode(node, ix, v)
   local info = node:getPinInfoIx(ix)
   if info then
     local single = (info.dimensionCount or 1) == 1
