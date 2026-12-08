@@ -143,6 +143,16 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(objects["items"], [], "the hidden prototype isn't placed itself")
         self.assertEqual(self.sync.collect(s), [])
 
+    def test_an_object_id_pass_gives_every_mesh_an_object_layer(self):
+        # soak run 12: without object layers Octane's object ID pass had one
+        # colour for all objects
+        s = snapshot([dict(QUAD, id=1, world=IDENT), dict(QUAD, id=2, world=moved(2))])
+        objs = [o for o in self.sync.collect(s) if o["op"] == "objects"][0]
+        self.assertNotIn("layer", objs["items"][0])
+        s["outputs"] = [{"effect": "Segment ID"}]
+        objs = [o for o in self.sync.collect(s) if o["op"] == "objects"][0]
+        self.assertEqual([o["layer"] for o in objs["items"]], [{"layerId": 1}, {"layerId": 1}])
+
     def test_render_flags_become_an_object_layer(self):
         m = dict(QUAD, id=1, world=IDENT, render={"camera": False, "shadows": True})
         item = self.sync.collect(snapshot([m]))[-1]["items"][0]

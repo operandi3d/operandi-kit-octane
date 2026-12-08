@@ -1,0 +1,322 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Leonard Billeke
+"""Octane materials in Operandi's Shader Tree (kit API 3 `[[material]]`).
+
+Each Octane material type is a kit material kind: a Material layer in the
+Shader Tree, with Material Groups and their masks, Enable, Opacity and
+order working as for Operandi's own materials. The kind's values are
+Octane's pins of that material (the keys are the pin names, as in the
+scenes of Octane's plug-in for the reference, so a converted plug-in
+material keeps its values).
+
+The layer system works as in qkLiveBridge's Shader Tree stacks: texture
+layers above the material feed its pins. Operandi evaluates them into the
+material's principled values (`materials[tag]` in the snapshot), and here
+
+- an image or a procedural on Diffuse Color (albedo_tex, albedo_osl) goes
+  onto the material's colour pin (albedo, diffuse, transmission ...),
+- one on Roughness onto roughness, Bump and Normal maps onto bump and
+  normal,
+- a plain colour the layers above set (the evaluated albedo differs from
+  the kind's stand-in colour) replaces the colour value.
+
+Otherwise the colour is the layer's own colour value (a colour field).
+
+`KINDS` is the one place the kinds are described: kit.toml's `[[material]]`
+tables are made from it (`python3 -m octane_bridge.materials` in python/,
+checked by a test).
+"""
+
+KIT = "octane_bridge"
+
+BRDF = [("Octane", 0), ("Beckmann", 1), ("GGX", 2), ("GGX (energy preserving)", 6), ("STD", 7)]
+BRDF_WARD = BRDF[:3] + [("Ward", 3)] + BRDF[3:]
+DIFFUSE_BRDF = [("Octane", 0), ("Lambertian", 1), ("Oren-Nayar", 2), ("Oren-Nayar (energy preserving)", 3)]
+TRANSMISSION_TYPE = [("Specular", 0), ("Diffuse", 1), ("Thin wall", 2), ("Thin wall diffuse", 3)]
+METALLIC_MODE = [("Artistic", 0), ("IOR", 1), ("RGB IOR", 2), ("Artist-friendly fresnel", 3)]
+SHEEN_BRDF = [("Sheen", 10), ("Fuzz", 19)]
+TOON_LIGHT = [("Toon lights", 0), ("Camera light", 1)]
+DISPERSION = [("Abbe number", 1), ("Cauchy formula", 2)]
+
+ROUGH = 0.0632  # Octane's default roughness
+
+
+def _f(key, label, kind, default, choices=None, hint=None):
+    return {"key": key, "label": label, "kind": kind, "default": default,
+            "choices": choices, "hint": hint}
+
+
+def _colour(label, default):
+    """The colour value: one colour field (Operandi's `color` kind for kit
+    materials)."""
+    return [_f("color", label, "color", list(default))]
+
+
+def _rgb(values, default):
+    """The layer's colour: its `color` value, or the three percent values
+    `color_r/g/b` of layers made before the colour field, or `default`."""
+    c = values.get("color")
+    try:
+        if isinstance(c, (list, tuple)) and len(c) == 3:
+            return [float(x) for x in c]
+        if any(k in values for k in ("color_r", "color_g", "color_b")):
+            return [float(values.get("color_" + ch, d)) for ch, d in zip("rgb", default)]
+    except (TypeError, ValueError):
+        pass
+    return [float(x) for x in default]
+
+
+def _common():
+    return [_f("opacity", "Opacity", "percent", 1.0),
+            _f("bumpHeight", "Bump Height", "number", 0.01),
+            _f("smooth", "Smooth Normals", "check", True)]
+
+
+def _film():
+    return [_f("filmwidth", "Film Width", "percent", 0.0),
+            _f("filmIor", "Film IOR", "number", 1.45)]
+
+
+def _sheen(default_rough=0.2):
+    return [_f("sheen", "Sheen", "percent", 0.0),
+            _f("sheenRoughness", "Sheen Roughness", "percent", default_rough),
+            _f("sheenBrdf", "Sheen BRDF", "choice", 0, SHEEN_BRDF)]
+
+
+KINDS = {
+    "universal": {
+        "label": "Octane Universal", "nt": "NT_MAT_UNIVERSAL", "pin": "albedo",
+        "color": [0.7, 0.7, 0.7],
+        "fields": _colour("Albedo", [0.7, 0.7, 0.7]) + [
+            _f("metallic", "Metallic", "percent", 0.0),
+            _f("specular", "Specular", "percent", 1.0),
+            _f("roughness", "Roughness", "percent", ROUGH),
+            _f("brdf", "BRDF Model", "choice", 0, BRDF),
+            _f("diffuseBrdf", "Diffuse BRDF", "choice", 0, DIFFUSE_BRDF),
+            _f("edgeTint", "Edge Tint", "percent", 0.0),
+            _f("metallicMode", "Metallic Reflection", "choice", 0, METALLIC_MODE),
+            _f("ior", "IOR", "number", 1.5),
+            _f("transmission", "Transmission", "percent", 0.0),
+            _f("transmissionType", "Transmission Type", "choice", 0, TRANSMISSION_TYPE),
+            _f("dispersion_coefficient_B", "Dispersion", "number", 0.0),
+            _f("dispersionMode", "Dispersion Mode", "choice", 0, DISPERSION),
+            _f("coating", "Coating", "percent", 0.0),
+            _f("coatingRoughness", "Coating Roughness", "percent", ROUGH),
+            _f("coatingIor", "Coating IOR", "number", 1.5),
+        ] + _film() + _sheen() + [
+            _f("fake_shadows", "Fake Shadows", "check", False),
+            _f("hasCaustics", "Allow Caustics", "check", False),
+        ] + _common(),
+    },
+    "diffuse": {
+        "label": "Octane Diffuse", "nt": "NT_MAT_DIFFUSE", "pin": "diffuse",
+        "color": [0.7, 0.7, 0.7],
+        "fields": _colour("Diffuse", [0.7, 0.7, 0.7]) + [
+            _f("roughness", "Roughness", "percent", 0.0),
+            _f("diffuseBrdf", "Diffuse BRDF", "choice", 0, DIFFUSE_BRDF),
+            _f("shadowCatcher", "Shadow Catcher", "check", False),
+        ] + _common(),
+    },
+    "glossy": {
+        "label": "Octane Glossy", "nt": "NT_MAT_GLOSSY", "pin": "diffuse",
+        "color": [0.7, 0.7, 0.7],
+        "fields": _colour("Diffuse", [0.7, 0.7, 0.7]) + [
+            _f("specular", "Specular", "percent", 1.0),
+            _f("roughness", "Roughness", "percent", ROUGH),
+            _f("brdf", "BRDF Model", "choice", 0, BRDF_WARD),
+            _f("diffuseBrdf", "Diffuse BRDF", "choice", 0, DIFFUSE_BRDF),
+            _f("ior", "IOR", "number", 1.3),
+        ] + _film() + _sheen() + [
+            _f("hasCaustics", "Allow Caustics", "check", False),
+        ] + _common(),
+    },
+    "specular": {
+        "label": "Octane Specular", "nt": "NT_MAT_SPECULAR", "pin": "transmission",
+        "color": [1.0, 1.0, 1.0],
+        "fields": _colour("Transmission", [1.0, 1.0, 1.0]) + [
+            _f("reflection", "Reflection", "percent", 1.0),
+            _f("roughness", "Roughness", "percent", 0.0),
+            _f("brdf", "BRDF Model", "choice", 0, BRDF),
+            _f("ior", "IOR", "number", 1.5),
+            _f("dispersion_coefficient_B", "Dispersion", "number", 0.0),
+            _f("dispersionMode", "Dispersion Mode", "choice", 0, DISPERSION),
+        ] + _film() + [
+            _f("fake_shadows", "Fake Shadows", "check", False),
+            _f("thinWall", "Thin Wall", "check", False),
+            _f("refractionAlpha", "Affect Alpha", "check", False),
+            _f("hasCaustics", "Allow Caustics", "check", True),
+        ] + _common(),
+    },
+    "metallic": {
+        "label": "Octane Metallic", "nt": "NT_MAT_METAL", "pin": "diffuse",
+        "color": [0.7, 0.7, 0.7],
+        "fields": _colour("Diffuse", [0.7, 0.7, 0.7]) + [
+            _f("roughness", "Roughness", "percent", ROUGH),
+            _f("brdf", "BRDF Model", "choice", 0, BRDF_WARD),
+            _f("edgeTint", "Edge Tint", "percent", 0.0),
+            _f("metallicMode", "Metallic Reflection", "choice", 0, METALLIC_MODE),
+            _f("ior", "IOR", "number", 1.1),
+        ] + _film() + _sheen() + [
+            _f("hasCaustics", "Allow Caustics", "check", False),
+        ] + _common(),
+    },
+    "toon": {
+        "label": "Octane Toon", "nt": "NT_MAT_TOON", "pin": "diffuse",
+        "color": [0.7, 0.7, 0.7],
+        "fields": _colour("Diffuse", [0.7, 0.7, 0.7]) + [
+            _f("specular", "Specular", "percent", 0.0),
+            _f("roughness", "Roughness", "percent", 0.0),
+            _f("toonLightMode", "Toon Light Mode", "choice", 0, TOON_LIGHT),
+            _f("width", "Outline Width", "number", 0.3),
+        ] + _common(),
+    },
+    "nodes": {
+        "label": "Octane Node Tree", "nt": None, "pin": None,
+        "color": [0.6, 0.6, 0.6],
+        "fields": [
+            _f("tree", "Node Tree", "text", "",
+               hint="The Octane node tree as JSON (from a converted Modo scene, or Copy Node Tree)."),
+        ],
+    },
+}
+
+
+def kind_of(layer):
+    """'universal' ... for one of this kit's material layers, else None."""
+    if not isinstance(layer, dict) or layer.get("kit") != KIT:
+        return None
+    name = str(layer.get("kind", "")).partition(".")[2]
+    return name if name in KINDS else None
+
+
+def _value(field, v):
+    """A layer value as Octane takes it (a choice index -> Octane's number)."""
+    if field["kind"] == "choice":
+        try:
+            return field["choices"][int(v)][1]
+        except (IndexError, TypeError, ValueError):
+            return field["choices"][0][1]
+    if field["kind"] == "check":
+        return bool(v)
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return float(field["default"])
+
+
+def _differs(a, b, eps=1e-4):
+    try:
+        return any(abs(float(x) - float(y)) > eps for x, y in zip(a, b))
+    except (TypeError, ValueError):
+        return False
+
+
+def material_op(tag, mat, layer, finder=None):
+    """The service's material op for a material tag shaded by one of this
+    kit's materials (`layer`: its `kit_layers` entry; `mat`: the tag's
+    evaluated values from the snapshot), or None when the layer isn't ours
+    or holds no usable node tree."""
+    import json as _json
+    from . import ops, textures, plugin
+    name = kind_of(layer)
+    if name is None:
+        return None
+    spec = KINDS[name]
+    values = dict(layer.get("values") or {})
+    pin = ops.pin_name(tag)
+    if name == "nodes":
+        try:
+            tree = _json.loads(values.get("tree") or "")
+        except ValueError:
+            return None
+        if not isinstance(tree, dict) or not tree.get("cm"):
+            return None
+        return {"op": "material", "tag": pin, "kind": "tree", "tree": tree, "sig": plugin._sig(tree)}
+    finder = finder or textures.default()
+    out = {}
+    for f in spec["fields"]:
+        if f["kind"] == "color":
+            continue
+        out[f["key"]] = _value(f, values.get(f["key"], f["default"]))
+    rgb = _rgb(values, next(f["default"] for f in spec["fields"] if f["kind"] == "color"))
+    # a colour the texture layers above set wins over the layer's own
+    if "albedo" in mat and _differs(mat["albedo"], spec["color"]):
+        rgb = [float(c) for c in mat["albedo"]]
+    op = {"op": "material", "tag": pin, "kind": "universal", "nt": spec["nt"],
+          "colorPin": spec["pin"], "albedo": rgb, "values": out}
+    for ours, theirs in ops._TEXTURES:
+        found = finder.find(mat.get(ours))
+        if found:
+            op[theirs] = found
+    for ours, theirs in ops._OSL:
+        if mat.get(ours):
+            op[theirs] = mat[ours]
+    # a texture stack on a pin wins over the layer's own value for it
+    for pin in ("roughness", "metallic", "specular", "opacity"):
+        if op.get(pin + "Tex") or op.get(pin + "Osl"):
+            out.pop(pin, None)
+    return op
+
+
+# ------------------------------------------------------------ kit.toml
+
+
+def _toml_value(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float):
+        return repr(round(v, 6))
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(_toml_value(x) for x in v) + "]"
+    return '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def manifest_tables():
+    """The `[[material]]` and `[[menu]]` tables for kit.toml."""
+    lines = ["# Octane materials in the Shader Tree (made by `python3 -m octane_bridge.materials`",
+             "# from python/octane_bridge/materials.py; edit there).", ""]
+    for name, spec in KINDS.items():
+        lines += ["[[material]]", "name = %s" % _toml_value(name),
+                  "label = %s" % _toml_value(spec["label"]),
+                  "color = %s" % _toml_value([float(c) for c in spec["color"]]), ""]
+        for f in spec["fields"]:
+            lines += ["  [[material.field]]", "  key = %s" % _toml_value(f["key"]),
+                      "  label = %s" % _toml_value(f["label"]),
+                      "  kind = %s" % _toml_value(f["kind"])]
+            if f["kind"] == "choice":
+                lines.append("  choices = %s" % _toml_value([c[0] for c in f["choices"]]))
+            lines.append("  default = %s" % _toml_value(f["default"]))
+            if f["hint"]:
+                lines.append("  hint = %s" % _toml_value(f["hint"]))
+            lines.append("")
+    first = True
+    for name, spec in KINDS.items():
+        lines += ["[[menu]]", "path = %s" % _toml_value("Octane/Add Material/" + spec["label"][len("Octane "):])]
+        if first:
+            lines.append("separator_before = true")
+            first = False
+        lines += ["command = %s" % _toml_value("operandi.shader.create %s.%s" % (KIT, name)), ""]
+    return "\n".join(lines)
+
+
+def write_manifest(path):
+    """Put the tables into kit.toml between the marker lines."""
+    begin, end = "# --- Octane materials (begin)", "# --- Octane materials (end)"
+    with open(path) as f:
+        text = f.read()
+    block = begin + "\n" + manifest_tables().rstrip() + "\n" + end
+    if begin in text:
+        head, _, rest = text.partition(begin)
+        _, _, tail = rest.partition(end)
+        text = head + block + tail
+    else:
+        text = text.rstrip() + "\n\n" + block + "\n"
+    with open(path, "w") as f:
+        f.write(text)
+
+
+if __name__ == "__main__":
+    import os
+    write_manifest(os.path.join(os.path.dirname(__file__), "..", "..", "kit.toml"))

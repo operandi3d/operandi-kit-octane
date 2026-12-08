@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: MIT
+"""Octane's own settings pages (pages.py), the settings command and the
+render view's status line."""
+import json
+import os
+import struct
+import sys
+import tempfile
+import tomllib
+import types
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from octane_bridge import Exchange, Live, pages, viewtools  # noqa: E402
+from octane_bridge.sync import Sync  # noqa: E402
+
+KIT = os.path.join(os.path.dirname(__file__), "..", "..", "kit.toml")
+
+
+class PagesTest(unittest.TestCase):
+    def test_every_field_is_a_panel_field_and_an_argument(self):
+        with open(KIT, "rb") as f:
+            kit = tomllib.load(f)
+        panels = {p["id"]: p for p in kit["panel"]}
+        args = next(c for c in kit["python"]["command"] if c["name"] == "settings")["args"]
+        for page in pages.PAGES:
+            fields = {f["key"]: f for f in panels[page]["field"]}
+            for key, label, kind, default, _node, _pin, section in pages.FIELDS[page]:
+                self.assertIn(key, args)
+                self.assertEqual((fields[key]["kind"], fields[key]["default"]), (kind, default), key)
+
+    def test_the_passes_page(self):
+        self.assertEqual(pages.parse("passes", {"layerOn": "true", "layerId": "3",
+                                                "layerMode": "2", "cryptoBins": "8"}),
+                         {"layerOn": True, "layerId": 3, "layerMode": 2, "cryptoBins": 8})
+        self.assertEqual(pages.parse("passes", {"layerMode": "hide from camera"})["layerMode"], 3)
+        with self.assertRaises(ValueError):
+            pages.parse("passes", {"layerMode": "7"})
+        ops = pages.node_ops({"passes": {"layerOn": True, "layerId": 2}})
+        layer = ops["RenderLayer"]
+        self.assertEqual((layer["nt"], layer["rtPin"]), ("NT_RENDER_LAYER", "renderLayer"))
+        self.assertEqual((layer["pins"]["enabled"], layer["pins"]["layerId"]), (True, 2))
+        self.assertNotIn("nt", ops["Render AOVs"])
+        self.assertEqual(pages.describe("passes", {"passes": {"layerMode": 1}}),
+                         "Mode Hide Inactive Layers")
+        with open(KIT, "rb") as f:
+            kit = tomllib.load(f)
+        field = next(f for p in kit["panel"] if p["id"] == "passes" for f in p["field"]
+                     if f["key"] == "layerMode")
+        self.assertEqual(tuple(field["choices"]), pages.CHOICES["layerMode"])
+
+    def test_values_are_parsed_and_checked(self):
+        self.assertEqual(pages.parse("kernel", {"diffuseDepth": "4", "adaptive": "true",
+                                                "giClamp": "10", "other": "x"}),
+                         {"diffuseDepth": 4, "adaptive": True, "giClamp": 10.0})
+        with self.assertRaises(ValueError):
+            pages.parse("kernel", {"diffuseDepth": "deep"})
+
+    def test_node_ops_cover_every_node(self):
+        ops = pages.node_ops({"imager": {"exposure": 2.0}})
+        self.assertEqual(sorted(ops), ["Environment", "Imager", "Kernel", "Postproc", "Render AOVs",
+                                       "RenderLayer"])
+        self.assertEqual(ops["Imager"]["pins"]["exposure"], 2.0)
+        self.assertEqual((ops["Imager"]["nt"], ops["Imager"]["rtPin"]), ("NT_IMAGER_CAMERA", "imager"))
+        self.assertNotIn("nt", ops["Kernel"])
+        self.assertEqual(ops["Kernel"]["pins"]["maxDiffuseDepth|diffusedepth"], 8)
+
+    def test_store_falls_back_to_a_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = pages.Store(tmp)
+            store.save(None, {"kernel": {"diffuseDepth": 3}})
+            self.assertEqual(store.load(None), {"kernel": {"diffuseDepth": 3}})
+            tags = {}
+            store = pages.Store(tmp, lambda c, t: tags.get((c, t)), lambda c, t, v: tags.__setitem__((c, t), v))
+            store.save("cam", {"imager": {"exposure": 2.0, "junk": 1}})
+            self.assertEqual(store.load("cam"), {"imager": {"exposure": 2.0}})
+
+
+class SyncNodePinsTest(unittest.TestCase):
+    def test_only_changed_nodes_go_out_and_follow_a_new_kernel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sync = Sync(Exchange(tmp))
+            out = []
+            sync._node_ops(out)
+            self.assertEqual(out, [])          # Octane's defaults: nothing to send
+            sync.node_values = {"kernel": {"diffuseDepth": 4}}
+            sync._node_ops(out)
+            self.assertEqual([o["node"] for o in out], ["Kernel"])
+            out = []
+            sync._node_ops(out)
+            self.assertEqual(out, [])
+            sync.kernel = "directlighting"
+            sync._node_ops(out)
+            self.assertEqual([o["node"] for o in out], ["Kernel"])
+            # back to the defaults: sent once more, as the node has other values
+            sync.node_values = {}
+            out = []
+            sync._node_ops(out)
+            self.assertEqual(out[0]["pins"]["maxDiffuseDepth|diffusedepth"], 8)
+            sync.forget()
+            self.assertEqual(sync.kernel, "directlighting")
+
+
+class SettingsCommandTest(unittest.TestCase):
+    def setUp(self):
+        self.panel = {}
+        self.ran = []
+        fake = types.ModuleType("operandi")
+        fake.CommandError = type("CommandError", (Exception,), {})
+        fake.panel_set = lambda panel, key, value: self.panel.__setitem__((panel, key), value)
+        fake.run = lambda cmd, **a: self.ran.append((cmd, a))
+        self._old = sys.modules.get("operandi")
+        sys.modules["operandi"] = fake
+        import octane_bridge as kit
+        self.kit = kit
+        self.tmp = tempfile.TemporaryDirectory()
+        kit._live = Live(None, Exchange(self.tmp.name))
+        kit._settings = None
+        kit._timer = object()
+
+    def tearDown(self):
+        self.kit._live = None
+        self.kit._settings = None
+        self.kit._timer = None
+        if self._old is None:
+            sys.modules.pop("operandi", None)
+        else:
+            sys.modules["operandi"] = self._old
+        self.tmp.cleanup()
+
+    def sent(self):
+        ex = self.kit._live.exchange
+        out = []
+        for name in sorted(os.listdir(ex.inbox)):
+            with open(os.path.join(ex.inbox, name)) as f:
+                out += json.load(f)["ops"]
+        return out
+
+    def test_apply_sends_and_keeps_the_page(self):
+        kit = self.kit
+        kit.settings("imager", "apply", exposure="2.5", aces="true", denoise="false")
+        ops = [o for o in self.sent() if o["op"] == "nodepins"]
+        imager = [o for o in ops if o["node"] == "Imager"][-1]
+        self.assertEqual((imager["pins"]["exposure"], imager["pins"]["acesToneMapping"]), (2.5, True))
+        self.assertIn("Exposure 2.5", self.panel[("octane_bridge.imager", "status")])
+        with open(os.path.join(kit._live.exchange.root, "settings.json")) as f:
+            self.assertEqual(json.load(f)["imager"]["exposure"], 2.5)
+        kit.settings("imager", "reset")
+        self.assertEqual(self.panel[("octane_bridge.imager", "status")], "Octane's defaults")
+
+    def test_open_shows_the_panel(self):
+        self.kit.settings("kernel", "open")
+        self.assertEqual(self.ran, [("layout.window", {"hash": "kit.octane_bridge.kernel"})])
+        self.assertEqual(self.panel[("octane_bridge.kernel", "diffuseDepth")], 8)
+
+    def test_bad_values_are_refused(self):
+        with self.assertRaises(Exception):
+            self.kit.settings("kernel", "apply", diffuseDepth="deep")
+        with self.assertRaises(Exception):
+            self.kit.settings("lights")
+
+
+class StatusLineTest(unittest.TestCase):
+    def test_the_line_reads_like_octanes(self):
+        status = {"spp": 256, "maxSpp": 256, "width": 960, "height": 540, "paused": False,
+                  "stats": {"samplesPerSecond": 1.5e6, "renderTime": 3.2, "estimatedTime": 3.4,
+                            "devices": [{"used": 3499.8, "total": 65536}],
+                            "meshes": 11, "triangles": 13328}}
+        line = viewtools.status_line(status, "Beauty")
+        self.assertEqual(line, {"viewing": "Beauty", "state": "Complete (256)", "msps": "1.50",
+                                "time": "00:00:03 / 00:00:03", "vram": "3.42 / 64.00 GB",
+                                "meshes": 11, "tris": 13328, "res": "960 x 540"})
+        self.assertEqual(viewtools.status_line({"spp": 10, "maxSpp": 256})["state"], "10 / 256")
+        self.assertEqual(viewtools.status_line({}), {"viewing": "Beauty"})
+
+
+class DisplayTest(unittest.TestCase):
+    """The view's picture: Octane's frame while current, else black with play."""
+
+    def test_frame_or_idle(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "out"))
+            with open(os.path.join(root, "out", "frame.png"), "wb") as f:
+                f.write(b"octane frame")
+            shown = os.path.join(root, "ui", "frame.png")
+            status = {"frameGen": 5, "width": 1920, "height": 1080}
+            self.assertFalse(viewtools.frame_current(status, False, True, 5))   # live off
+            self.assertFalse(viewtools.frame_current(status, True, False, 5))   # no service
+            self.assertFalse(viewtools.frame_current(status, True, True, 6))    # an older scene's frame
+            self.assertTrue(viewtools.frame_current(status, True, True, 5))
+            self.assertTrue(viewtools.write_display(root, False, status))
+            with open(shown, "rb") as f:
+                idle = f.read()
+            self.assertEqual(idle[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", idle[16:24]), (960, 540))
+            self.assertEqual(viewtools.png_pixel(shown, 0.1, 0.1), (0, 0, 0))
+            self.assertGreater(viewtools.png_pixel(shown, 0.5, 0.5)[0], 128)   # the triangle
+            self.assertFalse(viewtools.write_display(root, False, status))      # unchanged
+            self.assertTrue(viewtools.write_display(root, True, status))
+            with open(shown, "rb") as f:
+                self.assertEqual(f.read(), b"octane frame")
+            self.assertFalse(viewtools.write_display(root, True, status))
+
+    def test_turning_the_link_off_shows_idle(self):
+        fake = types.ModuleType("operandi")
+        fake.CommandError = type("CommandError", (Exception,), {})
+        old = sys.modules.get("operandi")
+        sys.modules["operandi"] = fake
+        import octane_bridge as kit
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                kit._live = Live(None, Exchange(tmp))
+                kit.stop()
+                self.assertEqual(viewtools.png_pixel(os.path.join(tmp, "ui", "frame.png"), 0.1, 0.1), (0, 0, 0))
+        finally:
+            kit._live = None
+            if old is None:
+                sys.modules.pop("operandi", None)
+            else:
+                sys.modules["operandi"] = old
+
+
+if __name__ == "__main__":
+    unittest.main()

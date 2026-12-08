@@ -61,11 +61,56 @@ def write_passes(root, passes):
     return True
 
 
+def _clock(seconds):
+    try:
+        s = int(round(float(seconds)))
+    except (TypeError, ValueError):
+        return None
+    return "%02d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60)
+
+
+def status_line(status, shown_pass=None):
+    """The render view's status line from status.json: what it shows, how
+    far the frame is, speed, time, graphics memory, geometry and size."""
+    st = status or {}
+    stats = st.get("stats") or {}
+    line = {"viewing": shown_pass or "Beauty"}
+    spp, top = st.get("spp"), st.get("maxSpp")
+    if spp is not None:
+        if st.get("paused"):
+            line["state"] = "Paused (%d)" % spp
+        elif top and spp >= top:
+            line["state"] = "Complete (%d)" % spp
+        else:
+            line["state"] = "%d / %d" % (spp, top) if top else str(spp)
+    sps = stats.get("samplesPerSecond")
+    if sps is not None:
+        line["msps"] = "%.2f" % (float(sps) / 1e6)
+    t, left = _clock(stats.get("renderTime")), _clock(stats.get("estimatedTime"))
+    if t:
+        line["time"] = "%s / %s" % (t, left) if left else t
+    devices = stats.get("devices") or []
+    used = sum(d.get("used") or 0 for d in devices)
+    total = sum(d.get("total") or 0 for d in devices)
+    if total:
+        # Octane reports device memory in MB (getMemoryUsage)
+        line["vram"] = "%.2f / %.2f GB" % (used / 1024.0, total / 1024.0)
+    if stats.get("meshes") is not None:
+        line["meshes"] = stats["meshes"]
+    if stats.get("triangles") is not None:
+        line["tris"] = stats["triangles"]
+    if st.get("width") and st.get("height"):
+        line["res"] = "%d x %d" % (st["width"], st["height"])
+    return line
+
+
 def write_view(root, status, state):
     """ui/view.json: the service's status.json with the kit's own state
-    (live, anim, scale, pass, clay) on top, the view's info file."""
+    (live, anim, scale, pass, clay) on top, the view's info file, and the
+    status line under "line"."""
     doc = dict(status or {})
     doc.update(state)
+    doc["line"] = status_line(status, state.get("pass"))
     text = json.dumps(doc, sort_keys=True)
     path = os.path.join(ui_dir(root), "view.json")
     try:
@@ -75,6 +120,121 @@ def write_view(root, status, state):
     except OSError:
         pass
     write_atomic(path, text)
+    return True
+
+
+# -- the picture the view shows ---------------------------------------------------
+#
+# The view reads ui/frame.png, not Octane's out/frame.png: a copy of
+# Octane's frame while it belongs to the live scene, else a black picture
+# with a play symbol (live link off, the service gone, or a frame from
+# before this session's scene arrived). Octane's last picture of another
+# scene is never shown as if it were this one.
+
+IDLE_SIDE = 960
+
+
+def _png(width, height, rows):
+    """An 8-bit grey PNG from `rows` (bytes, one per line)."""
+    def chunk(kind, body):
+        return (struct.pack(">I", len(body)) + kind + body
+                + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff))
+    raw = b"".join(b"\x00" + r for r in rows)
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def idle_png(width=960, height=540):
+    """Black, with a play symbol (a ring and a triangle) in the middle, as
+    icons/play_big.svg draws it. Only the symbol's square is worked out
+    pixel by pixel (2 x 2 samples a pixel), the rest is plain black."""
+    width, height = max(16, int(width)), max(16, int(height))
+    r = max(8.0, min(width, height) * 0.09)        # the ring's radius
+    cx, cy = width / 2.0, height / 2.0
+    ring = max(1.5, r * 0.06)
+    # the triangle of the icon (20 x 20 box, centre 10, 10), scaled to r
+    k = r / 9.2
+    tri = [(cx + (x - 10) * k, cy + (y - 10) * k) for x, y in ((8, 6.2), (14.2, 10), (8, 13.8))]
+
+    def inside_tri(x, y):
+        (x1, y1), (x2, y2), (x3, y3) = tri
+        d1 = (x - x2) * (y1 - y2) - (x1 - x2) * (y - y2)
+        d2 = (x - x3) * (y2 - y3) - (x2 - x3) * (y - y3)
+        d3 = (x - x1) * (y3 - y1) - (x3 - x1) * (y - y1)
+        return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
+
+    x0, x1 = int(cx - r - ring - 2), int(cx + r + ring + 3)
+    y0, y1 = int(cy - r - ring - 2), int(cy + r + ring + 3)
+    black = bytes(width)
+    rows = []
+    for y in range(height):
+        if y < y0 or y >= y1:
+            rows.append(black)
+            continue
+        line = bytearray(width)
+        for x in range(max(0, x0), min(width, x1)):
+            hit = 0
+            for sx, sy in ((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)):
+                px, py = x + sx, y + sy
+                d = math.hypot(px - cx, py - cy)
+                if abs(d - r) <= ring / 2.0 or inside_tri(px, py):
+                    hit += 1
+            line[x] = 232 * hit // 4
+        rows.append(bytes(line))
+    return _png(width, height, rows)
+
+
+def idle_size(status):
+    """The idle picture's size: the shape Octane last rendered, its longer
+    side IDLE_SIDE; 16:9 when nothing is known."""
+    st = status or {}
+    w, h = st.get("width") or 0, st.get("height") or 0
+    if w <= 0 or h <= 0:
+        return IDLE_SIDE, IDLE_SIDE * 9 // 16
+    f = IDLE_SIDE / float(max(w, h))
+    return max(16, int(w * f)), max(16, int(h * f))
+
+
+def frame_current(status, live, alive, since_gen):
+    """True when Octane's frame belongs to the live scene: the live link is
+    on, the service runs, and the frame was saved after the batch that
+    started this session (since_gen)."""
+    if not live or not alive or not status:
+        return False
+    return (status.get("frameGen") or 0) >= (since_gen or 0)
+
+
+def write_display(root, current, status=None):
+    """ui/frame.png: Octane's frame when `current`, else the idle picture.
+    Copies only when Octane's frame changed; returns True when it wrote."""
+    target = os.path.join(ui_dir(root), "frame.png")
+    stamp = os.path.join(ui_dir(root), "frame.src")
+    src = os.path.join(root, "out", "frame.png")
+    if current:
+        try:
+            mark = "frame %s %s" % (os.path.getmtime(src), os.path.getsize(src))
+        except OSError:
+            return False
+    else:
+        w, h = idle_size(status)
+        mark = "idle %dx%d" % (w, h)
+    try:
+        with open(stamp) as f:
+            if f.read() == mark and os.path.isfile(target):
+                return False
+    except OSError:
+        pass
+    if current:
+        try:
+            with open(src, "rb") as f:
+                data = f.read()
+        except OSError:
+            return False
+    else:
+        data = idle_png(w, h)
+    write_atomic(target, data)
+    write_atomic(stamp, mark)
     return True
 
 

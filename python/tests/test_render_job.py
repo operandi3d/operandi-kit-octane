@@ -82,11 +82,15 @@ class RenderJobTests(unittest.TestCase):
 class LaunchTests(unittest.TestCase):
     def test_the_command_line_runs_the_kits_start_script(self):
         script = octane_app.start_script()
-        self.assertTrue(script and script.endswith("qkLiveBridge_start.lua"))
+        self.assertTrue(script and script.endswith("OperandiLiveBridge_start.lua"))
+        # the kit's own service goes along (a --script can't find its folder)
+        service = ["-a", os.path.join(os.path.dirname(script), "OperandiLiveBridge_service.lua")]
         self.assertEqual(octane_app.command("/Applications/Octane X.app", script, False),
-                         ["open", "-a", "/Applications/Octane X.app", "--args", "--script", script])
+                         ["open", "-a", "/Applications/Octane X.app", "--args", "--script", script]
+                         + service)
         self.assertEqual(octane_app.command("/opt/octane/octane", script, True),
-                         ["/opt/octane/octane", "--no-gui", "--script", script, "-a", "headless"])
+                         ["/opt/octane/octane", "--no-gui", "--script", script, "-a", "headless"]
+                         + service)
 
     def test_a_missing_program_is_said(self):
         tmp = tempfile.TemporaryDirectory()

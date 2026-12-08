@@ -18,10 +18,10 @@ Licences: `LICENSE` (MIT) and `DEPENDENCIES.md`.
 on, start the service in Octane, then `octane_bridge.live on:true`. Every
 0.1 s the live link reads `operandi.scene_snapshot()` (render camera,
 materials, environment, meshes with their revision) and sends what changed.
-The camera follows the 3D view (`operandi.view_camera()`) while you
-navigate, at the render's width and the view's aspect; in Camera view, or
-with `octane_bridge.camera source:render`, Octane renders through the
-render camera instead.
+Octane renders through the scene's render camera. With
+`octane_bridge.camera source:view` (the panel's "Camera Follows 3D View")
+it follows the 3D view (`operandi.view_camera()`) while you navigate, at
+the render's width and the view's aspect.
 
 Replicators become Octane scatters (the source mesh once, a matrix per
 copy), Mesh Instances share one Octane mesh, and a shader's Visible to
@@ -30,7 +30,7 @@ deformers and animation are rendered as they evaluate at the current
 frame; subdivision is baked at its render level.
 
 **Starting Octane.** Kits > Octane > Start Octane (`octane_bridge.launch`)
-starts Octane Standalone with the kit's own `qkLiveBridge_start.lua`, so
+starts Octane Standalone with the kit's own `OperandiLiveBridge_start.lua`, so
 the service runs without the Script menu; Start Octane Without Window
 runs it headless (the render view still shows the picture) and Quit
 Octane ends that one. The newest Octane in the usual places is used, or
@@ -57,7 +57,11 @@ File apply with Apply Colour (`octane_bridge.color`).
 Animation Live On) samples the scene's time range into Octane's
 animators: scrubbing and playing then send only the time. An edit clears
 the animators, Octane follows it live, and the range is sampled again
-once the edits rest for a second. `octane_bridge.motionblur shutter:0.5
+once the edits rest for a second. Material values (base colour,
+roughness, metallic, specular, opacity; not the ones an image or OSL
+shader drives), light colours and visibility go along: a mesh hidden for
+part of the range stays in Octane behind a visibility switch, and a time
+change then only flips the switch. `octane_bridge.motionblur shutter:0.5
 alignment:center` turns on motion blur; without Animation Live the
 moments around the current frame are sampled for it.
 `octane_bridge.export path:<file.orbx> animation:true` packs an animated
@@ -69,12 +73,14 @@ Lights and environment go along: area, point, spot, directional,
 cylinder and photometric lights become Octane lights (an area light an
 analytic quad or disk, a spot a volumetric spotlight, a directional light
 Octane's directional light), portals portals. Mesh and dome lights aren't
-sent yet. The environment is its image when it has one, Physically-based
-Daylight becomes Octane's daylight with the sun light's direction, and
-the other Environment Materials one colour all round (a gradient is
-averaged; Octane has no gradient environment). The colour environment and
-the daylight's sun need the service 0.8.11 from this folder: run
-qkLiveBridge_start again in Octane after updating.
+sent yet. The environment is its image when it has one;
+Physically-based Daylight becomes Octane's daylight with the sun light's
+direction, the haze as turbidity, the sun disc's size and the ground's
+colour, and its sun light isn't sent a second time. A Constant
+environment is one colour all round; the gradients (2 and 4 Color,
+Overcast) go as an OSL texture with Operandi's own gradient, or as their
+mean colour should Octane not compile it (provisional: the gradient's
+orientation in Octane is still to be checked). Needs the service 0.8.15.
 
 Operandi's own procedural textures (Checker, Grid, Dots, Noise, Cellular,
 Wood, Ripples, Weave, Gabor, Poisson Cells), layer blends, gradients and
@@ -113,12 +119,27 @@ the Octane Render view shows it (see below).
 | `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
 | `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |
 | `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
-| `octane_bridge.camera source:view\|render` | camera follows the 3D view (default) or is the render camera; also the panel's "Camera Follows 3D View" |
+| `octane_bridge.camera source:view\|render` | camera follows the 3D view or is the render camera (default); also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.pick mode:object\|material\|focus\|whitebalance x: y:` | the render view's pickers (0..1 from the top left) |
 | `octane_bridge.scale value:-1280\|0.5\|...` | preview size: -n fits the longer side into n pixels, a fraction scales the render size |
 | `octane_bridge.clay value:normal\|clay\|color` | Octane's clay mode |
+| `octane_bridge.kernel type:pathtracing\|directlighting\|photontracing\|pmc\|info samples:<n>` | Octane's kernel and its sample limit (also the render view's Kernel list) |
+| `octane_bridge.saveImage path: when:now\|done fmt:` | saves Octane's picture (the panel's Image File when no path) |
+| `octane_bridge.selftest` | checks in Octane that what the live link sent arrived; the answer comes as lines and in the status |
 | `octane_bridge.status` | service, link state, picture path |
+
+## Textures
+
+Only image files that exist and are not empty go to Octane: Octane stops
+at a dialog for a missing file and crashes on an empty one (cloud storage
+keeps 0-byte placeholders for online-only files). A path that doesn't
+work is looked for again: replacements from `path_map.json` in the bridge
+folder (`{"D:/Textures": "/Volumes/Data/Textures"}`, the longest prefix
+wins), the part from "Dropbox/" on under the home folder, and the file
+name in the folders listed under `"search"` in `path_map.json`. What
+isn't found is named in the panel's status line; the material goes
+without it.
 
 ## Render view
 
@@ -132,7 +153,7 @@ Live, Pause and Animation Live (drawn pressed while on), Sync, the
 preview size (Fit 960/1280/1920, 25/50/100 %), the pass, the clay mode,
 the four pickers (object selects the item, material names its material,
 focus sets the focus distance, white balance makes the clicked pixel
-neutral), Export ORBX and Status. The pickers cast a ray through the
+neutral), the kernel, Export ORBX, Save Image, Self Test and Status. The pickers cast a ray through the
 camera the bridge sent against the scene's meshes, as qkLiveBridge's
 picker.py does (Replicator copies are not picked yet). The view reads
 `ui/view.json` in the bridge folder: the service's status with the kit's
@@ -141,17 +162,53 @@ state on top.
 The panel "Octane Live Bridge" groups its buttons and fields by Octane,
 Live, Render, Animation and Colour, with the same icons.
 
+The picture is Octane's frame only while it belongs to the scene: with the
+live link off, the Octane service gone, or before the first frame of this
+session's scene has arrived, the view is black with a play symbol instead
+of Octane's last picture (perhaps of another scene). Live in the tool row
+starts it. The kit keeps that picture in `ui/frame.png`, a copy of
+`out/frame.png` while it is current.
+
+The line under the picture reads like Octane's own: what is shown, how far
+the frame is (Complete (256) once it has all its samples), mega-samples
+per second, time and time left, graphics memory used and in all, meshes,
+triangles and the size Octane renders at.
+
+**Octane settings.** Three buttons in the tool row open a panel each for
+Octane's own settings that Operandi's scene has no place for:
+
+- **Kernel:** diffuse, specular and scatter depth, GI clamp, ray epsilon,
+  filter size, AO distance (direct lighting), alpha shadows, alpha
+  channel, keep environment, adaptive sampling.
+- **Camera Imager:** exposure, hotpixel removal, vignetting, saturation,
+  ACES tone mapping, highlight compression, clip to white, neutral
+  response, gamma, the denoiser, and post processing (cutoff, bloom,
+  glare). White balance comes from the picker; OCIO and the LUT from the
+  Colour section of the main panel.
+- **Environment:** importance sampling, cast photons.
+
+Apply sends the page and keeps it with the scene (on the render camera,
+like the comps); Octane Defaults goes back. The defaults are Octane's
+own: a node is only touched once one of its values differs, so a kernel
+keeps its own depths until you change them. Kernel type and samples stay
+in the tool row. Needs the service 0.8.16, which also gives the render
+target its camera imager (before, OCIO, the LUT and the white balance
+picker had no imager to work on).
+
 ## Folder
 
 | Path | What |
 |---|---|
 | `kit.toml` | manifest (API 2: Python part, commands, bridge folder permission) |
 | `python/octane_bridge/__init__.py` | the kit module: start/stop and the commands |
-| `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes and the files it reads |
+| `python/octane_bridge/textures.py` | finding image files (`path_map.json`), what's missing |
+| `python/octane_bridge/checkup.py` | the self test's report |
+| `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes, status line and the files it reads |
+| `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, environment) and where they are kept |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/qkLiveBridge_service.lua` | the Octane side: reads batches, keeps the "qkLB ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker) |
-| `octane/qkLiveBridge_start.lua` | starts the service in the open Octane project |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset) |
+| `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
 | `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |
 | `python/octane_bridge/ops.py` | camera, film, material, environment ops from a snapshot |
@@ -163,8 +220,8 @@ Live, Render, Animation and Colour, with the same icons.
 
 1. In Octane, Preferences: set the Scripts path to this kit's `octane`
    folder. Restart Octane once.
-2. **Script > qkLiveBridge_start**. It places a hidden service node in the
-   project and starts rendering "qkLB Render Target". Run it again after
+2. **Script > OperandiLiveBridge_start**. It places a hidden service node in the
+   project and starts rendering "Operandi Render Target". Run it again after
    opening another Octane project.
 
 Each user needs their own Octane licence. The kit uses only Octane's Lua
@@ -179,28 +236,101 @@ camera's back, horizontal `fov`, `lens_shift`, `focus_distance`, `dof`,
 specular, opacity and image files), the first environment image, and every
 mesh with `id`, `visible`, `world` and `revision`.
 `scene_snapshot(geometry=[ids])` adds points, polygons, tags, UVs and
-normals per polygon corner for those meshes. `Sync` also takes the
+normals per polygon corner for those meshes. It also carries the
+lights, Replicators (`scatters`), Render Outputs and the time range;
+`scene_snapshot(time=…)` reads another moment. `Sync` also takes the
 physical camera form (`focal_length`, `aperture`, `film_fit`), which
 `tools/push_test_scene.py` uses.
 
-Not in the snapshot yet: lights, replicators as instances, animation and
-motion blur; the Octane service already handles them.
+## Scenes from Octane's plug-in
+
+A `.lxo` made with Octane's own plug-in for the reference opens in
+Operandi with what the plug-in stored in it: Operandi's LXO import keeps
+the records it has no item for, and `scene_snapshot(lxo=True)` hands them
+to the kit (a snapshot carries only a short `lxo_kept` summary, so the
+live link reads them once per scene). `plugin.py` turns them into the
+same ops qkLiveBridge built from the plug-in inside the reference:
+
+- **Materials:** a tag's topmost Octane material in the Shader Tree
+  (`material.octaneRenderer` under a mask for that tag, or for all tags)
+  becomes the Octane node tree linked into it, node by node with its
+  values (the service's `buildTree`, as for qkLiveBridge). Tags without
+  one keep Operandi's own material.
+- **Kernel:** its type (`oc_kernel`) and values, the light ID masks.
+- **Camera:** its type (thin lens, panoramic, baking, OSL, universal,
+  realistic lens) with the lens, imager and post-processing values; the
+  f-stop, focus, clipping and film offset stay Operandi's while the
+  plug-in's "use Modo ..." switches are on. Node trees linked into the
+  camera (post volume, distortion, aperture) and the custom LUT.
+- **Environment:** daylight, texture or planetary with its values and
+  light pass mask, node trees linked into it; a texture environment
+  without a linked texture takes its image map, else the mean of its
+  environment material's colours (as qkLiveBridge did).
+- **Render passes:** the plug-in's pass switches (over Operandi's Render
+  Outputs).
+- **Meshes and instances:** Octane subdivision level and the object
+  layer (visibility switches, layer and baking group, random seed, custom
+  AOV, light pass mask).
+
+Enum channels are stored by name in the file; `plugin_channels.json`
+(written by `tools/make_plugin_channels.py` from a dump of the plug-in's
+channel definitions) gives their numbers.
+
+Also translated: the plug-in's lights (Octane light switch, analytic and
+toon lights, emission and spot pins, light pass ids, the Octane tree on a
+light material's colour), ORBX proxies on meshes (delay, speed, custom
+time range), the render layer (`RL_*`), the info passes' settings
+(`RP_*`), the clay mode, a visible environment (`oc_environmentUse`
+Visible) and the camera's own aperture, focus and lens shift when its
+"use Modo's ..." switches are off.
+
+Not translated yet: part and selection-set masks, item masks and Shader
+Tree layer stacks, Modo materials under a mask beside an Octane one, keyed
+(animated) plug-in values and gradients' tangents (keys are read as
+straight lines), values driven by non-Octane nodes (math, rigs: the saved
+value is used), render pass groups' values, AOV output graphs (the AOV
+node types are found, but no graph is built from them), volumes, the
+mesh's smoothing angle and vertex welding (Operandi's normals are used),
+motion blur switches of meshes and Replicators, and the plug-in's own XML
+channels (node graph, OSL projection XML).
 
 ## Not ported
 
-- **plugin_compat** and everything that reads the official Modo Octane
-  plugin (Octane overrides, plugin node trees, YT Bridge): that data comes
-  from OTOY's plugin and is not ours to ship; Operandi has no such plugin.
-- **The native Alembic writer** (Modo SDK plug-in): deformed meshes over
-  time will go through Operandi's own `operandi-alembic` instead.
-- **Render View and Compositor** as their own Qt UI: kits describe forms
-  and views (KIT-4), so the view's tool row is declared in `kit.toml`.
-  Not there yet: Lock, A/B compare, the stats overlay over the picture,
-  the big play button and the Kernel/Camera/Environment popovers.
+- **plugin_compat** (qkOctaneCompat, which stands in for the plug-in in
+  the reference) and YT Bridge: the kit reads the plug-in's data from the
+  scene file instead (above).
 - **The Modo procedural OSL shaders**: their patterns come from a third-party
-  re-creation of Modo's textures; for Operandi they'll be generated from
-  Operandi's own procedural textures instead.
+  re-creation of Modo's textures; Operandi writes OSL from its own
+  procedural textures instead (`shader_osl`).
+- **Shader Tree stacks** (a prototype in qkLiveBridge, off by default) and
+  frames with their own time (made for another Modo kit).
+- **The compositor's own window** (timeline, masks, track mattes,
+  offline compositing): the comps are built and shown through the panel
+  and the render view; a layer editor of its own needs more from kit
+  views than they have.
 
-Lights, replicators, animation, motion blur, render passes and ORBX export
-from Operandi follow on top of API 2; the Octane service already handles
-them.
+## Needs Operandi
+
+What the kit can't do yet because Operandi doesn't give it the data or
+the UI (each would be an addition to Operandi's kit API):
+
+- **Mesh lights and the dome light**: the snapshot has no emission on
+  materials and no dome light values.
+- **More vertex maps**: only the first UV map and the normals are in the
+  snapshot; further UV sets, colour and weight maps (Octane's colour and
+  float attributes) need them in `scene_snapshot(geometry=…)`.
+- **Deformed meshes as Alembic with subframes**: today a bending mesh is an
+  OBJ per sample; an Alembic writer for kits (or a query that writes one
+  through `operandi-alembic`) would make long ranges far smaller.
+- **Textures next to the scene**: the snapshot doesn't name the scene's
+  file or project folder, so the search can't look beside it.
+- **Visible to Camera off** for the environment, a **visible environment**
+  separate from the lighting one, and
+  **light-linking masks**: Operandi's environments and lights have no such
+  settings yet.
+- **The render view's overlays**: Lock, A/B compare, the stats over the
+  picture and the big play button need kit views to draw over the picture
+  and keep a second picture.
+- **Animated image sequences and OSL parameters over time**: the snapshot
+  names a texture's file, not its frame, and OSL textures have no
+  animated inputs yet.

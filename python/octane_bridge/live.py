@@ -5,6 +5,7 @@ asks again for the geometry of meshes whose revision changed, and sends one
 batch when the service took the last one. The flow of qkLiveBridge's
 engine.py tick; `scene` is any object with snapshot(geometry=None), so the
 tests run without Operandi."""
+import copy
 import time
 
 from . import timeline as animation
@@ -16,6 +17,14 @@ from .sync import Sync
 ACK_TIMEOUT = 5.0
 # Seconds edits must rest before the animation is sampled again.
 REBAKE_AFTER = 1.0
+# The full scene snapshot evaluates the scene at render quality on
+# Operandi's turn: read it at most every FULL_EVERY seconds, and at most
+# about 1/FULL_SHARE of the time (a snapshot that took 50 ms waits 0.5 s
+# for the next one with FULL_SHARE 10). In between, a tick only follows
+# the 3D view's camera (operandi.view_camera, cheap).
+FULL_EVERY = 0.5
+FULL_SHARE = 10.0
+FULL_MAX_WAIT = 5.0
 
 
 def merge_geometry(snap, extra):
@@ -39,6 +48,8 @@ def follow_view(snap, view):
     snap["camera"] = view
     aspect = float(view.get("aspect") or 0.0)
     if aspect > 0.0:
+        # a very thin view would ask for a frame many times the render's size
+        aspect = min(8.0, max(0.125, aspect))
         render = dict(snap.get("render") or {})
         width = int(render.get("width", 1920))
         render["height"] = max(16, int(round(width / aspect / 2.0)) * 2)
@@ -67,6 +78,11 @@ class Live:
         # A focus distance picked in the render view (metres along the
         # camera's axis), over the camera's own until the kit restarts.
         self.focus = None
+        # The last full snapshot (geometry merged in) and when to read the
+        # next one; ticks in between only move the camera.
+        self.full = None
+        self.next_full = 0.0
+        self.snapshot_cost = 0.0
 
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
@@ -86,6 +102,13 @@ class Live:
             follow_view(snap, self.view())
         if self.focus is not None and snap.get("camera"):
             snap["camera"] = dict(snap["camera"], focus_distance=self.focus)
+        if self.sync.wants_plugin(snap):
+            # a scene from Octane's plug-in for the reference: its records once
+            try:
+                lxo = self.scene.snapshot(lxo=True).get("lxo")
+            except TypeError:       # a scene object without lxo= (tests)
+                lxo = None
+            self.sync.set_plugin(lxo, snap.get("lxo_kept"))
         need = self.sync.needs_geometry(snap)
         if need:
             merge_geometry(snap, self.scene.snapshot(geometry=need))
@@ -94,6 +117,22 @@ class Live:
     def snapshot(self):
         return self.prepare(self.scene.snapshot())
 
+    def full_snapshot(self, now=None):
+        """A full snapshot, prepared, and when the next one is due: the
+        slower the scene is to read, the longer the wait."""
+        now = time.time() if now is None else now
+        t0 = time.perf_counter()
+        snap = self.scene.snapshot()
+        self.snapshot_cost = time.perf_counter() - t0
+        snap = self.prepare(snap)
+        self.full = snap
+        self.next_full = now + min(FULL_MAX_WAIT, max(FULL_EVERY, self.snapshot_cost * FULL_SHARE))
+        return snap
+
+    def refresh(self):
+        """Read the whole scene at the next tick (a command changed it)."""
+        self.next_full = 0.0
+
     def animating(self):
         return self.anim_live or bool(self.blur and self.blur[0] > 0)
 
@@ -101,7 +140,7 @@ class Live:
         """One step; returns the gen sent, or None."""
         ex = self.exchange
         if not ex.service_alive():
-            self.note = "Octane isn't listening: in Octane, Script > qkLiveBridge_start"
+            self.note = "Octane isn't listening: in Octane, Script > OperandiLiveBridge_start"
             return None
         waiting = not ex.acknowledged() and time.time() - ex.sent_at < ACK_TIMEOUT
         if waiting and ex.sent_at:
@@ -109,7 +148,14 @@ class Live:
             return None
         self.note = "live"
         if not self.animating() and self.baked is None:
-            gen = self.sync.push(self.snapshot())
+            now = time.time()
+            if self.full is None or now >= self.next_full:
+                gen = self.sync.push(self.full_snapshot(now))
+            else:
+                # between full snapshots: the view's camera only
+                snap = self.prepare(dict(self.full, camera=copy.deepcopy(self.full.get("camera")),
+                                         render=dict(self.full.get("render") or {})))
+                gen = self.exchange.send(self.sync.collect_view(snap))
             if gen is not None:
                 self.batches += 1
             return gen
@@ -170,14 +216,24 @@ class Live:
         if self.anim_live:
             # the current time is sampled too: no new sample for it
             self.baked["sigs"][key] = sig
+        out = self.keyed_vis(anim, snap)
         if not animation.is_animated(anim):
+            return out
+        return out + [{"op": "animate", "file": animation.write(self.exchange, anim), "t": t}]
+
+    def keyed_vis(self, anim, snap):
+        """Gives the meshes whose visibility `anim` keys their switches in
+        Octane (an objects op) before the animators reach them."""
+        ids = set((anim.get("visibility") or {}).get("obj") or {})
+        if ids == self.sync.keyed_vis:
             return []
-        return [{"op": "animate", "file": animation.write(self.exchange, anim), "t": t}]
+        self.sync.set_keyed_vis(ids)
+        return self.sync.collect(self.prepare(snap))
 
     def resend(self):
         """Everything again (another Octane project, a restarted service)."""
         self.sync.forget()
-        return self.sync.push(self.snapshot())
+        return self.sync.push(self.full_snapshot())
 
     def send(self, op):
         return self.exchange.send([op])

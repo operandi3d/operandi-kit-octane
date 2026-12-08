@@ -4,7 +4,7 @@
 octane_app.py, for Operandi).
 
 Octane runs a Lua script given on its command line (--script) when it
-starts, so the kit launches it with its own octane/qkLiveBridge_start.lua,
+starts, so the kit launches it with its own octane/OperandiLiveBridge_start.lua,
 which loads the service beside it: with Octane's window, or without one
 (--no-gui), where the start script keeps Octane running until the kit
 asks it to quit (the file "quit" in the bridge folder). The picture
@@ -22,7 +22,7 @@ KIT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__fi
 
 
 def start_script():
-    path = os.path.join(KIT_ROOT, "octane", "qkLiveBridge_start.lua")
+    path = os.path.join(KIT_ROOT, "octane", "OperandiLiveBridge_start.lua")
     return path if os.path.isfile(path) else None
 
 
@@ -75,14 +75,18 @@ def running():
 
 
 def command(app, script, headless):
-    """The command line that starts Octane with the service."""
+    """The command line that starts Octane with the service. The service
+    file goes along as a script argument: a script started with --script
+    can't tell its own folder, and the start script would otherwise fall
+    back to ~/OperandiLiveBridge."""
+    service = ["-a", os.path.join(os.path.dirname(script), "OperandiLiveBridge_service.lua")]
     if app.endswith(".app"):
         if headless:
-            return [_mac_exe(app), "--no-gui", "--script", script, "-a", "headless"]
-        return ["open", "-a", app, "--args", "--script", script]
+            return [_mac_exe(app), "--no-gui", "--script", script, "-a", "headless"] + service
+        return ["open", "-a", app, "--args", "--script", script] + service
     if headless:
-        return [app, "--no-gui", "--script", script, "-a", "headless"]
-    return [app, "--script", script]
+        return [app, "--no-gui", "--script", script, "-a", "headless"] + service
+    return [app, "--script", script] + service
 
 
 def launch(exchange, headless=False, configured=""):
@@ -90,13 +94,13 @@ def launch(exchange, headless=False, configured=""):
     if exchange.service_alive():
         return "Octane is connected already"
     if running():
-        return "Octane runs without the bridge: start it from Octane's Script menu (qkLiveBridge_start)"
+        return "Octane runs without the bridge: start it from Octane's Script menu (OperandiLiveBridge_start)"
     app = find_app(configured)
     script = start_script()
     if not app:
         return "Octane not found; give its program in the panel's Octane Program"
     if not script:
-        return "octane/qkLiveBridge_start.lua is missing from the kit"
+        return "octane/OperandiLiveBridge_start.lua is missing from the kit"
     try:
         os.remove(os.path.join(exchange.root, "quit"))
     except OSError:

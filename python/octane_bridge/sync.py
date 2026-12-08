@@ -8,10 +8,15 @@ out when the set of objects or a shape changes (the service removes objects
 that are no longer listed); a moved object alone sends an `xform` op;
 camera, materials, environment and settings go out when their values
 change. The first batch starts with `reset`.
+
+Meshes whose visibility changes over the time range (`keyed_vis`, found
+when the animation is sampled) go to Octane even while hidden, behind a
+visibility switch, as in qkLiveBridge: a time change then only flips the
+switch (`visibility` op), and an animation keys it.
 """
 import json
 
-from . import objfile, ops
+from . import materials, objfile, ops, pages, plugin, textures
 
 
 def _sig(value):
@@ -23,12 +28,24 @@ class Sync:
         self.exchange = exchange
         self.scale = scale
         self.max_samples = max_samples
+        self.kernel = None        # Octane's kernel type (ops.KERNELS), None: path tracing
+        self.node_values = {}     # the settings pages' values (pages.py), page -> {key: value}
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
         self.xforms = {}          # id -> matrix
         self.mesh_keys = {}       # id -> (shape signature, key, file)
         self.by_revision = {}     # shape signature -> (key, file): instances share one
+        self.mesh_tags = {}       # id -> material tags of its geometry (once read)
+        self.keyed_vis = set()    # mesh ids (str) whose visibility is animated
+        self.aov_values = {}      # the render passes last collected (aovs op values)
+        self.vis = {}             # id -> shown, for those
+        self.expect = {}          # what Octane should have now (selftest.expect)
+        self.textures = textures.Finder(getattr(exchange, "root", None))
+        # A scene made with Octane's plug-in for the reference (plugin.py):
+        # its records and the snapshot summary they were read for.
+        self.plugin = None
+        self.plugin_key = None
 
     def needs_geometry(self, snap):
         """Ids of the meshes whose shape this Sync hasn't written yet (shown
@@ -38,7 +55,8 @@ class Sync:
         sources = {sc.get("source") for sc in snap.get("scatters") or []}
         out = []
         for m in snap.get("meshes") or []:
-            if "points" in m or not (m.get("visible", True) or m["id"] in sources):
+            shown = self._renders(m) or str(m["id"]) in self.keyed_vis
+            if "points" in m or not (shown or m["id"] in sources):
                 continue
             rev = m.get("revision")
             if rev is not None and rev in self.by_revision:
@@ -62,7 +80,16 @@ class Sync:
             return key, rel
         if "points" not in m:
             raise ValueError("mesh %s: no geometry in the snapshot (see needs_geometry)" % m["id"])
-        text, _tags = objfile.to_obj(m)
+        if not m.get("polygons"):
+            # points only (a Replicator's point source): Octane can't load an
+            # OBJ without faces and stops on a "File Load Error" dialog, and
+            # there is nothing to render anyway
+            self.mesh_keys[m["id"]] = (shape, None, None)
+            if shape is not None:
+                self.by_revision[shape] = (None, None)
+            return None, None
+        text, tags = objfile.to_obj(m)
+        self.mesh_tags[m["id"]] = list(tags)
         key = objfile.content_key(text)
         rel = self.exchange.write_mesh(key, text)
         self.mesh_keys[m["id"]] = (shape, key, rel)
@@ -77,19 +104,101 @@ class Sync:
         self.sent[name] = s
         return True
 
+    def _renders(self, m):
+        """Whether a mesh renders: shown, unless the scene file's Render
+        switch says otherwise (on: renders while hidden, off: never)."""
+        if self.plugin is not None:
+            r = self.plugin.render_switches().get(m["id"])
+            if r is not None:
+                return r
+        return m.get("visible", True)
+
+    def wants_plugin(self, snap):
+        """True when the snapshot's scene has kept LXO records this Sync
+        hasn't read (a new scene): ask for them with lxo=True and give them
+        to set_plugin()."""
+        key = snap.get("lxo_kept")
+        return bool(key) and key != self.plugin_key
+
+    def set_plugin(self, lxo, key):
+        """The kept records of the scene (snapshot "lxo") for `key` (its
+        "lxo_kept" summary). Its kernel becomes the render kernel."""
+        self.plugin_key = key
+        self.plugin = plugin.PluginScene.from_snapshot({"lxo": lxo}, self.textures)
+        for name in [n for n in self.sent if n.startswith(("plugin ", "mat "))]:
+            del self.sent[name]
+        if self.plugin is not None and self.plugin.kernel():
+            self.kernel = self.plugin.kernel()
+
+    def _plugin_ops(self, snap, out):
+        """The plug-in's settings (kernel values, camera type, imager, post
+        processing, environment, passes, linked node trees), each sent when
+        it changed. A remade camera node gets the camera op again."""
+        cam = snap.get("camera") or {}
+        remade = False
+        for op in self.plugin.settings_ops(cam.get("id"), snap.get("lights")):
+            name = "plugin " + op["op"] + " " + str(op.get("node", ""))
+            # a new kernel type is a new node: its values go again
+            sig = [op, self.kernel] if op.get("node") == "Kernel" else op
+            if op["op"] == "droppins" and "plugin pluginnode " + op["node"] not in self.sent:
+                continue        # never made
+            if op["op"] == "aovs":
+                self.aov_values = op["values"] if op.get("on") else {}
+            if self._changed(name, sig):
+                out.append(op)
+                if op["op"] == "droppins":
+                    # made again later: everything for that node goes again
+                    for k in [k for k in self.sent if k.endswith(" " + op["node"])
+                              and k.startswith("plugin ") and k != name]:
+                        del self.sent[k]
+                else:
+                    self.sent.pop("plugin droppins " + str(op.get("node", "")), None)
+                remade = remade or (op["op"] == "pluginnode" and op["node"] == "Camera")
+        if remade and snap.get("camera"):
+            out.append(self._camera_op(snap, snap.get("render", {})))
+
+    def _camera_op(self, snap, render):
+        op = ops.camera_op(snap["camera"], render)
+        if self.plugin is not None:
+            op.update(self.plugin.camera_overrides((snap.get("camera") or {}).get("id")))
+            if not op.get("orthographic"):
+                op.pop("scale", None)
+            # the plug-in's own aperture focuses where Modo's camera does
+            # unless its own focus distance is used (soak run 4: without a
+            # focal depth Octane's default blurred the whole picture)
+            if op.get("aperture") and "focalDepth" not in op:
+                op["focalDepth"] = float(snap["camera"].get("focus_distance", 4.0))
+                op["autofocus"] = False
+        return op
+
     def collect_view(self, snap):
         """Only the settings and camera ops: while Octane plays a baked
         animation, nothing else may be set over its animators."""
         out = []
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples)
+        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
-            op = ops.camera_op(snap["camera"], render)
+            op = self._camera_op(snap, render)
             if self._changed("camera", op):
                 out.append(op)
+        self._node_ops(out)
         return out
+
+    def _node_ops(self, out):
+        """The settings pages (pages.py) as "nodepins" ops. The kernel's
+        and the environment's are sent again whenever their node may have
+        been made anew (another kernel type, another environment op)."""
+        changed = pages.changed_nodes(self.node_values)
+        for node, op in sorted(pages.node_ops(self.node_values).items()):
+            if node not in changed and "nodepins " + node not in self.sent:
+                continue
+            after = {"Kernel": self.kernel, "Environment": self.sent.get("environment"),
+                     # the passes op sets the group's pins again
+                     "Render AOVs": [self.sent.get("aovs"), self.sent.get("plugin aovs ")]}.get(node)
+            if self._changed("nodepins " + node, [op, after]):
+                out.append(op)
 
     def collect(self, snap):
         """The ops that bring Octane to `snap`; [] when nothing changed."""
@@ -98,47 +207,110 @@ class Sync:
             out.append({"op": "reset"})
             self.started = True
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples)
+        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
-            op = ops.camera_op(snap["camera"], render)
+            op = self._camera_op(snap, render)
             if self._changed("camera", op):
                 out.append(op)
+        pl = self.plugin
+        if pl is not None:
+            self._plugin_ops(snap, out)
         # materials before objects: a new mesh wires itself to existing pins
-        for tag, mat in sorted((snap.get("materials") or {}).items()):
-            op = ops.material_op(tag, mat)
+        mats = dict(snap.get("materials") or {})
+        # tags of meshes the scene file renders while hidden (Operandi lists
+        # the materials of shown meshes only)
+        for m in snap.get("meshes") or []:
+            if self._renders(m) and not m.get("visible", True):
+                for t in m.get("tags") or self.mesh_tags.get(m["id"]) or []:
+                    mats.setdefault(t, {})
+        kit_layers = snap.get("kit_layers") or {}
+        for tag, mat in sorted(mats.items()):
+            # an Octane material of this kit in the Shader Tree comes first,
+            # then the plug-in's records, then Operandi's own material
+            kid = mat.get("kit_layer")
+            layer = (kit_layers.get(str(kid)) or kit_layers.get(kid)) if kid is not None else None
+            op = materials.material_op(tag, mat, layer, self.textures) if layer else None
+            if op is None and pl is not None:
+                op = pl.material_op(tag, ops.pin_name(tag))
+            if op is None:
+                op = ops.material_op(tag, mat, self.textures)
             if self._changed("mat " + tag, op):
                 out.append(op)
-        op = ops.environment_op(snap.get("environment"))
-        if self._changed("environment", op):
-            out.append(op)
-        if "outputs" in snap:       # Render Outputs -> Octane render passes
+        if pl is None or pl.environment_item() is None:
+            op = ops.environment_op(snap.get("environment"), self.textures)
+            if self._changed("environment", op):
+                out.append(op)
+            op = ops.visible_environment_op(snap.get("environment"))
+            # nothing to drop when none was ever made
+            if (op["op"] != "droppins" or "visible environment" in self.sent) \
+                    and self._changed("visible environment", op):
+                out.append(op)
+        self._node_ops(out)
+        if "outputs" in snap and (pl is None or pl.render_item() is None):
+            # Render Outputs -> Octane render passes
             op = ops.aovs_op(snap["outputs"])
+            self.aov_values = op["values"]
             if self._changed("aovs", op):
                 out.append(op)
         if "lights" in snap:        # an Operandi that lists its lights
-            op = ops.lights_op(snap["lights"])
+            sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
+            op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
+            if pl is not None:
+                # the plug-in's light settings over Operandi's
+                kept = pl.lights_by_item()
+                op["items"] = [e for e in op["items"]
+                               if e["id"] not in {str(k) for k in kept}
+                               or plugin.apply_light(pl, e, kept[int(e["id"])])]
             if self._changed("lights", op):
                 out.append(op)
+                self.expect["lights"] = [e["id"] for e in op["items"]]
 
         items = []
+        vis = {}
+        mesh_plugin = pl.mesh_settings() if pl is not None else {}
+        # Octane tells objects apart by their object layer: with an object
+        # ID pass every mesh gets one (soak run 12: one colour for all)
+        ids = _object_id_passes(self.aov_values)
         for m in snap.get("meshes") or []:
-            if not m.get("visible", True):
+            mid = str(m["id"])
+            keyed = mid in self.keyed_vis
+            if not (self._renders(m) or keyed):
                 continue
             key, rel = self._mesh_file(m)
-            item = {"id": str(m["id"]), "key": key, "file": rel,
+            if key is None:
+                continue
+            item = {"id": mid, "key": key, "file": rel,
                     "matrix": ops.octane_matrix(m["world"]), "subd": 0}
             layer = ops.object_layer(m.get("render"))
-            if layer:
-                item["layer"] = layer
+            extra = mesh_plugin.get(m["id"])
+            if extra:
+                item["subd"] = extra.get("subd", 0)
+                if extra.get("layer"):
+                    layer = dict(layer or {}, **extra["layer"])
+                if extra.get("proxy"):
+                    item["proxy"] = extra["proxy"]
+            if layer or ids:
+                # (a value, so the layer is no empty JSON object)
+                item["layer"] = layer or {"layerId": 1}
+            if keyed:
+                item["vis"] = vis[mid] = bool(m.get("visible", True))
             items.append(item)
-        shape_sig = _sig([(o["id"], o["key"], o.get("layer")) for o in items])
+        shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o, o.get("proxy"))
+                          for o in items])
         if shape_sig != self.objects:
             self.objects = shape_sig
             out.append({"op": "objects", "items": items})
             self.xforms = {o["id"]: o["matrix"] for o in items}
+            self.vis = vis
+            self.expect["objects"] = [{"id": o["id"], "key": o["key"]} for o in items]
         else:
+            flipped = [{"kind": "obj", "id": k, "on": v} for k, v in sorted(vis.items())
+                       if self.vis.get(k) != v]
+            if flipped:
+                out.append({"op": "visibility", "items": flipped})
+                self.vis = vis
             moved = [{"id": o["id"], "matrix": o["matrix"]} for o in items
                      if self.xforms.get(o["id"]) != o["matrix"]]
             if moved:
@@ -153,12 +325,21 @@ class Sync:
                 if src is None:
                     continue
                 key, rel = self._mesh_file(src)
+                if key is None:
+                    continue
                 scatters.append({"id": sc["id"], "key": key, "file": rel, "subd": 0,
                                  "matrices": [ops.octane_matrix(r) for r in sc["matrices"]]})
             op = {"op": "scatters", "items": scatters}
             if self._changed("scatters", op):
                 out.append(op)
+                self.expect["scatters"] = [{"id": x["id"], "count": len(x["matrices"])}
+                                           for x in scatters]
         return out
+
+    def set_keyed_vis(self, ids):
+        """The meshes whose visibility the animation keys (timeline.sample's
+        anim["visibility"]["obj"]); the next collect gives them switches."""
+        self.keyed_vis = {str(i) for i in ids}
 
     def push(self, snap):
         """Collects and sends one batch. Returns the batch's gen, or None when
@@ -167,4 +348,16 @@ class Sync:
 
     def forget(self):
         """After the service restarted (another Octane project): send all again."""
+        keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
+        pl, key = self.plugin, self.plugin_key
         self.__init__(self.exchange, self.scale, self.max_samples)
+        self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
+        self.plugin, self.plugin_key = pl, key
+
+
+def _object_id_passes(values):
+    """Whether the render passes `values` tell objects apart (object ID,
+    the instance and object cryptomattes)."""
+    return any(v and k.startswith(("renderPassObjectId", "renderPassCryptomatteObject",
+                                   "renderPassCryptomatteInstance"))
+               for k, v in (values or {}).items())
