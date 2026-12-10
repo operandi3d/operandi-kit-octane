@@ -29,6 +29,9 @@ COLUMNS = [
 NO_MATTE = "None"
 
 
+NO_PRECOMP = "A comp can't go into a comp (pre-comps aren't there yet)"
+
+
 def build(comps, index, selected, closed, time, key_frames=None, rendered=()):
     """The stack file as a dict. index: the comp shown; selected: the id
     of the chosen row; closed: ids of folded layers; time: {start, end,
@@ -37,6 +40,8 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=()):
     out = {"command": "octane_bridge.compStack", "columns": COLUMNS, "rows": [],
            "tabs": [{"id": c["id"], "label": c["name"]} for c in comps],
            "menu": comp_menu.stack_menu(rendered),
+           # the render view's pass row lists the comps too: not droppable
+           "no_drop": {c["name"]: NO_PRECOMP for c in comps},
            "empty": "No comps yet: right-click here, New Comp."}
     if time:
         out["time"] = time

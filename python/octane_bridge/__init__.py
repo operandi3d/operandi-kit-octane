@@ -1460,7 +1460,10 @@ def _comp_pass_on(name):
     from . import comp_schema
     from . import pages as cfg
     name = str(name or "").strip()
-    rendered = [p["name"] for p in _passes(_need_live())[0]]
+    from . import comp_stack
+    if any(c["name"].lower() == name.lower() for c in _comps or ()) or name.lower().startswith("comp "):
+        raise ValueError(comp_stack.NO_PRECOMP)
+    rendered = [p["name"] for p in _passes(_need_live())[0] if not p.get("comp")]
     if any(r.lower() == name.lower() for r in rendered):
         return name
     a = comp_schema.aov(name)
