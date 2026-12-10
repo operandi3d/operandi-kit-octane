@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.33"
+SVC.VERSION = "0.8.34"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2329,7 +2329,9 @@ end
 -- Pins of one of the bridge's settings nodes from the kit's settings pages
 -- (settings.py): {node, pins = {name = value}, nt, rtPin}. With nt the node
 -- is made (or made anew with another type) and wired to the render target's
--- rtPin; without it only an existing node (Kernel, Environment) is set. A
+-- rtPin (or, with owner and ownerPin, to that pin of another bridge node:
+-- the imager's denoiser and upsampler); without it only an existing node
+-- (Kernel, Environment) is set. A
 -- pin name "a|b" sets the first of the names the node has: the kernels
 -- name the same pin differently. Pins the node doesn't have are skipped.
 function OPS.nodepins(op)
@@ -2339,7 +2341,11 @@ function OPS.nodepins(op)
     if not nt then error("no node type " .. tostring(op.nt)) end
     renderTarget()
     n = ensure(nt, PFX .. op.node)
-    if op.rtPin then connect(renderTarget(), op.rtPin, n) end
+    if op.owner then
+      -- a node another bridge node takes (the imager's denoiser, upsampler)
+      local owner = find(PFX .. op.owner)
+      if owner then connect(owner, op.ownerPin, n) end
+    elseif op.rtPin then connect(renderTarget(), op.rtPin, n) end
   else
     n = find(PFX .. op.node)
     if not n then return end

@@ -190,7 +190,7 @@ args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "am
 name = "settings"
 label = "Octane Settings"
 description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling, path tracing, direct lighting, PMC, photon tracing, info channels, deep image, performance), imager (exposure, tone mapping, denoiser, upsampler, post processing), passes (render layer, cryptomatte, info passes), environment (importance sampling, cast photons, daylight). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
-args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "denoise", "post", "cutoff", "bloom", "glare", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "importance", "castPhotons", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "order", "maxTonemapInterval", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsampleOnCompletion", "minUpsampling", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "cryptoSeed", "infoMaxSamples", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
+args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "lightSampler", "lightRays", "neuralCache", "lodBias", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "order", "maxTonemapInterval", "denoise", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsamplePercent", "post", "cutoff", "bloom", "glare", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "infoMaxSamples", "importance", "castPhotons", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
@@ -561,7 +561,6 @@ kind = "count"
 default = 512
 section = "Adaptive Sampling"
 
-
 [[panel.field]]
 key = "adaptiveGroup"
 label = "Pixel Grouping"
@@ -765,6 +764,35 @@ default = 0
 section = "Light"
 
 [[panel.field]]
+key = "lightSampler"
+label = "Light Sampler"
+kind = "choice"
+choices = ["Power", "AI Light", "AI Light 2.0"]
+default = 1
+section = "Light"
+
+[[panel.field]]
+key = "lightRays"
+label = "Direct Light Rays"
+kind = "count"
+default = 1
+section = "Light"
+
+[[panel.field]]
+key = "neuralCache"
+label = "Neural Radiance Cache"
+kind = "check"
+default = false
+section = "Light"
+
+[[panel.field]]
+key = "lodBias"
+label = "LOD Bias"
+kind = "number"
+default = 0.0
+section = "Performance"
+
+[[panel.field]]
 key = "deepEnable"
 label = "Deep Image"
 kind = "check"
@@ -819,6 +847,7 @@ label = "Max Subdivision Level"
 kind = "count"
 default = 10
 section = "Performance"
+
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:kernel action:apply"
@@ -921,42 +950,6 @@ default = 1.0
 section = "Tone Mapping"
 
 [[panel.field]]
-key = "denoise"
-label = "Denoiser"
-kind = "check"
-default = false
-section = "Denoiser"
-
-[[panel.field]]
-key = "post"
-label = "Post Processing"
-kind = "check"
-default = false
-section = "Post Processing"
-
-[[panel.field]]
-key = "cutoff"
-label = "Cutoff"
-kind = "number"
-default = 0.0
-section = "Post Processing"
-
-[[panel.field]]
-key = "bloom"
-label = "Bloom Power"
-kind = "number"
-default = 1.0
-section = "Post Processing"
-
-[[panel.field]]
-key = "glare"
-label = "Glare Power"
-kind = "number"
-default = 1.0
-section = "Post Processing"
-
-
-[[panel.field]]
 key = "order"
 label = "Response, Gamma, LUT Order"
 kind = "choice"
@@ -972,6 +965,13 @@ default = 20
 section = "Tone Mapping"
 
 [[panel.field]]
+key = "denoise"
+label = "Denoiser"
+kind = "check"
+default = false
+section = "Denoiser"
+
+[[panel.field]]
 key = "denoiserType"
 label = "Denoiser Type"
 kind = "choice"
@@ -981,7 +981,7 @@ section = "Denoiser"
 
 [[panel.field]]
 key = "denoiserQuality"
-label = "Quality"
+label = "Quality (Open Image Denoise)"
 kind = "choice"
 choices = ["Fast", "Balanced", "High"]
 default = 1
@@ -989,14 +989,14 @@ section = "Denoiser"
 
 [[panel.field]]
 key = "denoiseVolume"
-label = "Denoise Volumes"
+label = "Denoise Volumes (Octane AI)"
 kind = "check"
 default = false
 section = "Denoiser"
 
 [[panel.field]]
 key = "denoisePrefilter"
-label = "Prefilter"
+label = "Prefilter (Open Image Denoise)"
 kind = "check"
 default = false
 section = "Denoiser"
@@ -1033,23 +1033,45 @@ section = "Denoiser"
 key = "upsampler"
 label = "Upsampler"
 kind = "choice"
-choices = ["None", "Linear", "Legacy AI Upsampler"]
+choices = ["None", "Linear", "MetalFX"]
 default = 0
 section = "Upsampler"
 
 [[panel.field]]
-key = "upsampleOnCompletion"
-label = "Upsample on Completion"
-kind = "check"
-default = false
+key = "upsamplePercent"
+label = "Source Size"
+kind = "choice"
+choices = ["100%", "66%", "50%", "33%", "25%"]
+default = 0
 section = "Upsampler"
 
 [[panel.field]]
-key = "minUpsampling"
-label = "Min Upsampler Samples"
-kind = "count"
-default = 10
-section = "Upsampler"
+key = "post"
+label = "Post Processing"
+kind = "check"
+default = false
+section = "Post Processing"
+
+[[panel.field]]
+key = "cutoff"
+label = "Cutoff"
+kind = "number"
+default = 0.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "bloom"
+label = "Bloom Power"
+kind = "number"
+default = 1.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "glare"
+label = "Glare Power"
+kind = "number"
+default = 1.0
+section = "Post Processing"
 
 [[panel.field]]
 key = "glareRays"
@@ -1113,6 +1135,7 @@ label = "Lens Flare Extent"
 kind = "number"
 default = 1.0
 section = "Post Processing"
+
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:imager action:apply"
@@ -1175,20 +1198,13 @@ kind = "count"
 default = 6
 section = "Cryptomatte"
 
-
-[[panel.field]]
-key = "cryptoSeed"
-label = "Cryptomatte Seed Factor"
-kind = "count"
-default = 10
-section = "Cryptomatte"
-
 [[panel.field]]
 key = "infoMaxSamples"
 label = "Info Pass Max Samples"
 kind = "count"
 default = 128
 section = "Info Passes"
+
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:passes action:apply"

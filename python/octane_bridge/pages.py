@@ -31,6 +31,22 @@ NODES = {
     "RenderLayer": ("NT_RENDER_LAYER", "renderLayer"),
     # made by the passes ("aovs"): only its pins
     "Render AOVs": (None, None),
+    # the imager's denoiser and upsampler nodes (Octane 2026+): made with
+    # the type a page value picks (TYPE_FROM), wired into the imager (OWNED)
+    "Denoiser": (None, None),
+    "Upsampler": (None, None),
+}
+
+# node -> (bridge node, its pin) the node is wired into instead of the render target
+OWNED = {
+    "Denoiser": ("Imager", "denoiserNode"),
+    "Upsampler": ("Imager", "upsamplerNode"),
+}
+
+# node -> (page, key, Octane node type per choice index): the value picks the type
+TYPE_FROM = {
+    "Denoiser": ("imager", "denoiserType", ("NT_OCTANE_AI_DENOISER", "NT_OPEN_IMAGE_DENOISER")),
+    "Upsampler": ("imager", "upsampler", ("NT_LINEAR_UPSAMPLER", "NT_LINEAR_UPSAMPLER", "NT_METALFX_UPSAMPLER")),
 }
 
 # A "choice" field's entries, in Octane's order (the value is the index).
@@ -52,7 +68,9 @@ CHOICES = {
     "samplingMode": ("Distributed Rays", "Non-distributed with Pixel Filtering",
                      "Non-distributed without Pixel Filtering"),
     "skyModel": ("Old", "New", "Nishita", "Hosek"),
-    "upsampler": ("None", "Linear", "Legacy AI Upsampler"),
+    "upsampler": ("None", "Linear", "MetalFX"),
+    "upsamplePercent": ("100%", "66%", "50%", "33%", "25%"),
+    "lightSampler": ("Power", "AI Light", "AI Light 2.0"),
     "whiteLight": ("Legacy (flat)", "D65"),
 }
 
@@ -61,6 +79,8 @@ CHOICE_VALUES = {
     "adaptiveGroup": (1, 2, 4),
     "giMode": (0, 3, 4),
     "order": (0, 5, 2, 3, 4, 1),
+    # the imager's upsamplerEnabled
+    "upsampler": (False, True, True),
 }
 
 # Fields that are sent only once they were set: their pins differ between
@@ -68,18 +88,18 @@ CHOICE_VALUES = {
 # Once sent, Octane Defaults sends the default shown.
 SPARSE = frozenset((
     "adaptiveExposure", "adaptiveGroup", "aiLightUpdate", "causticBlur", "coherentRatio",
-    "cryptoSeed", "deepEnable", "deepPasses", "denoiseOnce", "denoisePrefilter",
+    "deepEnable", "deepPasses", "denoiseOnce", "denoisePrefilter",
     "denoiseVolume", "denoiserBlend", "denoiserQuality", "denoiserType", "depthSamples",
     "depthTolerance", "directImportance", "explorationStrength", "gatherRadius",
     "gatherSamples", "giMode", "glareAngle", "glareBlur", "glareRays", "infoMaxSamples",
     "infoType", "lensFlare", "lensFlareExtent", "lightIdAction", "maxDenoiserInterval",
     "maxOverlapping", "maxRejects", "maxSpeed", "maxSubd", "maxTonemapInterval",
-    "mediumRadius", "minDenoiser", "minUpsampling", "minimizeTraffic", "nestedDielectrics",
+    "mediumRadius", "minDenoiser", "minimizeTraffic", "nestedDielectrics",
     "northOffset", "order", "parallelSamples", "parallelism", "pathTermPower",
     "photonCount", "photonDepth", "photonExploration", "samplingMode", "scaleWithFilm",
     "skyModel", "skyPower", "spectralIntensity", "spectralShift", "specularDepthDl",
-    "staticNoise", "sunIntensity", "sunSize", "tileSamples", "turbidity", "upsampleOnCompletion",
-    "upsampler", "uvMax", "whiteLight", "zDepthMax", "irradiance", "chromatic",
+    "staticNoise", "sunIntensity", "sunSize", "tileSamples", "turbidity",
+    "upsamplePercent", "upsampler", "lightSampler", "lightRays", "neuralCache", "lodBias", "uvMax", "whiteLight", "zDepthMax", "irradiance", "chromatic",
 ))
 
 FIELDS = {
@@ -132,6 +152,10 @@ FIELDS = {
         ("maxSpeed", "Max Speed", "number", 1.0, "Kernel", "maxSpeed", "Info Channels"),
         ("aiLightUpdate", "AI Light Update", "check", True, "Kernel", "aiLightUpdate", "Light"),
         ("lightIdAction", "Light ID Mask Action", "choice", 0, "Kernel", "globalLightIdMaskAction", "Light"),
+        ("lightSampler", "Light Sampler", "choice", 1, "Kernel", "lightSampler", "Light"),
+        ("lightRays", "Direct Light Rays", "count", 1, "Kernel", "directLightRayCount", "Light"),
+        ("neuralCache", "Neural Radiance Cache", "check", False, "Kernel", "neuralRadianceCache", "Light"),
+        ("lodBias", "LOD Bias", "number", 0.0, "Kernel", "lodBias", "Performance"),
         ("deepEnable", "Deep Image", "check", False, "Kernel", "deepEnable", "Deep Image"),
         ("deepPasses", "Deep Render Passes", "check", False, "Kernel", "deepEnablePasses", "Deep Image"),
         ("depthSamples", "Max Depth Samples", "count", 8, "Kernel", "maxDepthSamples", "Deep Image"),
@@ -159,19 +183,20 @@ FIELDS = {
         ("maxTonemapInterval", "Max Tone Map Interval", "count", 20, "Imager", "maxTonemapInterval",
          "Tone Mapping"),
         ("denoise", "Denoiser", "check", False, "Imager", "denoiser", "Denoiser"),
-        ("denoiserType", "Denoiser Type", "choice", 0, "Imager", "denoiserType", "Denoiser"),
-        ("denoiserQuality", "Quality", "choice", 1, "Imager", "denoiserQuality", "Denoiser"),
-        ("denoiseVolume", "Denoise Volumes", "check", False, "Imager", "denoiseVolume", "Denoiser"),
-        ("denoisePrefilter", "Prefilter", "check", False, "Imager", "denoisePrefilter", "Denoiser"),
-        ("denoiseOnce", "Denoise on Completion", "check", False, "Imager", "denoiserOnce", "Denoiser"),
-        ("minDenoiser", "Min Denoiser Samples", "count", 10, "Imager", "minDenoiserSamples", "Denoiser"),
-        ("maxDenoiserInterval", "Max Denoiser Interval", "count", 20, "Imager", "maxDenoiserInterval",
+        ("denoiserType", "Denoiser Type", "choice", 0, "Denoiser", None, "Denoiser"),
+        ("denoiserQuality", "Quality (Open Image Denoise)", "choice", 1, "Denoiser", "denoiserQuality",
          "Denoiser"),
-        ("denoiserBlend", "Blend Original", "number", 0.0, "Imager", "denoiserOriginalBlend", "Denoiser"),
-        ("upsampler", "Upsampler", "choice", 0, "Imager", "upsamplerType", "Upsampler"),
-        ("upsampleOnCompletion", "Upsample on Completion", "check", False, "Imager",
-         "upsamplingOnCompletion", "Upsampler"),
-        ("minUpsampling", "Min Upsampler Samples", "count", 10, "Imager", "minUpsamplingSamples", "Upsampler"),
+        ("denoiseVolume", "Denoise Volumes (Octane AI)", "check", False, "Denoiser", "denoiseVolume",
+         "Denoiser"),
+        ("denoisePrefilter", "Prefilter (Open Image Denoise)", "check", False, "Denoiser", "denoisePrefilter",
+         "Denoiser"),
+        ("denoiseOnce", "Denoise on Completion", "check", False, "Denoiser", "denoiserOnce", "Denoiser"),
+        ("minDenoiser", "Min Denoiser Samples", "count", 10, "Denoiser", "minDenoiserSamples", "Denoiser"),
+        ("maxDenoiserInterval", "Max Denoiser Interval", "count", 20, "Denoiser", "maxDenoiserInterval",
+         "Denoiser"),
+        ("denoiserBlend", "Blend Original", "number", 0.0, "Denoiser", "denoiserOriginalBlend", "Denoiser"),
+        ("upsampler", "Upsampler", "choice", 0, "Imager", "upsamplerEnabled", "Upsampler"),
+        ("upsamplePercent", "Source Size", "choice", 0, "Upsampler", "upsampleSourcePercentage", "Upsampler"),
         ("post", "Post Processing", "check", False, "Postproc", "on_off", "Post Processing"),
         ("cutoff", "Cutoff", "number", 0.0, "Postproc", "cutoff", "Post Processing"),
         ("bloom", "Bloom Power", "number", 1.0, "Postproc", "bloom_power", "Post Processing"),
@@ -196,8 +221,6 @@ FIELDS = {
         ("layerMode", "Mode", "choice", 0, "RenderLayer", "mode", "Render Layer"),
         ("cryptoBins", "Cryptomatte Bins", "count", 6, "Render AOVs", "renderPassCryptomatteCount",
          "Cryptomatte"),
-        ("cryptoSeed", "Cryptomatte Seed Factor", "count", 10, "Render AOVs",
-         "renderPassCryptomatteSeedFactor", "Cryptomatte"),
         ("infoMaxSamples", "Info Pass Max Samples", "count", 128, "Render AOVs", "renderPassInfoMaxSamples",
          "Info Passes"),
     ),
@@ -302,14 +325,30 @@ def node_ops(values, seen=()):
                 continue
             op = ops.get(node)
             if op is None:
-                nt, rt_pin = NODES[node]
-                op = {"op": "nodepins", "node": node, "pins": {}}
-                if nt:
-                    op["nt"] = nt
-                    op["rtPin"] = rt_pin
-                ops[node] = op
-            op["pins"][pins] = pin_value(key, merged[page][key])
+                op = ops[node] = _node_op(node, merged)
+            if pins:
+                op["pins"][pins] = pin_value(key, merged[page][key])
+    for node, (page, key, _types) in TYPE_FROM.items():
+        # the value that picks the type, set without one of the node's pins
+        if node not in ops and (key in (values or {}).get(page, {}) or key in seen):
+            ops[node] = _node_op(node, merged)
     return ops
+
+
+def _node_op(node, merged):
+    nt, rt_pin = NODES[node]
+    op = {"op": "nodepins", "node": node, "pins": {}}
+    if node in TYPE_FROM:
+        page, key, types = TYPE_FROM[node]
+        i = merged[page][key]
+        nt = types[i] if isinstance(i, int) and 0 <= i < len(types) else types[0]
+    if nt:
+        op["nt"] = nt
+        if node in OWNED:
+            op["owner"], op["ownerPin"] = OWNED[node]
+        else:
+            op["rtPin"] = rt_pin
+    return op
 
 
 def describe(page, values):
@@ -391,4 +430,7 @@ def changed_nodes(values):
         for f in FIELDS.get(page, ()):
             if f[0] in vals and (vals[f[0]] != f[3] or f[0] in SPARSE):
                 out.add(f[4])
+        for node, (tpage, key, _types) in TYPE_FROM.items():
+            if tpage == page and key in vals:
+                out.add(node)
     return out

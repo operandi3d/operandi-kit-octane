@@ -96,6 +96,19 @@ class PagesTest(unittest.TestCase):
                 if p["id"] in pages.PAGES and field["key"] in pages.CHOICES:
                     self.assertEqual(tuple(field["choices"]), pages.CHOICES[field["key"]], field["key"])
 
+    def test_the_denoiser_and_upsampler_are_nodes_in_the_imager(self):
+        # checked in Octane 2027: the imager takes them on denoiserNode and upsamplerNode
+        ops = pages.node_ops({"imager": {"denoiserType": 1, "denoiserQuality": 2, "upsampler": 2}})
+        den, up = ops["Denoiser"], ops["Upsampler"]
+        self.assertEqual((den["nt"], den["owner"], den["ownerPin"]),
+                         ("NT_OPEN_IMAGE_DENOISER", "Imager", "denoiserNode"))
+        self.assertEqual(den["pins"], {"denoiserQuality": 2})
+        self.assertNotIn("rtPin", den)
+        self.assertEqual((up["nt"], up["ownerPin"]), ("NT_METALFX_UPSAMPLER", "upsamplerNode"))
+        self.assertIs(ops["Imager"]["pins"]["upsamplerEnabled"], True)
+        self.assertNotIn("Denoiser", pages.node_ops({"imager": {"exposure": 2.0}}))
+        self.assertEqual(pages.changed_nodes({"imager": {"upsampler": 1}}), {"Imager", "Upsampler"})
+
     def test_store_falls_back_to_a_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = pages.Store(tmp)

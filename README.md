@@ -197,18 +197,20 @@ Octane's own settings that Operandi's scene has no place for:
   expected exposure); path tracing (path termination power, coherent
   ratio, static noise, caustic blur, irradiance, nested dielectrics,
   overlapping volumes, white light spectrum); direct lighting (GI mode,
-  specular depth); PMC; photon tracing; info channels; light (AI light
-  update, light ID mask action); deep image; performance (parallel and
-  tile samples, net traffic, subdivision level).
+  specular depth); PMC; photon tracing; info channels; light (light
+  sampler, direct light rays, neural radiance cache, AI light update,
+  light ID mask action); deep image; performance (parallel and tile
+  samples, net traffic, subdivision level, LOD bias).
 - **Camera Imager:** exposure, hotpixel removal, vignetting, saturation,
   ACES tone mapping, highlight compression, clip to white, neutral
-  response, gamma, response/gamma/LUT order, the denoiser (type,
-  quality, volumes, prefilter, on completion, sample limits, blend), the
-  upsampler, and post processing (cutoff, bloom, glare with rays, angle
+  response, gamma, response/gamma/LUT order, the denoiser (Octane AI or
+  Open Image Denoise as the imager's denoiser node, quality, volumes,
+  prefilter, on completion, sample limits, blend), the upsampler (linear
+  or MetalFX, source size), and post processing (cutoff, bloom, glare with rays, angle
   and blur, spectral intensity and shift, chromatic aberration, lens
   flare). White balance comes from the picker; OCIO and the LUT from the
   Colour section of the main panel.
-- **Passes:** render layer, cryptomatte bins and seed, info pass samples,
+- **Passes:** render layer, cryptomatte bins, info pass samples,
   and which pass the view shows.
 - **Environment:** importance sampling, cast photons, medium radius, and
   the daylight's sky model, turbidity, power, sun intensity and size and
@@ -216,7 +218,9 @@ Octane's own settings that Operandi's scene has no place for:
 
 Choices are drop-downs. Options whose Octane default differs between
 kernels (or environments) are only sent once you set them, so the other
-kernels keep their own values.
+kernels keep their own values. The pin names were checked against
+Octane 2027's nodes (service 0.8.34 wires the denoiser and upsampler
+nodes into the imager).
 
 Apply sends the page and keeps it with the scene (on the render camera,
 like the comps); Octane Defaults goes back. The defaults are Octane's
