@@ -29,6 +29,8 @@ class WatchdogTest(unittest.TestCase):
             self.timers.append(t)
             return t
         fake.every = every
+        self.ran = []
+        fake.run = lambda name, **kw: self.ran.append((name, kw))
         self._old = sys.modules.get("operandi")
         sys.modules["operandi"] = fake
         import octane_bridge as kit
@@ -89,6 +91,18 @@ class WatchdogTest(unittest.TestCase):
         self.assertEqual(self.log().count("Octane: scene went away"), 1)
         self.assertIn("RuntimeError", self.log())
         self.assertIsNotNone(kit._timer)
+
+    def test_live_without_octane_asks_to_open_it(self):
+        kit = self.kit
+        kit._live.exchange.service_alive = lambda: False
+        kit.askLaunch()
+        self.assertEqual(self.ran, [("layout.window", {"hash": "kit.octane_bridge.askLaunch"})])
+        kit.askLaunch("no")
+        self.assertEqual(self.ran[-1][1], {"hash": "kit.octane_bridge.askLaunch", "open": False})
+        kit._live.exchange.service_alive = lambda: True
+        self.ran.clear()
+        kit.askLaunch()
+        self.assertEqual(self.ran, [])
 
 
 if __name__ == "__main__":

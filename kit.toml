@@ -89,6 +89,12 @@ description = "OCIO view (Display: View), look and a LUT file over Octane's pict
 args = ["view", "look", "lut", "strength", "config"]
 
 [[python.command]]
+name = "askLaunch"
+label = "Offer to Open Octane"
+description = "Asks whether to open Octane Standalone when it isn't running (the live link or a render started without it); answer:no closes the question."
+args = ["answer"]
+
+[[python.command]]
 name = "renderAnimation"
 label = "Render Animation"
 description = "Renders frames start..end (seconds) in Octane to files at path (# for the frame number; png, exr, tif or jpg), samples per frame."
@@ -394,6 +400,21 @@ section = "Colour"
 
 # -- Octane's own settings (pages.py): one panel per page, opened from the
 # render view's buttons. Apply sends the page and keeps it with the scene.
+
+[[panel]]
+id = "askLaunch"
+label = "Octane isn't running"
+status = "Octane Standalone isn't running. Open it now? The scene goes over once it is ready."
+
+[[panel.button]]
+label = "Open Octane Standalone"
+command = "octane_bridge.launch"
+icon = "icons/live.svg"
+
+[[panel.button]]
+label = "Not now"
+command = "octane_bridge.askLaunch answer:no"
+icon = "icons/plug_off.svg"
 
 [[panel]]
 id = "kernel"

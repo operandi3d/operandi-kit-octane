@@ -270,6 +270,7 @@ def live(on="true"):
             _send_comps(link)
             _start_timer()
             _log("live link on")
+            askLaunch()
         print("Octane: live link on, bridge folder %s" % link.exchange.root)
     else:
         stop()
@@ -288,6 +289,7 @@ def sync():
 def render(action="restart"):
     """action: pause, resume, restart, or toggle (pause or resume)."""
     link = _need_live()
+    askLaunch()
     if action == "toggle":
         action = "resume" if (link.exchange.status() or {}).get("paused") else "pause"
     if action not in ("pause", "resume", "restart"):
@@ -527,7 +529,8 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None):
         raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
     link = _need_live()
     if not link.exchange.service_alive():
-        raise operandi.CommandError("Octane isn't listening: Kits > Octane > Start Octane first")
+        askLaunch()
+        raise operandi.CommandError("Octane isn't running: open it, then render again")
     as_float = lambda v: None if v in (None, "") else float(v)
     _job = RenderJob(link, path, as_float(start), as_float(end), int(step or 1),
                      int(samples) if samples else None)
@@ -549,12 +552,33 @@ def stopRender():
     _show_status()
 
 
+def askLaunch(answer="ask"):
+    """The question whether to open Octane Standalone: answer:ask shows it
+    when Octane isn't running (its own window), answer:no closes it."""
+    import operandi
+    hash_ = "kit.octane_bridge.askLaunch"
+    if answer == "no":
+        try:
+            operandi.run("layout.window", hash=hash_, open=False)
+        except Exception:
+            pass
+        return
+    link = _need_live()
+    if link.exchange.service_alive():
+        return
+    try:
+        operandi.run("layout.window", hash=hash_)
+    except Exception:       # an Operandi without kit windows: say it instead
+        print("Octane: Octane Standalone isn't running; Kits > Octane > Launch opens it")
+
+
 def launch(headless="false"):
     """Starts Octane Standalone with the bridge service (headless:true
     without its window). The panel's Octane Program names the program when
     it isn't found."""
     from . import octane_app
     link = _need_live()
+    askLaunch("no")
     print("Octane: " + octane_app.launch(link.exchange, _flag(headless), _panel_text("octaneApp")))
 
 
