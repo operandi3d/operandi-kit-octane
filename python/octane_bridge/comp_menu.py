@@ -164,6 +164,15 @@ def _crypto_fields(target):
             {"label": "Clear Mattes", "action": "clearmattes"}]
 
 
+def tab_menu(comp):
+    """A comp tab's right-click menu (Leo, 2026-12-11)."""
+    return [{"field": {"key": "name", "label": "Name", "kind": "label", "value": comp["name"]}},
+            {"label": "Show in Render View", "action": "showcomp"},
+            {"separator": True},
+            {"label": "New Comp", "action": "newcomp"},
+            {"label": "Delete Comp", "action": "deletecomp"}]
+
+
 def stack_menu(rendered):
     """The stack's own menu (right-click on its empty space)."""
     adjust = []

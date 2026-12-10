@@ -1495,6 +1495,18 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         _comp_index = compositor.new_comp(comps)
         compositor.new_layer(comps[_comp_index], "pass", "Beauty")
         return True
+    tab = next((i for i, c in enumerate(comps) if c["id"] == id), None)
+    if tab is not None and action in ("deletecomp", "showcomp", "set"):
+        # a comp tab's menu
+        _comp_index = tab
+        if action == "set":
+            if key != "name" or not str(value or "").strip():
+                raise ValueError("a comp takes a name")
+            comps[tab]["name"] = str(value).strip()
+            return True
+        if action == "showcomp":
+            comp(action="show")
+            return False
     if action == "deletecomp":
         if comps:
             for layer in comps[_comp_index]["layers"]:

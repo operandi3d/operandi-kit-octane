@@ -44,7 +44,7 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=(), ch
     global _view_extra
     _view_extra = (channel_frames or {}, set(opened), set(hidden))
     out = {"command": "octane_bridge.compStack", "columns": COLUMNS, "rows": [],
-           "tabs": [{"id": c["id"], "label": c["name"]} for c in comps],
+           "tabs": [{"id": c["id"], "label": c["name"], "menu": comp_menu.tab_menu(c)} for c in comps],
            "menu": comp_menu.stack_menu(rendered),
            # the render view's pass row lists the comps too: not droppable
            "no_drop": {c["name"]: NO_PRECOMP for c in comps},

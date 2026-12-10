@@ -195,6 +195,24 @@ class StackEditTest(unittest.TestCase):
         self.assertEqual(comp_time.key_frames(answer, 7, c), {"c1l2": [0.0, 24.0]})
 
 
+class TabMenuTest(unittest.TestCase):
+    def test_a_comp_tab_renames_shows_and_deletes(self):
+        import octane_bridge as ob
+        c = comps()
+        tabs = comp_stack.build(c, 0, None, set(), TIME)["tabs"]
+        actions = [e.get("action") for e in tabs[1]["menu"]]
+        self.assertIn("deletecomp", actions)
+        self.assertEqual(tabs[1]["menu"][0]["field"]["key"], "name")
+        saved = ob._comp_index
+        try:
+            self.assertTrue(ob._comp_stack_action(c, "set", "c2", "name", "Mix", None, None, None, None, {}))
+            self.assertEqual(c[1]["name"], "Mix")
+            ob._comp_stack_action(c, "deletecomp", "c2", None, None, None, None, None, None, {})
+            self.assertEqual([x["id"] for x in c], ["c1"])
+        finally:
+            ob._comp_index = saved
+
+
 class CryptomatteTest(unittest.TestCase):
     """Leo, 2026-12-10: Cryptomatte was hard to use (names typed by hand)."""
 
