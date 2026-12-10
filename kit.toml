@@ -947,6 +947,8 @@ section = "Layer"
 [[view]]
 id = "render"
 label = "Octane Render"
+# the drop-downs (size, pass, kernel, clay) under the picture (Leo, 2026-12-10)
+settings_below = true
 # ui/frame.png: Octane's frame while it belongs to the live scene, else black
 # with a play symbol (viewtools.write_display)
 image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.png"
