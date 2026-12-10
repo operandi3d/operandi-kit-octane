@@ -64,7 +64,9 @@ class KindsTest(unittest.TestCase):
             self.assertTrue(compositor.load_types(path))
         try:
             self.assertEqual(compositor.blend_name("linear light"), "Linear Light")
-            self.assertEqual(compositor.blend_name(len(compositor.BLENDS)), "Linear Light")
+            self.assertEqual(compositor.BLEND_VALUES["Add"], 0)
+            op, _ = compositor.comps_op(comp(), PASSES)
+            self.assertEqual([e["blend"] for e in op["comps"][0]["layers"]], [16, 0])
             layer = compositor.add_effect(comp()[0]["layers"][0], "bloom")
             compositor.set_pin(layer, "intensity", 2)
             with self.assertRaises(ValueError):

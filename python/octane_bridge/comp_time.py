@@ -17,13 +17,16 @@ of the layer: outside them the layer is off for Octane.
 """
 import copy
 
-# Values of a layer that can hold keys: (key, user channel type, min, max).
+# Values that can hold keys: (key, user channel type, min, max). Besides
+# these, every number of a layer, effect or mask can: its Octane pins
+# (`pin_<name>`) and a mask's feather and expand.
 KEYABLE = (
     ("opacity", "float", 0.0, 1.0),
     ("amount", "float", None, None),
     ("on", "boolean", None, None),
 )
 KEYABLE_NAMES = tuple(k[0] for k in KEYABLE)
+PIN = "pin_"
 
 # The tag that marks the item holding the channels.
 HOLDER_TAG = "octaneCompositor"
@@ -38,23 +41,47 @@ def channel_spec(key):
     for k in KEYABLE:
         if k[0] == key:
             return k
-    raise ValueError("keyable values: " + ", ".join(KEYABLE_NAMES))
+    if key.startswith(PIN) or key in ("feather", "expand"):
+        return (key, "float", None, None)
+    raise ValueError("keyable values: %s, feather, expand or %s<pin>" % (", ".join(KEYABLE_NAMES), PIN))
+
+
+def targets(comps):
+    """Every layer, effect and mask of the comps (what can hold keys)."""
+    for c in comps or ():
+        for layer in c.get("layers", ()):
+            yield layer
+            for child in list(layer.get("effects") or ()) + list(layer.get("masks") or ()):
+                yield child
+
+
+def get(target, key):
+    """A value of a layer, effect or mask by its key."""
+    if key.startswith(PIN):
+        return (target.get("pins") or {}).get(key[len(PIN):], 0.0)
+    return target.get(key, 1.0 if key == "opacity" else 0.0)
+
+
+def put(target, key, value):
+    if key.startswith(PIN):
+        target.setdefault("pins", {})[key[len(PIN):]] = float(value)
+    else:
+        target[key] = _value(key, value)
 
 
 def keyed(comps):
-    """{channel name: (layer, key)} for every value that has keys."""
+    """{channel name: (target, key)} for every value that has keys."""
     out = {}
-    for c in comps or ():
-        for layer in c.get("layers", ()):
-            for key in layer.get("keys", ()):
-                out[channel(layer["id"], key)] = (layer, key)
+    for t in targets(comps):
+        for key in t.get("keys", ()):
+            out[channel(t["id"], key)] = (t, key)
     return out
 
 
 def timed(comps):
     """Whether anything in the comps changes with time."""
-    return any(layer.get("keys") or layer.get("start") is not None or layer.get("end") is not None
-               for c in comps or () for layer in c.get("layers", ()))
+    return any(t.get("keys") or t.get("start") is not None or t.get("end") is not None
+               for t in targets(comps))
 
 
 def read_query(answer, holder):
@@ -88,14 +115,13 @@ def at_time(comps, frame, values):
     """The comps as Octane gets them at `frame`: keyed values from `values`
     ({channel name: value}), and layers outside their start..end off."""
     out = copy.deepcopy(comps or [])
-    for c in out:
-        for layer in c.get("layers", ()):
-            for key in layer.get("keys", ()):
-                v = values.get(channel(layer["id"], key))
-                if v is not None:
-                    layer[key] = _value(key, v)
-            if frame is not None and not in_range(layer, frame):
-                layer["on"] = False
+    for t in targets(out):
+        for key in t.get("keys", ()):
+            v = values.get(channel(t["id"], key))
+            if v is not None:
+                put(t, key, v)
+        if frame is not None and not in_range(t, frame):
+            t["on"] = False
     return out
 
 
@@ -148,3 +174,30 @@ def range_text(layer):
 def keys_text(layer):
     keys = layer.get("keys") or ()
     return " (keys: %s)" % ", ".join(keys) if keys else ""
+
+
+def channel_keys(answer, holder):
+    """{channel name: [key frames]} from operandi.anim.query."""
+    out = {}
+    if not isinstance(answer, dict):
+        return out
+    prefix = "%s:" % holder
+    for ch in answer.get("channels") or ():
+        name = str(ch.get("channel", ""))
+        if name.startswith(prefix):
+            out[name[len(prefix):]] = [float(k["frame"]) for k in ch.get("keys") or ()
+                                       if isinstance(k, dict) and k.get("frame") is not None]
+    return out
+
+
+def key_frames(answer, holder, comps):
+    """{layer, effect or mask id: [frames with keys]} for the stack."""
+    by_channel = channel_keys(answer, holder)
+    out = {}
+    for t in targets(comps):
+        frames = set()
+        for key in t.get("keys", ()):
+            frames.update(by_channel.get(channel(t["id"], key), ()))
+        if frames:
+            out[t["id"]] = sorted(frames)
+    return out

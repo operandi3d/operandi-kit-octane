@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Leonard Billeke
+"""The right-click menus of the Compositor view (comp_stack.py): a row's
+settings, every number and switch with a stopwatch that keys it, and its
+commands (add an effect or a mask, change the pass, duplicate, delete);
+and the stack's own menu (add a layer: any render pass, a light mixer, a
+solid, an adjustment).
+
+A field's key is what compStack action:set and action:animate get back:
+on, opacity, mode, amount (the pin an adjustment's amount goes to),
+pin_<name> (any other Octane pin of comp_schema.py), and a mask's invert,
+feather, expand and type.
+"""
+from . import comp_masks, comp_schema, comp_time, compositor
+
+PIN = comp_time.PIN
+
+
+def _field(key, label, kind, value, target, **more):
+    f = {"key": key, "label": label, "kind": kind, "value": value}
+    # a stopwatch on numbers and the on switch (comp_time.channel_spec)
+    if kind == "number" or key == "on":
+        f["animated"] = key in (target.get("keys") or ())
+    f.update({k: v for k, v in more.items() if v is not None})
+    return {"field": f}
+
+
+def _number(key, label, value, target, lo=None, hi=None, suffix=None, decimals=3):
+    return _field(key, label, "number", value, target, min=lo, max=hi, suffix=suffix, decimals=decimals)
+
+
+def pin_fields(target):
+    """The fields of the target's Octane pins (comp_schema.PINS), grouped
+    pins in submenus."""
+    kind = compositor._kind(target["kind"])
+    out, groups = [], {}
+    pins = target.get("pins") or {}
+    for name, label, typ, default, lo, hi, choices, group in comp_schema.pins(kind[2]):
+        key = "amount" if name == kind[3] else PIN + name
+        value = target.get("amount", default) if key == "amount" else pins.get(name, default)
+        if typ == "bool":
+            entry = _field(key, label, "check", bool(value), target)
+        elif typ == "enum":
+            names = [c[0] for c in choices]
+            shown = next((c[0] for c in choices if c[1] == value), names[0])
+            entry = _field(key, label, "choice", shown, target, choices=names)
+        else:
+            entry = _number(key, label, value, target, lo, hi,
+                            decimals=0 if typ == "int" else 4)
+        if group:
+            if group not in groups:
+                groups[group] = {"label": group, "items": []}
+                out.append(groups[group])
+            groups[group]["items"].append(entry)
+        else:
+            out.append(entry)
+    return out
+
+
+def set_pin_field(target, key, value):
+    """A pin field changed: the value as the pin takes it."""
+    kind = compositor._kind(target["kind"])
+    name = kind[3] if key == "amount" else key[len(PIN):]
+    p = comp_schema.pin(kind[2], name)
+    if p is None and key != "amount":
+        raise ValueError("%s has no setting %s" % (kind[1], name))
+    typ = p[2] if p else "float"
+    if typ == "enum":
+        table = dict(p[6])
+        v = table.get(str(value))
+        if v is None:
+            v = int(float(value))
+    elif typ == "bool":
+        v = str(value).lower() in ("1", "true", "on", "yes")
+    elif typ == "int":
+        v = int(round(float(value)))
+    else:
+        v = float(value)
+    if key == "amount":
+        target["amount"] = float(v)
+    else:
+        target.setdefault("pins", {})[name] = v
+
+
+def _effect_menu():
+    items = []
+    for cat in compositor.CATEGORIES:
+        kinds = [k for k in compositor.KINDS if k[4] == cat and k[0] not in compositor.SOURCES]
+        if kinds:
+            items.append({"label": cat, "items": [{"label": k[1], "action": "effect", "value": k[0]}
+                                                  for k in kinds]})
+    return {"label": "Add Effect", "items": items}
+
+
+def pass_menu(action, label, rendered, current=None):
+    """All of Octane's AOVs by group; ticked: rendered now (or the
+    current pass with `current`)."""
+    rendered = {str(r).lower() for r in rendered}
+    groups, top = {}, []
+    for group, name, _ in comp_schema.AOVS:
+        on = name.lower() == str(current).lower() if current else name.lower() in rendered
+        entry = {"label": name, "action": action, "value": "pass:" + name if action == "add" else name,
+                 "checked": on}
+        if not group:
+            top.append(entry)
+            continue
+        groups.setdefault(group, {"label": group, "items": []})["items"].append(entry)
+    return {"label": label, "items": top + list(groups.values())}
+
+
+def layer_menu(layer, rendered):
+    source = layer["kind"] in compositor.SOURCES
+    out = [_field("on", "Visible", "check", bool(layer.get("on", True)), layer)]
+    if source:
+        out.append(_number("opacity", "Opacity", round(layer.get("opacity", 1.0) * 100.0, 1), layer,
+                           0, 100, "%", 0))
+        out.append(_field("mode", "Mode", "choice", layer.get("blend", "Normal"), layer,
+                          choices=compositor.blend_names()))
+    out += pin_fields(layer)
+    out.append({"separator": True})
+    if layer["kind"] == "pass":
+        out.append(pass_menu("pass", "Change Pass", rendered, layer.get("pass")))
+    if source:
+        out.append(_effect_menu())
+        out.append({"label": "Add Mask", "items": [{"label": comp_masks.MASK_LABELS[s], "action": "mask",
+                                                     "value": s} for s in comp_masks.MASK_SOURCES]})
+    out += [{"separator": True}, {"label": "Duplicate", "action": "duplicate"},
+            {"label": "Delete", "action": "delete"}]
+    return out
+
+
+def effect_menu(effect):
+    return ([_field("on", "On", "check", bool(effect.get("on", True)), effect)] + pin_fields(effect)
+            + [{"separator": True}, {"label": "Remove Effect", "action": "delete"}])
+
+
+def mask_menu(mask):
+    out = [_field("on", "On", "check", bool(mask.get("on", True)), mask),
+           _field("mode", "Mode", "choice", mask["mode"].title(), mask,
+                  choices=[m.title() for m in comp_masks.MASK_MODES]),
+           _field("invert", "Inverted", "check", bool(mask.get("invert")), mask),
+           _number("opacity", "Opacity", round(mask.get("opacity", 1.0) * 100.0, 1), mask, 0, 100, "%", 0),
+           _number("feather", "Feather", mask.get("feather", 0.0), mask, 0, 500, " px", 1),
+           _number("expand", "Expand", mask.get("expand", 0.0), mask, -500, 500, " px", 1)]
+    if mask["src"] == "crypto":
+        out.append(_field("type", "Cryptomatte", "choice", mask.get("type", "material").title(), mask,
+                          choices=[t.title() for t in sorted(comp_masks.CRYPTO_TYPES)]))
+        out.append(_field("mattes", "Mattes", "label", ", ".join(mask.get("mattes") or ()), mask))
+    return out + [{"separator": True}, {"label": "Delete Mask", "action": "delete"}]
+
+
+def stack_menu(rendered):
+    """The stack's own menu (right-click on its empty space)."""
+    adjust = []
+    for cat in compositor.CATEGORIES:
+        kinds = [k for k in compositor.KINDS if k[4] == cat and k[0] not in compositor.SOURCES]
+        if kinds:
+            adjust.append({"label": cat, "items": [{"label": k[1], "action": "add", "value": "kind:" + k[0]}
+                                                   for k in kinds]})
+    layers = [pass_menu("add", "Render Pass", rendered)]
+    layers += [{"label": k[1], "action": "add", "value": "kind:" + k[0]}
+               for k in compositor.KINDS if k[0] in compositor.SOURCES and k[0] not in ("pass", "image")]
+    return [{"label": "Add Layer", "items": layers},
+            {"label": "Add Adjustment Layer", "items": adjust},
+            {"separator": True},
+            {"label": "New Comp", "action": "newcomp"},
+            {"label": "Delete Comp", "action": "deletecomp"}]

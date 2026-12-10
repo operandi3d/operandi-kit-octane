@@ -30,7 +30,7 @@ TAG = "octaneComps"
 KINDS = (
     ("pass", "Render Pass", "BLEND_RENDER_AOV", None, "Layers"),
     ("imager", "Imager and Post", "APPLY_IMAGER_AND_POST_PROCESSING", None, "Display"),
-    ("brightness", "Brightness", "ADJUST_BRIGHTNESS", "brightness", "Colour"),
+    ("brightness", "Brightness", "ADJUST_BRIGHTNESS", "luminance", "Colour"),
     ("contrast", "Contrast", "ADJUST_CONTRAST", "contrast", "Colour"),
     ("saturation", "Saturation", "ADJUST_SATURATION", "saturation", "Colour"),
     ("hue", "Hue", "ADJUST_HUE", "hue", "Colour"),
@@ -68,8 +68,23 @@ CATEGORIES = tuple(dict.fromkeys(k[4] for k in KINDS))
 # the others change everything below them (adjustment layers), or only
 # their own layer when they are one of its effects.
 SOURCES = ("pass", "lightmixer", "solid", "image", "cryptomatte")
-BLENDS = ("Normal", "Add", "Multiply", "Screen", "Overlay", "Subtract",
-          "Darken", "Lighten", "Difference")
+# Octane's blend modes (the Blending Settings node's blendMode enum, from
+# qkLiveBridge's comp schema, Octane 2027.1): (label, value). Physical and
+# non-spectral ones first, then the SDR-only modes After Effects users know.
+BLEND_TABLE = (
+    ("Normal", 16), ("Add", 0), ("Subtract", 23), ("Multiply", 14), ("Divide", 30),
+    ("Lighten", 10), ("Darken", 4), ("Difference", 5),
+    ("Normal (reverse)", 4016), ("Subtract (reverse)", 4023), ("Divide (reverse)", 4030),
+    ("Screen", 2021), ("Overlay", 2017), ("Soft Light", 2022), ("Hard Light", 2008),
+    ("Color Dodge", 2003), ("Color Burn", 2002), ("Linear Burn", 2011), ("Linear Light", 2013),
+    ("Vivid Light", 2024), ("Pin Light", 2019), ("Hard Mix", 2009), ("Exclusion", 2006),
+    ("Lighter Color", 2037), ("Darker Color", 2036), ("Hue", 2032), ("Saturation", 2033),
+    ("Color", 2034), ("Luminosity", 2035),
+    ("Normal (SDR)", 2016), ("Add (SDR)", 2000), ("Subtract (SDR)", 2023), ("Multiply (SDR)", 2014),
+    ("Divide (SDR)", 2030), ("Lighten (SDR)", 2010), ("Darken (SDR)", 2004), ("Difference (SDR)", 2005),
+)
+BLENDS = tuple(b[0] for b in BLEND_TABLE)
+BLEND_VALUES = dict(BLEND_TABLE)
 P = "NT_OUTPUT_AOV_LAYER_"
 
 
@@ -89,9 +104,11 @@ def new_comp(comps, name=None):
 
 
 def new_layer(comp, kind="pass", pass_name="Beauty", blend="Normal",
-              opacity=1.0, amount=0.0, on=True, at=None):
-    """A layer on top (or at index `at`); returns its index."""
+              opacity=1.0, amount=None, on=True, at=None):
+    """A layer on top (or at index `at`); returns its index. amount None:
+    the kind's default."""
     _kind(kind)
+    amount = default_amount(kind) if amount is None else amount
     layer = {"id": "%sl%d" % (comp["id"], comp.get("next", 1)), "kind": kind,
              "pass": pass_name or "Beauty", "blend": blend_name(blend) or "Normal",
              "opacity": max(0.0, min(1.0, float(opacity))), "amount": float(amount),
@@ -153,8 +170,7 @@ def load_types(path):
 
 
 def blend_names():
-    extra = [b for b in OCTANE["blends"] if b not in BLENDS]
-    return list(BLENDS) + extra
+    return list(BLENDS)
 
 
 def blend_name(v):
@@ -212,7 +228,7 @@ def add_effect(layer, kind, amount=None):
     fx = layer.setdefault("effects", [])
     n = 1 + max([int(e["id"].rsplit("e", 1)[1]) for e in fx] or [0])
     effect = {"id": "%se%d" % (layer["id"], n), "kind": kind, "on": True,
-              "amount": 0.0 if amount is None else float(amount)}
+              "amount": default_amount(kind) if amount is None else float(amount)}
     fx.append(effect)
     return effect
 
@@ -287,12 +303,23 @@ def detail_lines(layer):
 
 
 def _pass_id(passes, name):
+    """A pass by name: one of Octane's passes now (out/aovs.json), else
+    any AOV Octane has (comp_schema.AOVS), rendered or not yet."""
+    from . import comp_schema
     for p in passes:
         if str(p.get("name", "")).lower() == str(name).lower():
             return p.get("id")
-    if str(name).lower() == "beauty":
-        return 0
-    return None
+    a = comp_schema.aov(name)
+    return None if a is None else a[2]
+
+
+def default_amount(kind):
+    """The value an adjustment starts with: its pin's Octane default (a
+    brightness of 0 is black)."""
+    from . import comp_schema
+    k = _kind(kind)
+    p = comp_schema.pin(k[2], k[3]) if k[3] else None
+    return float(p[3]) if p else 0.0
 
 
 def comps_op(comps, passes, masks_folder=None, size=(1920, 1080)):
@@ -336,6 +363,9 @@ def _element(layer, passes, missing):
         e["file"] = layer.get("file", "")
     if layer["kind"] in SOURCES:
         e["blendName"] = layer.get("blend", "Normal")
+        # Octane's own number: the service's name lookup found no constants
+        # (Add looked like Normal, Leo 2026-12-10)
+        e["blend"] = BLEND_VALUES.get(e["blendName"], 16)
         e["opacity"] = layer.get("opacity", 1.0)
         if layer.get("keys") and "opacity" in layer["keys"]:
             e["opAnimated"] = True

@@ -13,7 +13,9 @@ it is on) and the frames of its keys.
 import json
 import os
 
-from . import comp_masks, comp_time, compositor
+import copy
+
+from . import comp_masks, comp_menu, compositor
 
 COLUMNS = [
     {"key": "on", "label": "", "kind": "check", "width": 22},
@@ -27,13 +29,15 @@ COLUMNS = [
 NO_MATTE = "None"
 
 
-def build(comps, index, selected, closed, time, key_frames=None):
+def build(comps, index, selected, closed, time, key_frames=None, rendered=()):
     """The stack file as a dict. index: the comp shown; selected: the id
     of the chosen row; closed: ids of folded layers; time: {start, end,
-    now} in frames; key_frames: {layer id: [frames]}."""
+    now} in frames; key_frames: {row id: [frames]}; rendered: the names
+    of the passes Octane renders now (ticked in the menus)."""
     out = {"command": "octane_bridge.compStack", "columns": COLUMNS, "rows": [],
            "tabs": [{"id": c["id"], "label": c["name"]} for c in comps],
-           "empty": "No comps yet: New Comp starts one."}
+           "menu": comp_menu.stack_menu(rendered),
+           "empty": "No comps yet: right-click here, New Comp."}
     if time:
         out["time"] = time
     if not comps:
@@ -42,16 +46,17 @@ def build(comps, index, selected, closed, time, key_frames=None):
     out["tab"] = c["id"]
     layers = c["layers"]
     if not layers:
-        out["empty"] = "Comp %s has no layers: Add Layer puts one on top." % c["name"]
+        out["empty"] = ("Comp %s has no layers: drag a pass here from the render view, "
+                        "or right-click, Add Layer." % c["name"])
     mattes = comp_masks.mattes_of(layers)
     names = {l["id"]: compositor.layer_text(0, l, detail=False)[2:] for l in layers}
     for layer in reversed(layers):
         out["rows"].extend(_layer_rows(layer, layers, names, mattes, selected, closed, time,
-                                       (key_frames or {}).get(layer["id"], [])))
+                                       key_frames or {}, rendered))
     return out
 
 
-def _layer_rows(layer, layers, names, mattes, selected, closed, time, keys):
+def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames, rendered):
     source = layer["kind"] in compositor.SOURCES
     kids = list(layer.get("effects") or ()) + list(layer.get("masks") or ())
     cells = {"on": bool(layer.get("on", True)), "name": names[layer["id"]]}
@@ -64,7 +69,9 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, keys):
         cells["matte"] = {"value": names.get(m["layer"], NO_MATTE) if m else NO_MATTE,
                           "choices": [NO_MATTE] + others}
     row = {"id": layer["id"], "depth": 0, "cells": cells, "selected": layer["id"] == selected,
-           "dim": not layer.get("on", True) or layer["id"] in mattes, "keys": keys}
+           "dim": not layer.get("on", True) or layer["id"] in mattes,
+           "keys": _keys_of(layer, key_frames, layer["id"] in closed),
+           "menu": comp_menu.layer_menu(layer, rendered)}
     if layer["id"] in mattes:
         row["note"] = "matte of " + ", ".join(names.get(i, i) for i in mattes[layer["id"]])
     if kids:
@@ -77,14 +84,26 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, keys):
     for e in layer.get("effects") or ():
         cells = {"on": bool(e.get("on", True)), "name": "fx " + compositor.layer_text(0, e, detail=False)[2:]}
         rows.append({"id": e["id"], "depth": 1, "cells": cells, "fixed": True,
-                     "selected": e["id"] == selected, "dim": not e.get("on", True)})
+                     "selected": e["id"] == selected, "dim": not e.get("on", True),
+                     "keys": key_frames.get(e["id"], []), "menu": comp_menu.effect_menu(e)})
     for m in layer.get("masks") or ():
         cells = {"on": bool(m.get("on", True)), "name": "mask " + comp_masks.describe(m),
                  "mode": {"value": m["mode"].title(), "choices": [x.title() for x in comp_masks.MASK_MODES]},
                  "opacity": round(m.get("opacity", 1.0) * 100.0, 1)}
         rows.append({"id": m["id"], "depth": 1, "cells": cells, "fixed": True,
-                     "selected": m["id"] == selected, "dim": not m.get("on", True)})
+                     "selected": m["id"] == selected, "dim": not m.get("on", True),
+                     "keys": key_frames.get(m["id"], []), "menu": comp_menu.mask_menu(m)})
     return rows
+
+
+def _keys_of(layer, key_frames, folded):
+    """A layer row's key frames: its own, and its effects' and masks'
+    while they are folded away."""
+    frames = set(key_frames.get(layer["id"], ()))
+    if folded:
+        for child in list(layer.get("effects") or ()) + list(layer.get("masks") or ()):
+            frames.update(key_frames.get(child["id"], ()))
+    return sorted(frames)
 
 
 def find(comps, row_id):
@@ -106,8 +125,14 @@ def set_value(comps, row_id, key, value):
         raise ValueError("no row %s" % row_id)
     _, layer, child = found
     target = child if child is not None else layer
-    if key in ("on", "solo"):
+    if key in ("on", "solo", "invert"):
         target[key] = str(value).lower() in ("1", "true", "on", "yes")
+    elif key == "amount" or key.startswith(comp_menu.PIN):
+        comp_menu.set_pin_field(target, key, value)
+    elif key in ("feather", "expand", "mattes") and child is not None:
+        comp_masks.update_mask(child, **{key: value})
+    elif key == "type" and child is not None:
+        comp_masks.update_mask(child, type=str(value).lower())
     elif key == "opacity":
         target["opacity"] = max(0.0, min(1.0, float(value) / 100.0))
     elif key == "mode" and child is None:
@@ -121,7 +146,59 @@ def set_value(comps, row_id, key, value):
         comp_masks.set_matte(layers, i, None if value == NO_MATTE else names.get(value), "alpha")
     else:
         raise ValueError("%s can't be set here" % key)
-    return layer
+    return target
+
+
+def duplicate(comps, row_id):
+    """A copy of a layer above it (new ids, its own keys dropped: they are
+    channels of the original); returns the copy."""
+    found = find(comps, row_id)
+    if found is None or found[2] is not None:
+        raise ValueError("only a layer can be duplicated")
+    c, layer, _ = found
+    twin = copy.deepcopy(layer)
+    new_id = "%sl%d" % (c["id"], c.get("next", 1))
+    c["next"] = c.get("next", 1) + 1
+    old = layer["id"]
+    for t in [twin] + list(twin.get("effects") or ()) + list(twin.get("masks") or ()):
+        t["id"] = new_id + t["id"][len(old):]
+        t.pop("keys", None)
+    twin.pop("matte", None)
+    c["layers"].insert(c["layers"].index(layer) + 1, twin)
+    return twin
+
+
+def delete(comps, row_id):
+    """Removes a layer, effect or mask; returns what went (for its keys)."""
+    found = find(comps, row_id)
+    if found is None:
+        raise ValueError("no row %s" % row_id)
+    c, layer, child = found
+    if child is None:
+        c["layers"].remove(layer)
+        for other in c["layers"]:
+            if (other.get("matte") or {}).get("layer") == layer["id"]:
+                other.pop("matte")
+        return layer
+    for key in ("effects", "masks"):
+        if child in (layer.get(key) or ()):
+            layer[key].remove(child)
+            if not layer[key]:
+                layer.pop(key)
+    return child
+
+
+def place_layer(comps, comp_index, layer_index, target_id, place):
+    """Moves a new layer (at layer_index) next to a row: above or below
+    the target layer; on top without one."""
+    c = comps[comp_index]
+    layer = c["layers"][layer_index]
+    if target_id:
+        moved = move(comps, layer["id"], target_id, place or "above")
+        if moved:
+            return
+    c["layers"].remove(layer)
+    c["layers"].append(layer)
 
 
 def move(comps, row_id, to, place):

@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Leonard Billeke
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from octane_bridge import comp_menu, comp_schema, comp_stack, comp_time, compositor, pages  # noqa: E402
+from tests.test_comp_stack import TIME, comps  # noqa: E402
+
+
+def fields(entries):
+    """{key: field} of a menu, submenus too."""
+    out = {}
+    for e in entries:
+        if "field" in e:
+            out[e["field"]["key"]] = e["field"]
+        out.update(fields(e.get("items") or ()))
+    return out
+
+
+def labels(entries):
+    return [e.get("label") for e in entries if not e.get("separator")]
+
+
+class MenuTest(unittest.TestCase):
+    def test_a_layer_menu_has_its_settings_with_stopwatches_and_commands(self):
+        c = comps()
+        layer = c[0]["layers"][1]
+        layer["keys"] = ["opacity"]
+        menu = comp_menu.layer_menu(layer, ["Beauty", "Diffuse"])
+        f = fields(menu)
+        self.assertEqual(f["opacity"]["value"], 50.0)
+        self.assertTrue(f["opacity"]["animated"])
+        self.assertFalse(f["on"]["animated"])
+        self.assertNotIn("animated", f["mode"])           # a mode isn't keyed
+        self.assertIn("Screen", f["mode"]["choices"])
+        for want in ("Change Pass", "Add Effect", "Add Mask", "Duplicate", "Delete"):
+            self.assertIn(want, labels(menu))
+        change = next(e for e in menu if e.get("label") == "Change Pass")
+        diffuse = [i for g in change["items"] for i in (g.get("items") or [g]) if i["label"] == "Diffuse"]
+        self.assertTrue(diffuse[0]["checked"])
+
+    def test_pins_come_from_the_schema_and_set_as_octane_takes_them(self):
+        c = comps()
+        layer = c[0]["layers"][1]
+        glare = compositor.add_effect(layer, "glare")
+        f = fields(comp_menu.effect_menu(glare))
+        self.assertEqual(f["pin_glare_power"]["value"], 0.1)
+        self.assertEqual(f["pin_glare_ray_amount"]["decimals"], 0)
+        self.assertIn("pin_spreadEnd", f)                  # in its Spread submenu
+        comp_stack.set_value(c, glare["id"], "pin_glare_ray_amount", "4.4")
+        self.assertEqual(glare["pins"]["glare_ray_amount"], 4)
+        clamp = compositor.add_effect(layer, "clamp")
+        comp_stack.set_value(c, clamp["id"], "pin_colorChannelGroup", "Alpha")
+        self.assertEqual(clamp["pins"]["colorChannelGroup"], 2)
+        self.assertEqual(fields(comp_menu.effect_menu(clamp))["pin_colorChannelGroup"]["value"], "Alpha")
+        bright = c[0]["layers"][0]
+        compositor.update_layer(bright, kind="brightness", amount=1.0)
+        f = fields(comp_menu.layer_menu(bright, []))
+        self.assertEqual(f["amount"]["label"], "Luminance")
+        comp_stack.set_value(c, bright["id"], "amount", "2.5")
+        self.assertEqual(bright["amount"], 2.5)
+        with self.assertRaises(ValueError):
+            comp_stack.set_value(c, bright["id"], "pin_nothing", "1")
+
+    def test_new_adjustments_start_at_octanes_default(self):
+        c = comps()
+        compositor.new_layer(c[0], "brightness")
+        self.assertEqual(c[0]["layers"][-1]["amount"], 1.0)     # not black
+        op, _ = compositor.comps_op(c[:1], [])
+        self.assertEqual(op["comps"][0]["layers"][-1]["pins"]["luminance"], 1.0)
+
+    def test_masks_and_the_stack_menu(self):
+        c = comps()
+        mask = c[0]["layers"][1]["masks"][0]
+        f = fields(comp_menu.mask_menu(mask))
+        self.assertTrue(f["feather"]["animated"] is False and "animated" not in f["invert"])
+        comp_stack.set_value(c, mask["id"], "feather", "12")
+        comp_stack.set_value(c, mask["id"], "invert", "true")
+        self.assertEqual((mask["feather"], mask["invert"]), (12.0, True))
+        menu = comp_menu.stack_menu(["Beauty"])
+        self.assertEqual(labels(menu)[:2], ["Add Layer", "Add Adjustment Layer"])
+        passes = menu[0]["items"][0]
+        self.assertEqual(passes["label"], "Render Pass")
+        light = next(g for g in passes["items"] if g["label"] == "Light")
+        self.assertIn({"label": "Light ID 2", "action": "add", "value": "pass:Light ID 2", "checked": False},
+                      light["items"])
+
+    def test_the_stack_file_carries_the_menus(self):
+        s = comp_stack.build(comps(), 0, None, set(), TIME, {"c1l2e1": [5]}, ["Beauty"])
+        self.assertTrue(s["menu"])
+        rows = {r["id"]: r for r in s["rows"]}
+        self.assertTrue(rows["c1l2"]["menu"] and rows["c1l2e1"]["menu"] and rows["c1l2m1"]["menu"])
+        self.assertEqual(rows["c1l2e1"]["keys"], [5])
+        folded = comp_stack.build(comps(), 0, None, {"c1l2"}, TIME, {"c1l2e1": [5]})
+        self.assertEqual({r["id"]: r for r in folded["rows"]}["c1l2"]["keys"], [5])
+
+
+class SchemaTest(unittest.TestCase):
+    def test_aovs_by_any_name_and_the_switch_that_turns_them_on(self):
+        self.assertEqual(comp_schema.aov("Light ID 2")[2], 24)
+        self.assertEqual(comp_schema.aov("light pass 2")[2], 24)
+        self.assertEqual(comp_schema.aov("Light ID 9")[2], 85)
+        self.assertEqual(comp_schema.aov("Z-Depth")[2], 1003)
+        self.assertIsNone(comp_schema.aov("Nothing"))
+        f = pages.FIELDS["passes"]
+        self.assertEqual(comp_schema.pass_switch("Light ID 2", f), "passLight2")
+        self.assertEqual(comp_schema.pass_switch("Diffuse", f), "passDiffuse")
+        self.assertEqual(comp_schema.pass_switch("Normal (geometric)", f), "passGeometricNormal")
+        self.assertIsNone(comp_schema.pass_switch("Beauty", f))
+        # every AOV the menu offers reads as a pass the comp can use
+        self.assertEqual(compositor._pass_id([], "Light ID 2"), 24)
+        self.assertEqual(len({a[2] for a in comp_schema.AOVS}), len(comp_schema.AOVS))
+
+    def test_the_schema_knows_every_kind(self):
+        for k in compositor.KINDS:
+            self.assertIn(k[2], comp_schema.PINS, k[0])
+            if k[3]:
+                self.assertIsNotNone(comp_schema.pin(k[2], k[3]), k[0])
+
+
+class StackEditTest(unittest.TestCase):
+    def test_duplicate_delete_and_place(self):
+        c = comps()
+        c[0]["layers"][1]["keys"] = ["opacity"]
+        twin = comp_stack.duplicate(c, "c1l2")
+        self.assertEqual(twin["id"], "c1l5")
+        self.assertEqual([e["id"] for e in twin["effects"]], ["c1l5e1"])
+        self.assertNotIn("keys", twin)
+        self.assertEqual(c[0]["layers"][2]["id"], "c1l5")
+        comp_stack.delete(c, "c1l3")                       # the matte: its user lets go
+        self.assertNotIn("matte", c[0]["layers"][1])
+        comp_stack.delete(c, "c1l2e1")
+        self.assertNotIn("effects", c[0]["layers"][1])
+        compositor.new_layer(c[0], "pass", "Emission")
+        comp_stack.place_layer(c, 0, len(c[0]["layers"]) - 1, "c1l1", "above")
+        self.assertEqual(c[0]["layers"][1]["pass"], "Emission")
+
+    def test_key_frames_from_the_query(self):
+        c = comps()
+        c[0]["layers"][1]["keys"] = ["opacity"]
+        answer = {"channels": [{"channel": "7:c1l2_opacity", "keys": [{"frame": 0}, {"frame": 24}]},
+                               {"channel": "8:c1l2_opacity", "keys": [{"frame": 3}]}]}
+        self.assertEqual(comp_time.key_frames(answer, 7, c), {"c1l2": [0.0, 24.0]})
+
+
+if __name__ == "__main__":
+    unittest.main()

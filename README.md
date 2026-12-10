@@ -124,6 +124,23 @@ Octane list the layer nodes and blend modes it has
 (`out/comp_layers.json`); the adjustment layers' and blend modes' names
 are provisional until checked against it. Needs the service 0.8.13.
 
+**Compositor view** (a view's content arrow, Octane Compositor): the comps
+as a layer stack like After Effects, one tab per comp, top layer first,
+with eye, solo, name, mode, opacity and track matte, the effects and masks
+folded under their layer, and on the right a timeline with each layer's
+bar and keys, which follows Operandi's time while scrubbing. Add Layer and
+Add Adjustment Layer above the stack list every layer kind and every
+Octane pass by group; drag a pass from the Octane Render view's pass row
+into the stack to make it a layer there. A pass Octane doesn't render yet
+is turned on in the render passes settings. Right-click a layer, effect
+or mask for all its settings (from qkLiveBridge's comp schema, with
+Octane's defaults and ranges) and its commands: add an effect or a mask,
+change the pass, duplicate, delete. Each number and the on switch has a
+stopwatch: click it to key the value now, click again to remove its keys;
+a value that has keys is keyed again when it changes. Drag a layer's
+name to restack it, its bar's ends or middle to change its frames, and a
+key to move it. Needs the stack view of Operandi's kit API (PR #1030).
+
 **Compositor over time.** A layer's opacity, amount and on/off can hold
 keys: pick the value in the panel's Timeline section and press Key Value
 Now. The keys are ordinary Operandi keys on user channels of an "Octane
@@ -297,6 +314,9 @@ picker had no imager to work on).
 | `python/octane_bridge/compositor.py` | the comps: layer kinds, effects, pins, the service's `comps` op |
 | `python/octane_bridge/comp_masks.py` | masks (Cryptomatte, rectangle, ellipse, drawn as PNG) and track mattes |
 | `python/octane_bridge/comp_time.py` | the compositor over time: keyed layer values on user channels, layer ranges |
+| `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
+| `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
+| `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
 | `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset) |
@@ -400,12 +420,9 @@ channels (node graph, OSL projection XML).
   procedural textures instead (`shader_osl`).
 - **Shader Tree stacks** (a prototype in qkLiveBridge, off by default) and
   frames with their own time (made for another Modo kit).
-- **The compositor's own window** (a layer stack like After Effects,
-  mask handles in the render view, offline compositing, path masks): the
-  comps are built through the panel and their keys live in Operandi's own
-  timeline and graph editor (above). The stack view and handles need
-  additions to Operandi's kit API (below). Keys on masks and effects, and masks or track mattes on
-  adjustment layers, are not there yet.
+- **The compositor's remaining parts**: mask handles in the render view,
+  offline compositing, path masks, colour pins (tints, the solid's colour)
+  in the menus, and masks or track mattes on adjustment layers.
 
 ## Needs Operandi
 

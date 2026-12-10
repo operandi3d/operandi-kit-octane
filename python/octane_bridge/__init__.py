@@ -1292,60 +1292,204 @@ _comp_view = {"selected": None, "closed": set()}
 
 
 def _write_comp_stack():
-    """ui/comp_stack.json for the Compositor view (comp_stack.py)."""
+    """ui/comp_stack.json for the Compositor view (comp_stack.py): the
+    values as they are at the current time, the frames of the keys, and
+    the passes Octane renders now."""
     from . import comp_stack, viewtools
+    link = _need_live()
     try:
-        info = (_need_live().scene.snapshot() or {}).get("time") or {}
+        info = (link.scene.snapshot() or {}).get("time") or {}
     except Exception:
         info = {}
-    stack = comp_stack.build(_comps or [], _comp_index, _comp_view["selected"], _comp_view["closed"],
-                             comp_stack.time_of(info))
-    comp_stack.write(viewtools.ui_dir(_need_live().exchange.root), stack)
+    comps = _comps or []
+    key_frames = {}
+    if comp_time.keyed(comps):
+        if _comp_holder[0] is None:
+            try:
+                _comp_holder_id()
+            except Exception:
+                pass
+        answer = _comp_query()
+        _, now, _ = comp_time.read_query(answer, _comp_holder[0])
+        comps = comp_time.at_time(comps, None, now)
+        key_frames = comp_time.key_frames(answer, _comp_holder[0], comps)
+    passes, _ = _passes(link)
+    stack = comp_stack.build(comps, _comp_index, _comp_view["selected"], _comp_view["closed"],
+                             comp_stack.time_of(info), key_frames,
+                             [p["name"] for p in passes if not p.get("comp")])
+    comp_stack.write(viewtools.ui_dir(link.exchange.root), stack)
 
 
 def compStack(action=None, id=None, key=None, value=None, to=None, place=None,
               start=None, end=None, **rest):
-    """What the Compositor view's stack sends (comp_stack.py): tab, select,
-    open, set (a cell), move (a layer onto another's row), range (a bar
-    dragged), key (a key dragged)."""
-    global _comp_index
+    """What the Compositor view's stack sends (comp_stack.py, comp_menu.py):
+    tab, select, open, set (a cell or a menu setting), animate (a
+    stopwatch: value true keys `key` now, false removes its keys), move (a
+    layer onto another's row), range (a bar dragged), key (a key dragged
+    from frame `from` to frame `to`), drop (a pass dragged in:
+    value its name, id and place the row it went to), add (value
+    pass:<name> or kind:<kind>), pass (the layer reads pass `value`),
+    effect, mask, duplicate, delete (without id: the chosen row), newcomp,
+    deletecomp."""
     import operandi
-    from . import comp_stack
     comps = _load_comps()
     try:
-        if action == "tab":
-            ids = [c["id"] for c in comps]
-            if id in ids:
-                _comp_index = ids.index(id)
-        elif action == "select":
-            _comp_view["selected"] = id
-            found = comp_stack.find(comps, id)
-            if found is not None:
-                _comp_index = comps.index(found[0])
-                _set_panel_layer(found[0]["layers"].index(found[1]))
-        elif action == "open":
-            (_comp_view["closed"].discard if _flag(value) else _comp_view["closed"].add)(id)
-        elif action == "set":
-            layer = comp_stack.set_value(comps, id, key, value)
-            if key in ("opacity", "on"):
-                _key_changed(layer, {key: layer[key]})
-        elif action == "move":
-            comp_stack.move(comps, id, to, place)
-        elif action == "range":
-            found = comp_stack.find(comps, id)
-            if found is None or found[2] is not None:
-                raise ValueError("only a layer has a bar")
-            comp_time.set_range(found[1], start, end)
-        elif action == "key":
-            raise ValueError("moving keys here comes later: move them in the Dope Sheet (Graph)")
-        else:
-            raise ValueError("compStack action: tab, select, open, set, move, range or key")
+        changed = _comp_stack_action(comps, action, id, key, value, to, place, start, end, rest)
     except ValueError as e:
         raise operandi.CommandError(str(e))
-    if action in ("set", "move", "range"):
+    if changed:
         _changed()
     else:
         _comp_status()
+
+
+def _comp_stack_action(comps, action, id, key, value, to, place, start, end, rest):
+    """compStack's work; returns whether the comps changed."""
+    global _comp_index
+    from . import comp_masks, comp_stack
+    if action == "tab":
+        ids = [c["id"] for c in comps]
+        if id in ids:
+            _comp_index = ids.index(id)
+        return False
+    if action == "select":
+        _comp_view["selected"] = id
+        found = comp_stack.find(comps, id)
+        if found is not None:
+            _comp_index = comps.index(found[0])
+            _set_panel_layer(found[0]["layers"].index(found[1]))
+        return False
+    if action == "open":
+        (_comp_view["closed"].discard if _flag(value) else _comp_view["closed"].add)(id)
+        return False
+    if action == "newcomp":
+        _comp_index = compositor.new_comp(comps)
+        compositor.new_layer(comps[_comp_index], "pass", "Beauty")
+        return True
+    if action == "deletecomp":
+        if comps:
+            for layer in comps[_comp_index]["layers"]:
+                _comp_unkey_all(layer)
+            comps.pop(_comp_index)
+            _comp_index = max(0, _comp_index - 1)
+        return True
+    if action in ("add", "drop"):
+        _comp_add(comps, value, id or None, place)
+        return True
+    if not id:
+        # a view button (Duplicate, Delete): the chosen row
+        id = _comp_view["selected"]
+        if not id:
+            raise ValueError("choose a layer first (click its name)")
+    found = comp_stack.find(comps, id)
+    if found is None:
+        raise ValueError("no row %s (it was removed)" % id)
+    target = found[2] if found[2] is not None else found[1]
+    if action == "set":
+        comp_stack.set_value(comps, id, key, value)
+        _key_value(target, key)
+    elif action == "animate":
+        comp_time.channel_spec(key)
+        _comp_key(target, key, _flag(value))
+    elif action == "move":
+        comp_stack.move(comps, id, to, place)
+    elif action == "range":
+        if found[2] is not None:
+            raise ValueError("only a layer has a bar")
+        comp_time.set_range(found[1], start, end)
+    elif action == "key":
+        _comp_move_keys(target, rest.get("from"), rest.get("to") or to)
+        return False
+    elif action == "pass":
+        if found[1]["kind"] != "pass":
+            raise ValueError("only a render pass layer reads a pass")
+        found[1]["pass"] = _comp_pass_on(value)
+    elif action == "effect":
+        compositor.add_effect(found[1], value)
+        _comp_view["closed"].discard(found[1]["id"])
+    elif action == "mask":
+        comp_masks.new_mask(found[1], value or "crypto")
+        _comp_view["closed"].discard(found[1]["id"])
+    elif action == "duplicate":
+        _comp_view["selected"] = comp_stack.duplicate(comps, id)["id"]
+    elif action == "delete":
+        _comp_unkey_all(comp_stack.delete(comps, id))
+        if _comp_view["selected"] == id:
+            _comp_view["selected"] = None
+    else:
+        raise ValueError("compStack action: tab, select, open, set, animate, move, range, key, "
+                         "drop, add, pass, effect, mask, duplicate, delete, newcomp or deletecomp")
+    return True
+
+
+def _comp_add(comps, value, target, place):
+    """A layer from the stack: value pass:<name> (or a bare pass name, as
+    a drag from the render view brings it) or kind:<kind>; next to row
+    `target` (above or below), else on top. Starts a comp when there is
+    none."""
+    global _comp_index
+    from . import comp_stack
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("add: pass:<name> or kind:<kind>")
+    if not comps:
+        _comp_index = compositor.new_comp(comps)
+    if target:
+        found = comp_stack.find(comps, target)
+        if found is not None:
+            _comp_index = comps.index(found[0])
+            target = found[1]["id"]
+    c = comps[_comp_index]
+    if text.startswith("kind:"):
+        at = compositor.new_layer(c, text[5:])
+    else:
+        name = _comp_pass_on(text[5:] if text.startswith("pass:") else text)
+        at = compositor.new_layer(c, "pass", name)
+    layer = c["layers"][at]
+    comp_stack.place_layer(comps, _comp_index, at, target, place)
+    _comp_view["selected"] = layer["id"]
+
+
+def _comp_pass_on(name):
+    """A pass for a layer, by name: when Octane doesn't render it yet, its
+    switch in the render passes settings goes on (comp_schema.py). Returns
+    the name the layer keeps."""
+    from . import comp_schema
+    from . import pages as cfg
+    name = str(name or "").strip()
+    rendered = [p["name"] for p in _passes(_need_live())[0]]
+    if any(r.lower() == name.lower() for r in rendered):
+        return name
+    a = comp_schema.aov(name)
+    if a is None:
+        raise ValueError("Octane has no pass %s" % name)
+    switch = comp_schema.pass_switch(name, cfg.FIELDS["passes"])
+    if switch:
+        settings(page="passes", action="apply", **{switch: "true"})
+        print("Octane: pass %s turned on for the compositor" % a[1])
+    elif a[2] not in (0, 43):
+        print("Octane: turn on the %s pass in Octane to see it in the comp" % a[1])
+    return a[1]
+
+
+def _comp_move_keys(target, frm, to):
+    """A key dragged in the stack's timeline: the keys of every animated
+    value of the row at frame `frm` go to frame `to`."""
+    import operandi
+    if frm is None or to is None:
+        raise ValueError("key: from and to frames")
+    holder = _comp_holder_id()
+    if holder is None or not target.get("keys"):
+        return
+    frm, to = float(frm), float(to)
+    have = comp_time.channel_keys(_comp_query(), holder)
+    names = [comp_time.channel(target["id"], k) for k in target["keys"]]
+    keys = ",".join("%s:%s@%g" % (holder, n, frm) for n in names
+                    if any(abs(f - frm) < 1e-6 for f in have.get(n, ())))
+    if not keys:
+        return
+    operandi.run("operandi.key.select", keys=keys, mode="replace")
+    operandi.run("operandi.key.move", frames="%g" % (to - frm))
 
 
 def _comp_status():
@@ -1478,7 +1622,7 @@ def compLayer(action="add", comp=None, layer=None, kind=None, renderPass=None,
     if action == "add":
         at = compositor.new_layer(c, kind or "pass", values["pass"] or "Beauty",
                                   blend or "Normal", 1.0 if values["opacity"] is None else values["opacity"],
-                                  values["amount"] or 0.0)
+                                  values["amount"])
         _set_panel_layer(at)
     else:
         if not layers:
@@ -1595,27 +1739,28 @@ def _comp_pass_name(value):
 
 
 def _comp_key(layer, key, on):
-    """Keys `key` of the layer at the current time (on), or removes its
-    keys and keeps the value it has now."""
+    """Keys `key` of the layer (or effect or mask) at the current time
+    (on), or removes its keys and keeps the value it has now."""
     import operandi
     name = comp_time.channel(layer["id"], key)
     keys = layer.setdefault("keys", [])
     holder = _comp_holder_id(create=on)
     if on:
         _, kind, lo, hi = comp_time.channel_spec(key)
+        value = _num(comp_time.get(layer, key))
         if key not in keys:
-            args = {"item": holder, "name": name, "type": kind, "default": _num(layer[key])}
+            args = {"item": holder, "name": name, "type": kind, "default": value}
             if lo is not None:
                 args.update(min=lo, max=hi)
             operandi.run("operandi.rig.userChannelAdd", **args)
             keys.append(key)
-        operandi.run("operandi.rig.userChannelSet", item=holder, name=name, value=_num(layer[key]))
+        operandi.run("operandi.rig.userChannelSet", item=holder, name=name, value=value)
         operandi.set_key(holder, name)
         return
     if key in keys:
         _, now = _comp_now()
         if now.get(name) is not None:
-            layer[key] = comp_time._value(key, now[name])
+            comp_time.put(layer, key, now[name])
         keys.remove(key)
         if holder is not None:
             operandi.run("operandi.rig.userChannelRemove", check=False, item=holder, name=name)
@@ -1624,23 +1769,32 @@ def _comp_key(layer, key, on):
 
 
 def _comp_unkey_all(layer):
-    for key in list(layer.get("keys", ())):
-        _comp_key(layer, key, False)
+    for t in [layer] + list(layer.get("effects") or ()) + list(layer.get("masks") or ()):
+        for key in list(t.get("keys", ())):
+            _comp_key(t, key, False)
 
 
 def _key_changed(layer, values):
-    """An animated value changed in the panel: keyed at the current time,
-    as Modo's Auto Key does for animated channels."""
-    import operandi
+    """An animated value changed: keyed at the current time, as Auto Key
+    does for animated channels."""
     for key in layer.get("keys", ()):
-        if values.get(key) is None:
-            continue
-        holder = _comp_holder_id()
-        if holder is None:
-            continue
-        name = comp_time.channel(layer["id"], key)
-        operandi.run("operandi.rig.userChannelSet", item=holder, name=name, value=_num(layer[key]))
-        operandi.set_key(holder, name)
+        if values.get(key) is not None:
+            _key_value(layer, key)
+
+
+def _key_value(target, key):
+    """Keys `key` of a layer, effect or mask at the current time when it
+    is animated (a value set in the stack or a menu)."""
+    import operandi
+    if key not in (target.get("keys") or ()):
+        return
+    holder = _comp_holder_id()
+    if holder is None:
+        return
+    name = comp_time.channel(target["id"], key)
+    operandi.run("operandi.rig.userChannelSet", item=holder, name=name,
+                 value=_num(comp_time.get(target, key)))
+    operandi.set_key(holder, name)
 
 
 def _num(v):

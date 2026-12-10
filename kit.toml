@@ -201,7 +201,7 @@ args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "am
 [[python.command]]
 name = "compStack"
 label = "Comp Stack"
-description = "What the Octane Compositor view's layer stack sends: action:tab (id: comp), select, open (value true or false), set (key on, solo, mode, opacity or matte; value), move (to: the row dropped on, place above or below), range (start and end frames), key; id is the row's (c1l2 is comp 1, layer 2)."
+description = "What the Octane Compositor view's layer stack and its right-click menus send: action:tab (id: comp), select, open (value true or false), set (key on, solo, mode, opacity, matte, amount, pin_<Octane pin>, a mask's invert, feather, expand, type or mattes; value), animate (key; value true keys it now, false removes its keys), move (to: the row dropped on, place above or below), range (start and end frames), key (from and to frames), drop or add (value: pass:<name>, a pass name or kind:<kind>; next to row id, place above or below; a pass Octane doesn't render yet is turned on), pass (value: the pass a pass layer reads), effect (value: kind), mask (value crypto, rect or ellipse), duplicate, delete (without id: the chosen row), newcomp, deletecomp; id is the row's (c1l2 is comp 1, layer 2; c1l2e1 its first effect, c1l2m1 its first mask)."
 args = ["action", "id", "key", "value", "to", "place", "start", "end", "from"]
 
 [[python.command]]
@@ -2602,35 +2602,28 @@ id = "compositor"
 label = "Octane Compositor"
 stack = "{cache}/OctaneRender/OperandiLiveBridge/ui/comp_stack.json"
 
+# labels without icons (Leo, 2026-12-10: the icons said nothing); layers
+# are added from the stack's Add Layer menu, a right-click or a pass
+# dragged in from the render view, and set in their right-click menu
 [[view.button]]
 label = "New Comp"
-command = "octane_bridge.comp action:new"
-icon = "icons/export.svg"
+command = "octane_bridge.compStack action:newcomp"
 
 [[view.button]]
-label = "Add Layer"
-command = "octane_bridge.compLayer action:add"
-icon = "icons/export.svg"
+label = "Duplicate"
+command = "octane_bridge.compStack action:duplicate"
 
 [[view.button]]
-label = "Remove Layer"
-command = "octane_bridge.compLayer action:remove"
-icon = "icons/plug_off.svg"
+label = "Delete"
+command = "octane_bridge.compStack action:delete"
 
 [[view.button]]
-label = "Show"
+label = "Show in Render View"
 command = "octane_bridge.comp action:show"
-icon = "icons/fit.svg"
 
 [[view.button]]
-label = "Graph"
+label = "Graph Editor"
 command = "octane_bridge.comp action:timeline"
-icon = "icons/sync.svg"
-
-[[view.button]]
-label = "Layer Settings"
-command = "octane_bridge.panel name:comp"
-icon = "icons/sync.svg"
 
 [[view]]
 id = "render"
