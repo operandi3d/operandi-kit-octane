@@ -16,7 +16,7 @@ switch (`visibility` op), and an animation keys it.
 """
 import json
 
-from . import materials, objfile, ops, pages, plugin, textures
+from . import light_settings, materials, objfile, ops, pages, plugin, textures
 
 
 def _sig(value):
@@ -30,6 +30,9 @@ class Sync:
         self.max_samples = max_samples
         self.kernel = None        # Octane's kernel type (ops.KERNELS), None: path tracing
         self.node_values = {}     # the settings pages' values (pages.py), page -> {key: value}
+        self.sparse_seen = set()  # SPARSE fields sent once (pages.node_ops)
+        self.light_values = {}    # the Octane Light panel's values by light id (light_settings.py)
+        self.link_masks = {}      # the Light Linking panel's masks by mesh id (light_link.py)
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -41,6 +44,8 @@ class Sync:
         self.aov_values = {}      # the render passes last collected (aovs op values)
         self.vis = {}             # id -> shown, for those
         self.expect = {}          # what Octane should have now (selftest.expect)
+        self.mesh_keys = {}       # mesh item id -> its geometry's key
+        self.mesh_labels = {}     # geometry key -> the name Octane shows
         self.textures = textures.Finder(getattr(exchange, "root", None))
         # A scene made with Octane's plug-in for the reference (plugin.py):
         # its records and the snapshot summary they were read for.
@@ -97,6 +102,25 @@ class Sync:
             self.by_revision[shape] = (key, rel)
         return key, rel
 
+    def _scatters_same(self, snap):
+        """Whether the scatters are as last sent, by their revisions and
+        source files (an Operandi with revisions): then their matrices
+        aren't converted and hashed again."""
+        scatters = snap.get("scatters") or []
+        if not scatters or not all("revision" in sc for sc in scatters):
+            self._scatter_revs = None
+            return False
+        meshes = {m["id"]: m for m in snap.get("meshes") or []}
+        try:
+            revs = tuple((sc["id"], sc["revision"], self._mesh_file(meshes[sc["source"]])[0]
+                          if sc.get("source") in meshes else None) for sc in scatters)
+        except ValueError:
+            return False
+        if revs == getattr(self, "_scatter_revs", None) and "scatters" in self.sent:
+            return True
+        self._scatter_revs = revs
+        return False
+
     def _changed(self, name, op):
         s = _sig(op)
         if self.sent.get(name) == s:
@@ -137,6 +161,8 @@ class Sync:
         cam = snap.get("camera") or {}
         remade = False
         for op in self.plugin.settings_ops(cam.get("id"), snap.get("lights")):
+            if op["op"] == "aovs":
+                op = pages.with_passes(op, self.node_values)
             name = "plugin " + op["op"] + " " + str(op.get("node", ""))
             # a new kernel type is a new node: its values go again
             sig = [op, self.kernel] if op.get("node") == "Kernel" else op
@@ -191,7 +217,9 @@ class Sync:
         and the environment's are sent again whenever their node may have
         been made anew (another kernel type, another environment op)."""
         changed = pages.changed_nodes(self.node_values)
-        for node, op in sorted(pages.node_ops(self.node_values).items()):
+        for page, vals in self.node_values.items():
+            self.sparse_seen.update(k for k in vals if k in pages.SPARSE)
+        for node, op in sorted(pages.node_ops(self.node_values, self.sparse_seen).items()):
             if node not in changed and "nodepins " + node not in self.sent:
                 continue
             after = {"Kernel": self.kernel, "Environment": self.sent.get("environment"),
@@ -199,6 +227,61 @@ class Sync:
                      "Render AOVs": [self.sent.get("aovs"), self.sent.get("plugin aovs ")]}.get(node)
             if self._changed("nodepins " + node, [op, after]):
                 out.append(op)
+
+    def _labels_op(self, snap, items, out):
+        """Octane's nodes named after the items (qkLiveBridge's readable
+        graph): an object's geometry is "<mesh> (mesh)", a material its
+        tag. Cryptomatte mattes (comp_masks.py) are picked by these names."""
+        names = {str(m["id"]): m.get("name") or str(m["id"])
+                 for m in list(snap.get("meshes") or []) + list(snap.get("lights") or [])}
+        self.mesh_keys = {o["id"]: o["key"] for o in items}
+        meshes = {}
+        for o in items:
+            meshes.setdefault(o["key"], names.get(o["id"], o["id"]))
+        self.mesh_labels = meshes
+        op = {"op": "labels", "readable": True, "ids": names, "meshes": meshes}
+        if self._changed("labels", op):
+            out.append(op)
+
+    def _lights_op(self, snap, out):
+        if "lights" not in snap:    # an Operandi that doesn't list its lights
+            return
+        pl = self.plugin
+        sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
+        op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
+        if pl is not None:
+            # the plug-in's light settings over Operandi's
+            kept = pl.lights_by_item()
+            op["items"] = [e for e in op["items"]
+                           if e["id"] not in {str(k) for k in kept}
+                           or plugin.apply_light(pl, e, kept[int(e["id"])])]
+        if self.light_values:
+            kinds = {str(l.get("id")): l.get("kind") for l in snap["lights"]}
+            for e in op["items"]:
+                vals = self.light_values.get(e["id"])
+                if vals:
+                    light_settings.apply(e, kinds.get(e["id"]), vals)
+        if self._changed("lights", op):
+            out.append(op)
+            self.expect["lights"] = [e["id"] for e in op["items"]]
+
+    def collect_moves(self, snap):
+        """Only what moved: the camera, the lights and the matrices of the
+        meshes Octane has (Send Moves at Once, between full snapshots)."""
+        out = self.collect_view(snap)
+        self._lights_op(snap, out)
+        moved = []
+        for m in snap.get("meshes") or []:
+            mid = str(m["id"])
+            if mid not in self.xforms or not m.get("world"):
+                continue
+            matrix = ops.octane_matrix(m["world"])
+            if self.xforms[mid] != matrix:
+                moved.append({"id": mid, "matrix": matrix})
+                self.xforms[mid] = matrix
+        if moved:
+            out.append({"op": "xform", "items": moved})
+        return out
 
     def collect(self, snap):
         """The ops that bring Octane to `snap`; [] when nothing changed."""
@@ -250,22 +333,11 @@ class Sync:
         self._node_ops(out)
         if "outputs" in snap and (pl is None or pl.render_item() is None):
             # Render Outputs -> Octane render passes
-            op = ops.aovs_op(snap["outputs"])
+            op = pages.with_passes(ops.aovs_op(snap["outputs"]), self.node_values)
             self.aov_values = op["values"]
             if self._changed("aovs", op):
                 out.append(op)
-        if "lights" in snap:        # an Operandi that lists its lights
-            sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
-            op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
-            if pl is not None:
-                # the plug-in's light settings over Operandi's
-                kept = pl.lights_by_item()
-                op["items"] = [e for e in op["items"]
-                               if e["id"] not in {str(k) for k in kept}
-                               or plugin.apply_light(pl, e, kept[int(e["id"])])]
-            if self._changed("lights", op):
-                out.append(op)
-                self.expect["lights"] = [e["id"] for e in op["items"]]
+        self._lights_op(snap, out)
 
         items = []
         vis = {}
@@ -291,12 +363,16 @@ class Sync:
                     layer = dict(layer or {}, **extra["layer"])
                 if extra.get("proxy"):
                     item["proxy"] = extra["proxy"]
+            mask = self.link_masks.get(mid)
+            if mask is not None:
+                layer = dict(layer or {}, lightPassMask=mask)
             if layer or ids:
                 # (a value, so the layer is no empty JSON object)
                 item["layer"] = layer or {"layerId": 1}
             if keyed:
                 item["vis"] = vis[mid] = bool(m.get("visible", True))
             items.append(item)
+        self._labels_op(snap, items, out)
         shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o, o.get("proxy"))
                           for o in items])
         if shape_sig != self.objects:
@@ -317,7 +393,7 @@ class Sync:
                 out.append({"op": "xform", "items": moved})
                 for o in moved:
                     self.xforms[o["id"]] = o["matrix"]
-        if "scatters" in snap:      # an Operandi that sends Replicators
+        if "scatters" in snap and not self._scatters_same(snap):
             meshes = {m["id"]: m for m in snap.get("meshes") or []}
             scatters = []
             for sc in snap["scatters"]:
@@ -349,10 +425,10 @@ class Sync:
     def forget(self):
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
-        pl, key = self.plugin, self.plugin_key
+        pl, key, lights, links = self.plugin, self.plugin_key, self.light_values, self.link_masks
         self.__init__(self.exchange, self.scale, self.max_samples)
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
-        self.plugin, self.plugin_key = pl, key
+        self.plugin, self.plugin_key, self.light_values, self.link_masks = pl, key, lights, links
 
 
 def _object_id_passes(values):

@@ -41,6 +41,12 @@ description = "Packs the scene in Octane as an ORBX file at path; animation:true
 args = ["path", "optimize", "animation"]
 
 [[python.command]]
+name = "realtime"
+label = "Real-time"
+description = "Octane's real-time mode for the live view (Octane 2027.1, the lightning button: an AI denoiser and upscaler over few samples): on:true, on:false or on:toggle. An animation render turns it off first. Needs the service 0.8.38."
+args = ["on"]
+
+[[python.command]]
 name = "animation"
 label = "Animation Live"
 description = "on:true samples the time range into Octane, so scrubbing and playing only send the time; on:false stops; on:toggle switches."
@@ -79,20 +85,44 @@ args = ["value"]
 [[python.command]]
 name = "pick"
 label = "Pick in Render"
-description = "At x y of the render (0..1 from its top left): mode:object selects the item, material names its material, focus sets the focus distance, whitebalance makes the pixel neutral."
-args = ["mode", "x", "y"]
+description = "At x y of the render (0..1 from its top left): mode:object selects the item, material names its material, focus sets the focus distance, whitebalance makes the pixel neutral, matte picks the name under it for the Cryptomatte layer or mask chosen in the Compositor (with:shift adds it, with:command removes it)."
+args = ["mode", "x", "y", "with"]
 
 [[python.command]]
 name = "color"
 label = "Colour Management"
 description = "OCIO view (Display: View), look and a LUT file over Octane's picture; without arguments the panel's values."
-args = ["view", "look", "lut", "strength"]
+args = ["view", "look", "lut", "strength", "config"]
+
+[[python.command]]
+name = "askLaunch"
+label = "Offer to Open Octane"
+description = "Asks whether to open Octane Standalone when it isn't running (the live link or a render started without it); answer:no closes the question."
+args = ["answer"]
+
+[[python.command]]
+name = "moves"
+label = "Send Moves at Once"
+description = "on:true sends moves of the camera, lights and meshes every tick (0.1 s) without reading the whole scene; off: with the next full snapshot; toggle switches."
+args = ["on"]
+
+[[python.command]]
+name = "addToBatch"
+label = "Add to Batch"
+description = "Puts the scene as it is now in the render batch: Octane packs it and a second Octane without a window renders the jobs one after another while the live link goes on. animation:true renders start..end (seconds; the scene's range when left out), else the current frame; path: the files (# takes the frame number)."
+args = ["name", "path", "animation", "start", "end", "step", "samples"]
+
+[[python.command]]
+name = "batch"
+label = "Render Batch"
+description = "The render batch: action open, up, down, remove, stop, again, pause, resume, clear (finished jobs off the list), startOctane or quitOctane; job: the job's number in the list (the panel's when left out)."
+args = ["action", "job"]
 
 [[python.command]]
 name = "renderAnimation"
 label = "Render Animation"
-description = "Renders frames start..end (seconds) in Octane to files at path (# for the frame number; png, exr, tif or jpg), samples per frame."
-args = ["path", "start", "end", "step", "samples"]
+description = "Renders frames start..end (seconds) in Octane to files at path (# for the frame number; png, exr, tif or jpg), samples per frame. passes:true also saves every render pass, a folder per pass beside the frames (passes/<pass>/), for After Effects (service 0.8.37)."
+args = ["path", "start", "end", "step", "samples", "passes"]
 
 [[python.command]]
 name = "stopRender"
@@ -102,7 +132,7 @@ description = "Stops the animation render."
 [[python.command]]
 name = "launch"
 label = "Start Octane"
-description = "Starts Octane Standalone with the bridge service; headless:true without its window."
+description = "Starts Octane Standalone with the bridge service, without its window; headless:false with it."
 args = ["headless"]
 
 [[python.command]]
@@ -147,34 +177,80 @@ description = "Checks in Octane that what the live link sent arrived: objects an
 [[python.command]]
 name = "comp"
 label = "Comp"
-description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes); comp is its number."
-args = ["action", "name", "comp"]
+description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes), timeline (selects the Octane Compositor item that holds the keys and opens the graph editor), ae (writes the comps for the After Effects Export kit to path, by default <frames>.comps.json beside the Animation Files, for frames start..end in seconds); comp is its number."
+args = ["action", "name", "comp", "path", "start", "end", "step"]
+
+[[python.command]]
+name = "panel"
+label = "Octane Panel"
+description = "Opens one of the kit's panels as a floating popover near the pointer (pin it with the circle; a pinned one stays when another opens): name live, kernel, imager, passes, environment, animation, batch, comp, light or linking. Again closes it."
+args = ["name"]
+
+[[python.command]]
+name = "light"
+label = "Octane Light"
+description = "Octane's settings of the selected Operandi light (analytic or Octane quad / sphere light, toon light, visibility, emission, analytic spread, spot barn doors): action:apply keeps the panel's values in the light and sends them, reset goes back to Operandi's own, open shows the panel."
+args = ["action", "analyticLight", "toonLight", "cameraVisible", "shadowVisible", "generalVisibility", "visibleOnSpecular", "visibleOnScattering", "transparentEmission", "useInPostVolume", "surfaceBrightness", "castShadows", "doubleSided", "keepInstancePower", "lightPassId", "samplingRate", "spreadAngle", "spreadHardness", "normalize", "falloffRadius", "throwDistance", "barnDoors", "barnDoorsSize"]
+
+[[python.command]]
+name = "lightLink"
+label = "Octane Light Linking"
+description = "Light linking of the selected objects: which lights light them (sunlight, environment, the lights with light pass ID 1-20). action:apply keeps the panel's switches in each object and sends them as its light pass mask, reset lights them by every light again, open shows the panel."
+args = ["action", "sun", "environment", "pass1", "pass2", "pass3", "pass4", "pass5", "pass6", "pass7", "pass8", "pass9", "pass10", "pass11", "pass12", "pass13", "pass14", "pass15", "pass16", "pass17", "pass18", "pass19", "pass20"]
 
 [[python.command]]
 name = "compLayer"
 label = "Comp Layer"
-description = "A comp's layer: action:add (on top), update, remove, up, down; layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue; renderPass by name; blend; opacity in percent; amount for adjustments."
-args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "amount", "on"]
+description = "A comp's layer: action:add (on top), update, remove, up, down, key (keys value: opacity, amount or on, at the current time), unkey (removes that value's keys), range (start and end frames; empty for open), pin (sets Octane pin `pin` of the layer to pinValue; empty pinValue for Octane's default), effect (adds an effect of `kind` inside the layer, changing only it), uneffect (removes effect number `effect`), matte (layer number `matte` becomes the track matte, 0 releases it; matteMode alpha, alpha inverted, luma, luma inverted); layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue, lightmixer, solid, image, cryptomatte, whitebalance, gamma, response, invert, opacity, bloom, glare, flare, vignette, aberration, highlights, blur, sharpen, hotpixels, denoise, expand, maprange, clamp, dither, agx, aces, smooth, basic; renderPass by name; blend by name (Octane's modes once comp action:types listed them); opacity in percent; amount for adjustments; file for an image layer."
+args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "amount", "on", "value", "start", "end", "pin", "file", "effect", "matte", "matteMode", "pinValue"]
+
+[[python.command]]
+name = "compStack"
+label = "Comp Stack"
+description = "What the Octane Compositor view's layer stack and its right-click menus send: action:tab (id: comp), select, open (value true or false), preview (a number being dragged: Octane shows it, the set on release keeps it), whip (key matte, to: the layer row the pick whip was dropped on), clearmattes (a Cryptomatte row forgets its picked names), cryptopass (the render view shows its Cryptomatte pass), newmatte (a Cryptomatte layer above as its track matte), set (key on, solo, mode, opacity, matte, mattemode, mattes, amount, pin_<Octane pin>, a mask's invert, feather, expand, type or mattes; value), animate (key; value true keys it now, false removes its keys), move (to: the row dropped on, place above or below), range (start and end frames), key (from and to frames), drop or add (value: pass:<name>, a pass name or kind:<kind>; next to row id, place above or below; a pass Octane doesn't render yet is turned on), pass (value: the pass a pass layer reads), effect (value: kind), mask (value crypto, rect or ellipse), duplicate, delete (without id: the chosen row), newcomp, deletecomp (id: a comp, from its tab menu, or the shown one), showcomp (id: a comp), set key:name on a comp id renames it; id is the row's (c1l2 is comp 1, layer 2; c1l2e1 its first effect, c1l2m1 its first mask)."
+args = ["action", "id", "key", "value", "to", "place", "start", "end", "from"]
+
+[[python.command]]
+name = "compMask"
+label = "Comp Mask"
+description = "A comp layer's masks, as in After Effects: action:add (source crypto, rect or ellipse), update, remove, pick (the Cryptomatte name pickName: how replace, add or remove). maskMode add, subtract, intersect or difference; invert; feather and expand in pixels; maskOpacity in percent; cryptoType material or object; mattes comma separated; box left top right bottom from 0 to 1 (top left is 0 0). layer and mask are numbers, 1 the first."
+args = ["action", "comp", "layer", "mask", "source", "maskMode", "invert", "feather", "expand", "maskOpacity", "cryptoType", "mattes", "box", "maskOn", "pickName", "how"]
 
 [[python.command]]
 name = "settings"
 label = "Octane Settings"
-description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling), imager (exposure, tone mapping, denoiser, post processing), passes (render layer, cryptomatte bins), environment (importance sampling, cast photons). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
-args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "denoise", "post", "cutoff", "bloom", "glare", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "importance", "castPhotons"]
+description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling, path tracing, direct lighting, PMC, photon tracing, info channels, deep image, performance), imager (exposure, tone mapping, denoiser, upsampler, post processing), passes (which render passes Octane renders, render layer, cryptomatte, info passes), environment (importance sampling, cast photons, daylight). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
+args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "lightSampler", "lightRays", "neuralCache", "lodBias", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "order", "maxTonemapInterval", "denoise", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsamplePercent", "post", "cutoff", "bloom", "glare", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "infoMaxSamples", "passDiffuse", "passDiffuseDirect", "passDiffuseIndirect", "passDiffuseFilter", "passReflection", "passReflectionDirect", "passReflectionIndirect", "passReflectionFilter", "passRefraction", "passRefractionFilter", "passTransmission", "passTransmissionFilter", "passEmitters", "passEnvironment", "passSSS", "passVolume", "passVolumeEmission", "passVolumeMask", "passShadow", "passIrradiance", "passLightDirection", "passNoise", "passPostProcessing", "passSunLight", "passAmbientLight", "passLight1", "passLight2", "passLight3", "passLight4", "passLight5", "passLight6", "passLight7", "passLight8", "passZDepth", "passGeometricNormal", "passShadingNormal", "passVertexNormal", "passTangentNormal", "passPosition", "passUvCoordinates", "passMotionVector", "passMaterialId", "passObjectId", "passLightPassId", "passRenderLayerId", "passRenderLayerMask", "passWireframe", "passAmbientOcclusion", "passOpacity", "passRoughness", "passIor", "passMetalness", "passBakingGroupId", "passObjectLayerColor", "passCryptomatteMaterialNodeName", "passCryptomatteObjectNodeName", "passCryptomatteInstance", "passLayerShadows", "passLayerBlackShadows", "passLayerReflections", "importance", "castPhotons", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
+
+# The compositor's keys (comp_time.py): user channels on this item, so
+# Operandi's timeline, dope sheet and graph editor show and edit them.
+[[item]]
+name = "compositor"
+label = "Octane Compositor"
+size = [0.05, 0.05, 0.05]
 
 [[menu]]
 path = "Octane/Start Octane"
 command = "octane_bridge.launch"
 
 [[menu]]
-path = "Octane/Start Octane Without Window"
-command = "octane_bridge.launch headless:true"
+path = "Octane/Start Octane With Window"
+command = "octane_bridge.launch headless:false"
 
 [[menu]]
 path = "Octane/Quit Octane (Without Window)"
 command = "octane_bridge.quitOctane"
+
+[[menu]]
+path = "Octane/Add to Batch"
+separator_before = true
+command = "octane_bridge.addToBatch"
+
+[[menu]]
+path = "Octane/Render Batch…"
+command = "octane_bridge.batch action:open"
 
 [[menu]]
 path = "Octane/Live Link On"
@@ -236,12 +312,20 @@ separator_before = true
 
 [[menu]]
 path = "Octane/Octane Panel"
-command = "layout.window hash:kit.octane_bridge.live"
+command = "octane_bridge.panel name:live"
 separator_before = true
 
 [[menu]]
 path = "Octane/Compositor"
-command = "layout.window hash:kit.octane_bridge.comp"
+command = "octane_bridge.panel name:comp"
+
+[[menu]]
+path = "Octane/Octane Light"
+command = "octane_bridge.light action:open"
+
+[[menu]]
+path = "Octane/Light Linking"
+command = "octane_bridge.lightLink action:open"
 
 [[panel]]
 id = "live"
@@ -323,6 +407,7 @@ section = "Animation"
 [[panel.button]]
 label = "Apply Colour"
 command = "octane_bridge.color"
+auto = true
 icon = "icons/whitebalance.svg"
 section = "Colour"
 
@@ -336,42 +421,59 @@ section = "Live"
 [[panel.field]]
 key = "octaneApp"
 label = "Octane Program"
-kind = "text"
+kind = "file"
+extensions = ["app", "exe"]
 default = ""
 section = "Octane"
 
 [[panel.field]]
 key = "imagePath"
 label = "Image File"
-kind = "text"
+kind = "file"
+extensions = ["png", "exr", "tif", "tiff"]
+save = true
 default = "~/Documents/Octane Renders/still.png"
 section = "Render"
 
 [[panel.field]]
 key = "renderPath"
 label = "Animation Files"
-kind = "text"
+kind = "file"
+extensions = ["png", "exr", "tif", "tiff"]
+save = true
 default = "~/Documents/Octane Renders/frame.####.png"
 section = "Animation"
 
 [[panel.field]]
+key = "ocioConfig"
+label = "OCIO Config"
+kind = "file"
+extensions = ["ocio"]
+default = ""
+section = "Colour"
+
+[[panel.field]]
 key = "ocioView"
 label = "OCIO View"
-kind = "text"
-default = ""
+kind = "choice"
+# the config's views, set while the kit runs (ocio.py)
+choices = ["(none)"]
+default = 0
 section = "Colour"
 
 [[panel.field]]
 key = "ocioLook"
 label = "OCIO Look"
-kind = "text"
-default = ""
+kind = "choice"
+choices = ["(none)", "(view look)"]
+default = 0
 section = "Colour"
 
 [[panel.field]]
 key = "lut"
 label = "LUT File"
-kind = "text"
+kind = "file"
+extensions = ["cube", "csp", "3dl", "spi1d", "spi3d", "lut"]
 default = ""
 section = "Colour"
 
@@ -379,9 +481,391 @@ section = "Colour"
 # render view's buttons. Apply sends the page and keeps it with the scene.
 
 [[panel]]
+id = "askLaunch"
+label = "Octane isn't running"
+status = "Octane Standalone isn't running. Open it now? The scene goes over once it is ready."
+
+[[panel.button]]
+label = "Open Octane Standalone"
+command = "octane_bridge.launch headless:true"
+icon = "icons/live.svg"
+
+[[panel.button]]
+label = "Open Octane with its Window"
+command = "octane_bridge.launch headless:false"
+icon = "icons/live.svg"
+
+[[panel.button]]
+label = "Not now"
+command = "octane_bridge.askLaunch answer:no"
+icon = "icons/plug_off.svg"
+
+[[panel]]
+id = "light"
+label = "Octane Light"
+status = "Select a light to see its Octane settings."
+
+[[panel.field]]
+key = "analyticLight"
+label = "Analytic Light (off: Octane Quad / Sphere Light)"
+kind = "check"
+default = true
+section = "Type"
+
+[[panel.field]]
+key = "toonLight"
+label = "Toon Light (point, directional)"
+kind = "check"
+default = false
+section = "Type"
+
+[[panel.field]]
+key = "cameraVisible"
+label = "Visible to Camera"
+kind = "check"
+default = false
+section = "Visibility"
+
+[[panel.field]]
+key = "shadowVisible"
+label = "Visible in Shadows"
+kind = "check"
+default = false
+section = "Visibility"
+
+[[panel.field]]
+key = "generalVisibility"
+label = "General Visibility"
+kind = "number"
+default = 1.0
+section = "Visibility"
+
+[[panel.field]]
+key = "visibleOnSpecular"
+label = "Visible on Specular"
+kind = "check"
+default = true
+section = "Visibility"
+
+[[panel.field]]
+key = "visibleOnScattering"
+label = "Visible on Scattering Volumes"
+kind = "check"
+default = true
+section = "Visibility"
+
+[[panel.field]]
+key = "transparentEmission"
+label = "Transparent Emission"
+kind = "check"
+default = true
+section = "Visibility"
+
+[[panel.field]]
+key = "useInPostVolume"
+label = "Use in Post Volume"
+kind = "check"
+default = true
+section = "Visibility"
+
+[[panel.field]]
+key = "surfaceBrightness"
+label = "Surface Brightness"
+kind = "check"
+default = false
+section = "Emission"
+
+[[panel.field]]
+key = "castShadows"
+label = "Cast Shadows"
+kind = "check"
+default = true
+section = "Emission"
+
+[[panel.field]]
+key = "doubleSided"
+label = "Double Sided"
+kind = "check"
+default = false
+section = "Emission"
+
+[[panel.field]]
+key = "keepInstancePower"
+label = "Keep Instance Power"
+kind = "check"
+default = false
+section = "Emission"
+
+[[panel.field]]
+key = "lightPassId"
+label = "Light Pass ID"
+kind = "count"
+default = 1
+section = "Emission"
+
+[[panel.field]]
+key = "samplingRate"
+label = "Sampling Rate"
+kind = "number"
+default = 1.0
+section = "Emission"
+
+[[panel.field]]
+key = "spreadAngle"
+label = "Spread Angle"
+kind = "number"
+default = 90.0
+section = "Analytic"
+
+[[panel.field]]
+key = "spreadHardness"
+label = "Spread Hardness"
+kind = "number"
+default = 0.0
+section = "Analytic"
+
+[[panel.field]]
+key = "normalize"
+label = "Normalize Power"
+kind = "check"
+default = true
+section = "Analytic"
+
+[[panel.field]]
+key = "falloffRadius"
+label = "Falloff Radius"
+kind = "number"
+default = 0.0
+section = "Analytic"
+
+[[panel.field]]
+key = "throwDistance"
+label = "Throw Distance"
+kind = "number"
+default = 1.0
+section = "Spot"
+
+[[panel.field]]
+key = "barnDoors"
+label = "Barn Doors"
+kind = "check"
+default = false
+section = "Spot"
+
+[[panel.field]]
+key = "barnDoorsSize"
+label = "Barn Doors Size"
+kind = "number"
+default = 1.0
+section = "Spot"
+
+[[panel.button]]
+label = "Apply"
+command = "octane_bridge.light action:apply"
+auto = true
+icon = "icons/sync.svg"
+section = "Light"
+
+[[panel.button]]
+label = "Operandi's Values"
+command = "octane_bridge.light action:reset"
+icon = "icons/plug_off.svg"
+section = "Light"
+
+[[panel]]
+id = "linking"
+label = "Octane Light Linking"
+status = "Select objects to see which lights light them."
+
+[[panel.field]]
+key = "sun"
+label = "Sunlight"
+kind = "check"
+default = true
+section = "Sun and Environment"
+
+[[panel.field]]
+key = "environment"
+label = "Environment"
+kind = "check"
+default = true
+section = "Sun and Environment"
+
+[[panel.field]]
+key = "pass1"
+label = "Light Pass 1"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass2"
+label = "Light Pass 2"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass3"
+label = "Light Pass 3"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass4"
+label = "Light Pass 4"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass5"
+label = "Light Pass 5"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass6"
+label = "Light Pass 6"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass7"
+label = "Light Pass 7"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass8"
+label = "Light Pass 8"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass9"
+label = "Light Pass 9"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass10"
+label = "Light Pass 10"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass11"
+label = "Light Pass 11"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass12"
+label = "Light Pass 12"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass13"
+label = "Light Pass 13"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass14"
+label = "Light Pass 14"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass15"
+label = "Light Pass 15"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass16"
+label = "Light Pass 16"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass17"
+label = "Light Pass 17"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass18"
+label = "Light Pass 18"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass19"
+label = "Light Pass 19"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass20"
+label = "Light Pass 20"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.button]]
+label = "Apply to Selected"
+command = "octane_bridge.lightLink action:apply"
+auto = true
+icon = "icons/sync.svg"
+section = "Objects"
+
+[[panel.button]]
+label = "Every Light"
+command = "octane_bridge.lightLink action:reset"
+icon = "icons/plug_off.svg"
+section = "Objects"
+
+[[panel]]
 id = "kernel"
 label = "Octane Kernel"
 status = "Octane's defaults"
+
+[[panel.field]]
+key = "kernelType"
+label = "Kernel"
+kind = "choice"
+# ops.KERNELS, in order; picking one switches Octane's kernel at once
+choices = ["Path tracing", "Direct lighting", "Photon tracing", "PMC", "Info channels"]
+default = 0
+section = "Kernel"
+
+[[panel.field]]
+key = "clayMode"
+label = "Clay Mode"
+kind = "choice"
+# viewtools.CLAY, in order; picking one switches Octane's clay mode at once
+choices = ["Normal", "Clay: grey", "Clay: colour"]
+default = 0
+section = "Kernel"
 
 [[panel.field]]
 key = "diffuseDepth"
@@ -474,9 +958,297 @@ kind = "count"
 default = 512
 section = "Adaptive Sampling"
 
+[[panel.field]]
+key = "adaptiveGroup"
+label = "Pixel Grouping"
+kind = "choice"
+choices = ["None", "2x2", "4x4"]
+default = 1
+section = "Adaptive Sampling"
+
+[[panel.field]]
+key = "adaptiveExposure"
+label = "Expected Exposure"
+kind = "number"
+default = 0.0
+section = "Adaptive Sampling"
+
+[[panel.field]]
+key = "pathTermPower"
+label = "Path Termination Power"
+kind = "number"
+default = 0.3
+section = "Path Tracing"
+
+[[panel.field]]
+key = "coherentRatio"
+label = "Coherent Ratio"
+kind = "number"
+default = 0.0
+section = "Path Tracing"
+
+[[panel.field]]
+key = "staticNoise"
+label = "Static Noise"
+kind = "check"
+default = false
+section = "Path Tracing"
+
+[[panel.field]]
+key = "causticBlur"
+label = "Caustic Blur"
+kind = "number"
+default = 0.0
+section = "Path Tracing"
+
+[[panel.field]]
+key = "irradiance"
+label = "Irradiance Mode"
+kind = "check"
+default = false
+section = "Path Tracing"
+
+[[panel.field]]
+key = "nestedDielectrics"
+label = "Nested Dielectrics"
+kind = "check"
+default = true
+section = "Path Tracing"
+
+[[panel.field]]
+key = "maxOverlapping"
+label = "Max Overlapping Volumes"
+kind = "count"
+default = 4
+section = "Path Tracing"
+
+[[panel.field]]
+key = "whiteLight"
+label = "White Light Spectrum"
+kind = "choice"
+choices = ["Legacy (flat)", "D65"]
+default = 1
+section = "Path Tracing"
+
+[[panel.field]]
+key = "giMode"
+label = "GI Mode"
+kind = "choice"
+choices = ["None", "Ambient Occlusion", "Diffuse"]
+default = 2
+section = "Direct Lighting"
+
+[[panel.field]]
+key = "specularDepthDl"
+label = "Specular Depth"
+kind = "count"
+default = 5
+section = "Direct Lighting"
+
+[[panel.field]]
+key = "explorationStrength"
+label = "Exploration Strength"
+kind = "number"
+default = 0.7
+section = "PMC"
+
+[[panel.field]]
+key = "directImportance"
+label = "Direct Light Importance"
+kind = "number"
+default = 0.1
+section = "PMC"
+
+[[panel.field]]
+key = "maxRejects"
+label = "Max Rejects"
+kind = "count"
+default = 500
+section = "PMC"
+
+[[panel.field]]
+key = "parallelism"
+label = "Parallelism"
+kind = "count"
+default = 4
+section = "PMC"
+
+[[panel.field]]
+key = "photonDepth"
+label = "Photon Depth"
+kind = "count"
+default = 8
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "gatherRadius"
+label = "Gather Radius"
+kind = "number"
+default = 0.01
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "photonCount"
+label = "Photon Count Multiplier"
+kind = "number"
+default = 1.0
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "gatherSamples"
+label = "Photon Gather Samples"
+kind = "count"
+default = 8
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "photonExploration"
+label = "Exploration Strength"
+kind = "number"
+default = 0.7
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "infoType"
+label = "Info Channel"
+kind = "choice"
+choices = ["Geometric Normals", "Shading Normals", "Position", "Z-Depth", "Material ID", "Texture Coordinates", "Texture Tangent", "Wireframe", "Vertex Normals", "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID", "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity", "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter", "Refraction Filter", "Transmission Filter", "Object Layer Color"]
+default = 0
+section = "Info Channels"
+
+[[panel.field]]
+key = "samplingMode"
+label = "Sampling Mode"
+kind = "choice"
+choices = ["Distributed Rays", "Non-distributed with Pixel Filtering", "Non-distributed without Pixel Filtering"]
+default = 0
+section = "Info Channels"
+
+[[panel.field]]
+key = "zDepthMax"
+label = "Max Z-Depth"
+kind = "number"
+default = 5.0
+section = "Info Channels"
+
+[[panel.field]]
+key = "uvMax"
+label = "UV Max"
+kind = "number"
+default = 1.0
+section = "Info Channels"
+
+[[panel.field]]
+key = "maxSpeed"
+label = "Max Speed"
+kind = "number"
+default = 1.0
+section = "Info Channels"
+
+[[panel.field]]
+key = "aiLightUpdate"
+label = "AI Light Update"
+kind = "check"
+default = true
+section = "Light"
+
+[[panel.field]]
+key = "lightIdAction"
+label = "Light ID Mask Action"
+kind = "choice"
+choices = ["Enable", "Disable"]
+default = 1
+section = "Light"
+
+[[panel.field]]
+key = "lightSampler"
+label = "Light Sampler"
+kind = "choice"
+choices = ["Power", "AI Light", "AI Light 2.0"]
+default = 1
+section = "Light"
+
+[[panel.field]]
+key = "lightRays"
+label = "Direct Light Rays"
+kind = "count"
+default = 1
+section = "Light"
+
+[[panel.field]]
+key = "neuralCache"
+label = "Neural Radiance Cache"
+kind = "check"
+default = false
+section = "Light"
+
+[[panel.field]]
+key = "lodBias"
+label = "LOD Bias"
+kind = "number"
+default = 0.0
+section = "Performance"
+
+[[panel.field]]
+key = "deepEnable"
+label = "Deep Image"
+kind = "check"
+default = false
+section = "Deep Image"
+
+[[panel.field]]
+key = "deepPasses"
+label = "Deep Render Passes"
+kind = "check"
+default = false
+section = "Deep Image"
+
+[[panel.field]]
+key = "depthSamples"
+label = "Max Depth Samples"
+kind = "count"
+default = 8
+section = "Deep Image"
+
+[[panel.field]]
+key = "depthTolerance"
+label = "Depth Tolerance"
+kind = "number"
+default = 0.05
+section = "Deep Image"
+
+[[panel.field]]
+key = "parallelSamples"
+label = "Parallel Samples"
+kind = "count"
+default = 16
+section = "Performance"
+
+[[panel.field]]
+key = "tileSamples"
+label = "Max Tile Samples"
+kind = "count"
+default = 32
+section = "Performance"
+
+[[panel.field]]
+key = "minimizeTraffic"
+label = "Minimize Net Traffic"
+kind = "check"
+default = true
+section = "Performance"
+
+[[panel.field]]
+key = "maxSubd"
+label = "Max Subdivision Level"
+kind = "count"
+default = 10
+section = "Performance"
+
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:kernel action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Page"
 
@@ -576,11 +1348,100 @@ default = 1.0
 section = "Tone Mapping"
 
 [[panel.field]]
+key = "order"
+label = "Response, Gamma, LUT Order"
+kind = "choice"
+choices = ["Response, Gamma, LUT", "Gamma, Response, LUT", "LUT, Response, Gamma", "LUT, Gamma, Response", "Response, LUT, Gamma", "Gamma, LUT, Response"]
+default = 0
+section = "Tone Mapping"
+
+[[panel.field]]
+key = "maxTonemapInterval"
+label = "Max Tone Map Interval"
+kind = "count"
+default = 20
+section = "Tone Mapping"
+
+[[panel.field]]
 key = "denoise"
 label = "Denoiser"
 kind = "check"
 default = false
 section = "Denoiser"
+
+[[panel.field]]
+key = "denoiserType"
+label = "Denoiser Type"
+kind = "choice"
+choices = ["Octane AI Denoiser", "Open Image Denoise"]
+default = 0
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoiserQuality"
+label = "Quality (Open Image Denoise)"
+kind = "choice"
+choices = ["Fast", "Balanced", "High"]
+default = 1
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoiseVolume"
+label = "Denoise Volumes (Octane AI)"
+kind = "check"
+default = false
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoisePrefilter"
+label = "Prefilter (Open Image Denoise)"
+kind = "check"
+default = false
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoiseOnce"
+label = "Denoise on Completion"
+kind = "check"
+default = false
+section = "Denoiser"
+
+[[panel.field]]
+key = "minDenoiser"
+label = "Min Denoiser Samples"
+kind = "count"
+default = 10
+section = "Denoiser"
+
+[[panel.field]]
+key = "maxDenoiserInterval"
+label = "Max Denoiser Interval"
+kind = "count"
+default = 20
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoiserBlend"
+label = "Blend Original"
+kind = "number"
+default = 0.0
+section = "Denoiser"
+
+[[panel.field]]
+key = "upsampler"
+label = "Upsampler"
+kind = "choice"
+choices = ["None", "Linear", "MetalFX"]
+default = 0
+section = "Upsampler"
+
+[[panel.field]]
+key = "upsamplePercent"
+label = "Source Size"
+kind = "choice"
+choices = ["100%", "66%", "50%", "33%", "25%"]
+default = 0
+section = "Upsampler"
 
 [[panel.field]]
 key = "post"
@@ -610,9 +1471,73 @@ kind = "number"
 default = 1.0
 section = "Post Processing"
 
+[[panel.field]]
+key = "glareRays"
+label = "Glare Rays"
+kind = "count"
+default = 3
+section = "Post Processing"
+
+[[panel.field]]
+key = "glareAngle"
+label = "Glare Angle"
+kind = "number"
+default = 15.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "glareBlur"
+label = "Glare Blur"
+kind = "number"
+default = 0.001
+section = "Post Processing"
+
+[[panel.field]]
+key = "spectralIntensity"
+label = "Spectral Intensity"
+kind = "number"
+default = 0.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "spectralShift"
+label = "Spectral Shift"
+kind = "number"
+default = 2.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "scaleWithFilm"
+label = "Scale with Film"
+kind = "check"
+default = false
+section = "Post Processing"
+
+[[panel.field]]
+key = "chromatic"
+label = "Chromatic Aberration"
+kind = "number"
+default = 0.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "lensFlare"
+label = "Lens Flare"
+kind = "number"
+default = 0.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "lensFlareExtent"
+label = "Lens Flare Extent"
+kind = "number"
+default = 1.0
+section = "Post Processing"
+
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:imager action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Page"
 
@@ -635,6 +1560,426 @@ kind = "choice"
 choices = ["Beauty"]
 default = 0
 section = "Passes"
+
+[[panel.field]]
+key = "passDiffuse"
+label = "Diffuse"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passDiffuseDirect"
+label = "Diffuse Direct"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passDiffuseIndirect"
+label = "Diffuse Indirect"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passDiffuseFilter"
+label = "Diffuse Filter"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passReflection"
+label = "Reflection"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passReflectionDirect"
+label = "Reflection Direct"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passReflectionIndirect"
+label = "Reflection Indirect"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passReflectionFilter"
+label = "Reflection Filter"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passRefraction"
+label = "Refraction"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passRefractionFilter"
+label = "Refraction Filter"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passTransmission"
+label = "Transmission"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passTransmissionFilter"
+label = "Transmission Filter"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passEmitters"
+label = "Emission"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passEnvironment"
+label = "Environment"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passSSS"
+label = "Subsurface Scattering"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passVolume"
+label = "Volume"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passVolumeEmission"
+label = "Volume Emission"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passVolumeMask"
+label = "Volume Mask"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passShadow"
+label = "Shadow"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passIrradiance"
+label = "Irradiance"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passLightDirection"
+label = "Light Direction"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passNoise"
+label = "Noise"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passPostProcessing"
+label = "Post Processing"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passSunLight"
+label = "Sunlight"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passAmbientLight"
+label = "Environment Light"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight1"
+label = "Light Pass 1"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight2"
+label = "Light Pass 2"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight3"
+label = "Light Pass 3"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight4"
+label = "Light Pass 4"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight5"
+label = "Light Pass 5"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight6"
+label = "Light Pass 6"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight7"
+label = "Light Pass 7"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight8"
+label = "Light Pass 8"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passZDepth"
+label = "Z-Depth"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passGeometricNormal"
+label = "Geometric Normal"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passShadingNormal"
+label = "Shading Normal"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passVertexNormal"
+label = "Smooth Normal"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passTangentNormal"
+label = "Tangent Normal"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passPosition"
+label = "Position"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passUvCoordinates"
+label = "UV Coordinates"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passMotionVector"
+label = "Motion Vector"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passMaterialId"
+label = "Material ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passObjectId"
+label = "Object ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passLightPassId"
+label = "Light Pass ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passRenderLayerId"
+label = "Render Layer ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passRenderLayerMask"
+label = "Render Layer Mask"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passWireframe"
+label = "Wireframe"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passAmbientOcclusion"
+label = "Ambient Occlusion"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passOpacity"
+label = "Opacity"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passRoughness"
+label = "Roughness"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passIor"
+label = "IOR"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passMetalness"
+label = "Metalness"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passBakingGroupId"
+label = "Baking Group ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passObjectLayerColor"
+label = "Object Layer Color"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passCryptomatteMaterialNodeName"
+label = "Material Node Name"
+kind = "check"
+default = false
+section = "Cryptomatte"
+
+[[panel.field]]
+key = "passCryptomatteObjectNodeName"
+label = "Object Node Name"
+kind = "check"
+default = false
+section = "Cryptomatte"
+
+[[panel.field]]
+key = "passCryptomatteInstance"
+label = "Instance"
+kind = "check"
+default = false
+section = "Cryptomatte"
+
+[[panel.field]]
+key = "passLayerShadows"
+label = "Layer Shadows"
+kind = "check"
+default = false
+section = "Render Layer Passes"
+
+[[panel.field]]
+key = "passLayerBlackShadows"
+label = "Layer Black Shadows"
+kind = "check"
+default = false
+section = "Render Layer Passes"
+
+[[panel.field]]
+key = "passLayerReflections"
+label = "Layer Reflections"
+kind = "check"
+default = false
+section = "Render Layer Passes"
 
 [[panel.field]]
 key = "layerOn"
@@ -672,9 +2017,17 @@ kind = "count"
 default = 6
 section = "Cryptomatte"
 
+[[panel.field]]
+key = "infoMaxSamples"
+label = "Info Pass Max Samples"
+kind = "count"
+default = 128
+section = "Info Passes"
+
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:passes action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Page"
 
@@ -685,6 +2038,108 @@ icon = "icons/plug_off.svg"
 section = "Page"
 
 [[panel]]
+id = "batch"
+label = "Octane Batch"
+status = "Batch Octane: not running"
+sections = ["Jobs", "Add", "Batch Octane"]
+
+[[panel.field]]
+key = "selected"
+label = "Job"
+kind = "choice"
+# the jobs in order, set while the kit runs
+choices = ["(empty)"]
+default = 0
+section = "Jobs"
+
+[[panel.button]]
+label = "Up"
+command = "octane_bridge.batch action:up"
+section = "Jobs"
+
+[[panel.button]]
+label = "Down"
+command = "octane_bridge.batch action:down"
+section = "Jobs"
+
+[[panel.button]]
+label = "Stop"
+command = "octane_bridge.batch action:stop"
+section = "Jobs"
+
+[[panel.button]]
+label = "Render Again"
+command = "octane_bridge.batch action:again"
+section = "Jobs"
+
+[[panel.button]]
+label = "Remove"
+command = "octane_bridge.batch action:remove"
+section = "Jobs"
+
+[[panel.button]]
+label = "Clear Finished"
+command = "octane_bridge.batch action:clear"
+section = "Jobs"
+
+[[panel.field]]
+key = "name"
+label = "Job Name (empty: the file's)"
+kind = "text"
+default = ""
+section = "Add"
+
+[[panel.field]]
+key = "path"
+label = "Batch Files"
+kind = "file"
+extensions = ["png", "exr", "tif", "tiff"]
+save = true
+default = "~/Documents/Octane Renders/batch.####.png"
+section = "Add"
+
+[[panel.field]]
+key = "animation"
+label = "Animation (else the current frame)"
+kind = "check"
+default = false
+section = "Add"
+
+[[panel.field]]
+key = "samples"
+label = "Samples (empty: render's)"
+kind = "text"
+default = ""
+section = "Add"
+
+[[panel.button]]
+label = "Add to Batch"
+command = "octane_bridge.addToBatch"
+icon = "icons/render_anim.svg"
+section = "Add"
+
+[[panel.button]]
+label = "Pause"
+command = "octane_bridge.batch action:pause"
+icon = "icons/pause.svg"
+section = "Batch Octane"
+
+[[panel.button]]
+label = "Resume"
+command = "octane_bridge.batch action:resume"
+section = "Batch Octane"
+
+[[panel.button]]
+label = "Start Batch Octane"
+command = "octane_bridge.batch action:startOctane"
+section = "Batch Octane"
+
+[[panel.button]]
+label = "Quit Batch Octane"
+command = "octane_bridge.batch action:quitOctane"
+section = "Batch Octane"
+
+[[panel]]
 id = "animation"
 label = "Octane Animation"
 status = "Renders frames in Octane; motion blur for the live render and the frames."
@@ -692,7 +2147,9 @@ status = "Renders frames in Octane; motion blur for the live render and the fram
 [[panel.field]]
 key = "path"
 label = "Animation Files"
-kind = "text"
+kind = "file"
+extensions = ["png", "exr", "tif", "tiff"]
+save = true
 default = "~/Documents/Octane Renders/frame.####.png"
 section = "Output"
 
@@ -754,6 +2211,7 @@ section = "Motion Blur"
 [[panel.button]]
 label = "Apply Motion Blur"
 command = "octane_bridge.motionblur"
+auto = true
 icon = "icons/sync.svg"
 section = "Motion Blur"
 
@@ -776,9 +2234,60 @@ kind = "check"
 default = true
 section = "Environment"
 
+
+[[panel.field]]
+key = "mediumRadius"
+label = "Medium Radius"
+kind = "number"
+default = 1.0
+section = "Environment"
+
+[[panel.field]]
+key = "skyModel"
+label = "Sky Model"
+kind = "choice"
+choices = ["Old", "New", "Nishita", "Hosek"]
+default = 1
+section = "Daylight"
+
+[[panel.field]]
+key = "turbidity"
+label = "Turbidity"
+kind = "number"
+default = 2.2
+section = "Daylight"
+
+[[panel.field]]
+key = "skyPower"
+label = "Power"
+kind = "number"
+default = 1.0
+section = "Daylight"
+
+[[panel.field]]
+key = "sunIntensity"
+label = "Sun Intensity"
+kind = "number"
+default = 1.0
+section = "Daylight"
+
+[[panel.field]]
+key = "sunSize"
+label = "Sun Size"
+kind = "number"
+default = 1.0
+section = "Daylight"
+
+[[panel.field]]
+key = "northOffset"
+label = "North Offset"
+kind = "number"
+default = 0.0
+section = "Daylight"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:environment action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Page"
 
@@ -816,14 +2325,15 @@ section = "Layer"
 key = "kind"
 label = "Kind"
 kind = "choice"
-choices = ["Render Pass", "Imager and Post", "Brightness", "Contrast", "Saturation", "Hue"]
+choices = ["Render Pass", "Imager and Post", "Brightness", "Contrast", "Saturation", "Hue", "Light Mixer", "Solid Colour", "Image", "Cryptomatte Matte", "White Balance", "Gamma", "Camera Response Curve", "Invert", "Opacity", "Bloom", "Glare", "Lens Flare", "Vignette", "Chromatic Aberration", "Boost Highlights", "Blur", "Sharpen", "Remove Hot Pixels", "Denoise (OIDN)", "Expand / Contract", "Map Range", "Clamp", "Dither", "Display: AgX", "Display: ACES", "Display: Smooth", "Display: Basic"]
 section = "Layer"
 
 [[panel.field]]
 key = "renderPass"
 label = "Pass"
-kind = "text"
-default = "Beauty"
+kind = "choice"
+# Octane's passes (out/aovs.json), filled in by the kit (panel_choices)
+choices = ["Beauty"]
 section = "Layer"
 
 [[panel.field]]
@@ -895,15 +2405,257 @@ command = "octane_bridge.compLayer action:down"
 icon = "icons/pause.svg"
 section = "Layer"
 
+# Effects inside a layer, Octane pins by name, track mattes (comp_masks.py)
+
+[[panel.field]]
+key = "effect"
+label = "Effect"
+kind = "count"
+min = 1
+max = 99
+default = 1
+section = "Effects and Matte"
+
+[[panel.field]]
+key = "pin"
+label = "Octane Pin"
+kind = "text"
+default = ""
+section = "Effects and Matte"
+
+[[panel.field]]
+key = "pinValue"
+label = "Pin Value"
+kind = "text"
+default = ""
+section = "Effects and Matte"
+
+[[panel.field]]
+key = "matte"
+label = "Track Matte Layer"
+kind = "count"
+min = 0
+max = 99
+default = 0
+section = "Effects and Matte"
+
+[[panel.field]]
+key = "matteMode"
+label = "Matte"
+kind = "choice"
+choices = ["Alpha", "Alpha Inverted", "Luma", "Luma Inverted"]
+section = "Effects and Matte"
+
+[[panel.button]]
+label = "Add Effect (Kind) to Layer"
+command = "octane_bridge.compLayer action:effect"
+icon = "icons/export.svg"
+section = "Effects and Matte"
+
+[[panel.button]]
+label = "Remove Effect"
+command = "octane_bridge.compLayer action:uneffect"
+icon = "icons/plug_off.svg"
+section = "Effects and Matte"
+
+[[panel.button]]
+label = "Set Pin"
+command = "octane_bridge.compLayer action:pin"
+icon = "icons/sync.svg"
+section = "Effects and Matte"
+
+[[panel.button]]
+label = "Set Track Matte"
+command = "octane_bridge.compLayer action:matte"
+icon = "icons/sync.svg"
+section = "Effects and Matte"
+
+# Masks of the chosen layer, as in After Effects (comp_masks.py)
+
+[[panel.field]]
+key = "mask"
+label = "Mask"
+kind = "count"
+min = 1
+max = 99
+default = 1
+section = "Masks"
+
+[[panel.field]]
+key = "source"
+label = "Source"
+kind = "choice"
+choices = ["Cryptomatte", "Rectangle", "Ellipse"]
+section = "Masks"
+
+[[panel.field]]
+key = "maskMode"
+label = "Mode"
+kind = "choice"
+choices = ["Add", "Subtract", "Intersect", "Difference"]
+section = "Masks"
+
+[[panel.field]]
+key = "invert"
+label = "Inverted"
+kind = "check"
+default = false
+section = "Masks"
+
+[[panel.field]]
+key = "feather"
+label = "Feather (px)"
+kind = "number"
+default = 0.0
+section = "Masks"
+
+[[panel.field]]
+key = "expand"
+label = "Expand (px)"
+kind = "number"
+default = 0.0
+section = "Masks"
+
+[[panel.field]]
+key = "maskOpacity"
+label = "Mask Opacity"
+kind = "percent"
+default = 100.0
+section = "Masks"
+
+[[panel.field]]
+key = "cryptoType"
+label = "Cryptomatte"
+kind = "choice"
+choices = ["material", "object"]
+section = "Masks"
+
+[[panel.field]]
+key = "mattes"
+label = "Picked Names"
+kind = "text"
+default = ""
+section = "Masks"
+
+[[panel.field]]
+key = "box"
+label = "Box (left top right bottom)"
+kind = "text"
+default = "0.25 0.25 0.75 0.75"
+section = "Masks"
+
+[[panel.button]]
+label = "Add Mask"
+command = "octane_bridge.compMask action:add"
+icon = "icons/export.svg"
+section = "Masks"
+
+[[panel.button]]
+label = "Update Mask"
+command = "octane_bridge.compMask action:update"
+icon = "icons/sync.svg"
+section = "Masks"
+
+[[panel.button]]
+label = "Remove Mask"
+command = "octane_bridge.compMask action:remove"
+icon = "icons/plug_off.svg"
+section = "Masks"
+
+[[panel.field]]
+key = "value"
+label = "Value"
+kind = "choice"
+choices = ["opacity", "amount", "on"]
+section = "Timeline"
+
+[[panel.field]]
+key = "start"
+label = "From Frame"
+kind = "text"
+default = ""
+section = "Timeline"
+
+[[panel.field]]
+key = "end"
+label = "To Frame"
+kind = "text"
+default = ""
+section = "Timeline"
+
+[[panel.button]]
+label = "Key Value Now"
+command = "octane_bridge.compLayer action:key"
+icon = "icons/export.svg"
+section = "Timeline"
+
+[[panel.button]]
+label = "Remove Value's Keys"
+command = "octane_bridge.compLayer action:unkey"
+icon = "icons/plug_off.svg"
+section = "Timeline"
+
+[[panel.button]]
+label = "Set Layer Range"
+command = "octane_bridge.compLayer action:range"
+icon = "icons/sync.svg"
+section = "Timeline"
+
+[[panel.button]]
+label = "Show Keys (Graph Editor)"
+command = "octane_bridge.comp action:timeline"
+icon = "icons/fit.svg"
+section = "Timeline"
+
+# The compositor as a layer stack like After Effects (comp_stack.py):
+# comps as tabs, layers with mode, opacity and track matte, effects and
+# masks under them, a bar and keys per layer in the scene's time range.
+# Needs Operandi's stack views.
+[[view]]
+id = "compositor"
+label = "Octane Compositor"
+stack = "{cache}/OctaneRender/OperandiLiveBridge/ui/comp_stack.json"
+
+# labels without icons (Leo, 2026-12-10: the icons said nothing); layers
+# are added from the stack's Add Layer menu, a right-click or a pass
+# dragged in from the render view, and set in their right-click menu
+[[view.button]]
+label = "New Comp"
+command = "octane_bridge.compStack action:newcomp"
+
+[[view.button]]
+label = "Delete Comp"
+command = "octane_bridge.compStack action:deletecomp"
+
+[[view.button]]
+label = "Show Comp in Render View"
+command = "octane_bridge.comp action:show"
+
+[[view.button]]
+label = "Duplicate Layer"
+command = "octane_bridge.compStack action:duplicate"
+
+[[view.button]]
+label = "Delete Layer"
+command = "octane_bridge.compStack action:delete"
+
+[[view.button]]
+label = "Graph Editor"
+command = "octane_bridge.comp action:timeline"
+
 [[view]]
 id = "render"
 label = "Octane Render"
+# the drop-downs (size, pass, kernel, clay) under the picture (Leo, 2026-12-10)
+settings_below = true
 # ui/frame.png: Octane's frame while it belongs to the live scene, else black
 # with a play symbol (viewtools.write_display)
 image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.png"
 # the service's status.json with the kit's own state on top (viewtools.py)
 info = "{cache}/OctaneRender/OperandiLiveBridge/ui/view.json"
 info_keys = [
+    # only there when Octane or its script is older than the kit needs (versions.py)
+    ["Octane:", "line.warning"],
     ["Viewing:", "line.viewing"],
     ["Beauty:", "line.state"],
     ["Ms/sec:", "line.msps"],
@@ -933,10 +2685,22 @@ command = "octane_bridge.sync"
 icon = "icons/sync.svg"
 
 [[view.button]]
+label = "Send moves at once: lights, camera and objects follow every tick"
+command = "octane_bridge.moves on:toggle"
+icon = "icons/camera.svg"
+on = "instant"
+
+[[view.button]]
 label = "Animation live: scrubbing and playing only send the time"
 command = "octane_bridge.animation on:toggle"
 icon = "icons/anim.svg"
 on = "anim"
+
+[[view.button]]
+label = "Real-time: Octane's fast AI-denoised mode for the live view"
+command = "octane_bridge.realtime on:toggle"
+icon = "icons/realtime.svg"
+on = "realtime"
 
 [[view.choice]]
 label = "Preview size"
@@ -949,18 +2713,8 @@ label = "Pass"
 command = "octane_bridge.showPass"
 file = "{cache}/OctaneRender/OperandiLiveBridge/ui/passes.json"
 current = "pass"
-
-[[view.choice]]
-label = "Kernel"
-command = "octane_bridge.kernel"
-items = [["Path tracing", "pathtracing"], ["Direct lighting", "directlighting"], ["Photon tracing", "photontracing"], ["PMC", "pmc"], ["Info channels", "info"]]
-current = "kernel"
-
-[[view.choice]]
-label = "Clay mode"
-command = "octane_bridge.clay"
-items = [["Normal", "normal"], ["Clay: grey", "clay"], ["Clay: colour", "color"]]
-current = "clay"
+# a row of buttons under the picture, as in Octane Standalone (Leo, 2026-12-10)
+tabs = true
 
 [[view.button]]
 label = "Pick object: click selects the item"
@@ -987,6 +2741,12 @@ icon = "icons/whitebalance.svg"
 pick = true
 
 [[view.button]]
+label = "Pick Cryptomatte matte: click picks what is under it for the chosen Cryptomatte layer or mask (Shift adds, Cmd removes, Esc ends)"
+command = "octane_bridge.pick mode:matte"
+icon = "icons/matte.svg"
+pick = true
+
+[[view.button]]
 label = "Kernel settings"
 command = "octane_bridge.settings page:kernel action:open"
 icon = "icons/kernel.svg"
@@ -1010,6 +2770,16 @@ icon = "icons/render_anim.svg"
 label = "Environment settings"
 command = "octane_bridge.settings page:environment action:open"
 icon = "icons/environment.svg"
+
+[[view.button]]
+label = "Octane settings of the selected light"
+command = "octane_bridge.light action:open"
+icon = "icons/light.svg"
+
+[[view.button]]
+label = "Light linking of the selected objects"
+command = "octane_bridge.lightLink action:open"
+icon = "icons/light_link.svg"
 
 [[view.button]]
 label = "Export ORBX"

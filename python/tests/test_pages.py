@@ -50,6 +50,38 @@ class PagesTest(unittest.TestCase):
                      if f["key"] == "layerMode")
         self.assertEqual(tuple(field["choices"]), pages.CHOICES["layerMode"])
 
+    def test_the_passes_octane_renders(self):
+        vals = {"passes": pages.parse("passes", {"passDiffuse": "true", "passZDepth": "true",
+                                                 "passLight3": "true", "passSSS": "false"})}
+        self.assertEqual(pages.chosen_passes(vals), {"renderPassDiffuse": True, "renderPassZDepth": True,
+                                                     "renderPassLight3": True})
+        self.assertNotIn("Passes", pages.node_ops(vals))
+        # besides the Render Outputs; nothing chosen leaves the op as it is
+        op = {"op": "aovs", "on": True, "values": {"renderPassReflection": True}}
+        self.assertEqual(pages.with_passes(op, vals)["values"],
+                         {"renderPassReflection": True, "renderPassDiffuse": True,
+                          "renderPassZDepth": True, "renderPassLight3": True})
+        off = pages.with_passes({"op": "aovs", "on": False, "values": {}}, vals)
+        self.assertTrue(off["on"])
+        self.assertIs(pages.with_passes(op, {}), op)
+        with tempfile.TemporaryDirectory() as tmp:
+            sync = Sync(Exchange(tmp))
+            sync.node_values = vals
+            sent = sync.collect({"outputs": [], "meshes": [], "materials": {}})
+            aovs = next(o for o in sent if o["op"] == "aovs")
+            self.assertTrue(aovs["on"])
+            self.assertIn("renderPassLight3", aovs["values"])
+
+    def test_each_kernel_shows_its_own_values(self):
+        self.assertIn("giMode", pages.kernel_hidden("pathtracing"))
+        self.assertNotIn("giMode", pages.kernel_hidden("directlighting"))
+        self.assertIn("adaptive", pages.kernel_hidden("pmc"))
+        self.assertNotIn("zDepthMax", pages.kernel_hidden("info"))
+        self.assertEqual(pages.kernel_hidden("other"), [])
+        every = set(pages.keys("kernel"))
+        for kernel in pages.KERNEL_PINS:
+            self.assertLess(set(pages.kernel_hidden(kernel)), every, kernel)
+
     def test_values_are_parsed_and_checked(self):
         self.assertEqual(pages.parse("kernel", {"diffuseDepth": "4", "adaptive": "true",
                                                 "giClamp": "10", "other": "x"}),
@@ -65,6 +97,49 @@ class PagesTest(unittest.TestCase):
         self.assertEqual((ops["Imager"]["nt"], ops["Imager"]["rtPin"]), ("NT_IMAGER_CAMERA", "imager"))
         self.assertNotIn("nt", ops["Kernel"])
         self.assertEqual(ops["Kernel"]["pins"]["maxDiffuseDepth|diffusedepth"], 8)
+
+    def test_sparse_fields_go_only_once_set(self):
+        # a kernel-specific pin isn't sent at a default that isn't every kernel's
+        ops = pages.node_ops({"kernel": {"diffuseDepth": 4}})
+        self.assertNotIn("pathTermPower", ops["Kernel"]["pins"])
+        self.assertNotIn("GI_mode", ops["Kernel"]["pins"])
+        # Apply sends the whole panel: a sparse field left at its default isn't kept
+        kept = pages.keep("kernel", {}, pages.parse("kernel", {"pathTermPower": "0.3", "giMode": "diffuse",
+                                                                "coherentRatio": "0.5"}))
+        self.assertEqual(kept, {"coherentRatio": 0.5})
+        self.assertEqual(pages.keep("kernel", {"coherentRatio": 0.5}, {"coherentRatio": 0.0}),
+                         {"coherentRatio": 0.0})
+        self.assertEqual(pages.changed_nodes({"kernel": {"coherentRatio": 0.0}}), {"Kernel"})
+        # once sent, a reset sends its default
+        ops = pages.node_ops({}, seen={"coherentRatio"})
+        self.assertEqual(ops["Kernel"]["pins"]["coherentRatio"], 0.0)
+
+    def test_choices_send_octanes_own_numbers(self):
+        vals = pages.parse("kernel", {"giMode": "ambient occlusion", "adaptiveGroup": "4x4"})
+        self.assertEqual(vals, {"giMode": 1, "adaptiveGroup": 2})
+        pins = pages.node_ops({"kernel": vals})["Kernel"]["pins"]
+        self.assertEqual((pins["GI_mode"], pins["adaptiveSamplingPixelGroup"]), (3, 4))
+        pins = pages.node_ops({"imager": {"order": 1}})["Imager"]["pins"]
+        self.assertEqual(pins["order"], 5)
+        with open(KIT, "rb") as f:
+            kit = tomllib.load(f)
+        for p in kit["panel"]:
+            for field in p.get("field", ()):
+                if p["id"] in pages.PAGES and field["key"] in pages.CHOICES:
+                    self.assertEqual(tuple(field["choices"]), pages.CHOICES[field["key"]], field["key"])
+
+    def test_the_denoiser_and_upsampler_are_nodes_in_the_imager(self):
+        # checked in Octane 2027: the imager takes them on denoiserNode and upsamplerNode
+        ops = pages.node_ops({"imager": {"denoiserType": 1, "denoiserQuality": 2, "upsampler": 2}})
+        den, up = ops["Denoiser"], ops["Upsampler"]
+        self.assertEqual((den["nt"], den["owner"], den["ownerPin"]),
+                         ("NT_OPEN_IMAGE_DENOISER", "Imager", "denoiserNode"))
+        self.assertEqual(den["pins"], {"denoiserQuality": 2})
+        self.assertNotIn("rtPin", den)
+        self.assertEqual((up["nt"], up["ownerPin"]), ("NT_METALFX_UPSAMPLER", "upsamplerNode"))
+        self.assertIs(ops["Imager"]["pins"]["upsamplerEnabled"], True)
+        self.assertNotIn("Denoiser", pages.node_ops({"imager": {"exposure": 2.0}}))
+        self.assertEqual(pages.changed_nodes({"imager": {"upsampler": 1}}), {"Imager", "Upsampler"})
 
     def test_store_falls_back_to_a_file(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -151,7 +226,9 @@ class SettingsCommandTest(unittest.TestCase):
 
     def test_open_shows_the_panel(self):
         self.kit.settings("kernel", "open")
-        self.assertEqual(self.ran, [("layout.window", {"hash": "kit.octane_bridge.kernel"})])
+        # a floating popover (pinnable), as Operandi's own panels open
+        self.assertEqual(self.ran, [("operandi.panel.popover",
+                                     {"check": False, "panel": "kit.octane_bridge.kernel"})])
         self.assertEqual(self.panel[("octane_bridge.kernel", "diffuseDepth")], 8)
 
     def test_bad_values_are_refused(self):

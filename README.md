@@ -18,7 +18,9 @@ Licences: `LICENSE` (MIT) and `DEPENDENCIES.md`.
 on, start the service in Octane, then `octane_bridge.live on:true`. Every
 0.1 s the live link reads `operandi.scene_snapshot()` (render camera,
 materials, environment, meshes with their revision) and sends what changed.
-Octane renders through the scene's render camera. With
+Octane renders through the scene's render camera; navigating in Camera
+view through it reaches Octane while you move (the view's eye stands in
+for the camera until Operandi moves it on release). With
 `octane_bridge.camera source:view` (the panel's "Camera Follows 3D View")
 it follows the 3D view (`operandi.view_camera()`) while you navigate, at
 the render's width and the view's aspect.
@@ -31,9 +33,11 @@ frame; subdivision is baked at its render level.
 
 **Starting Octane.** Kits > Octane > Start Octane (`octane_bridge.launch`)
 starts Octane Standalone with the kit's own `OperandiLiveBridge_start.lua`, so
-the service runs without the Script menu; Start Octane Without Window
-runs it headless (the render view still shows the picture) and Quit
-Octane ends that one. The newest Octane in the usual places is used, or
+the service runs without the Script menu, headless by default (the render
+view shows the picture); Start Octane With Window opens Octane's own
+window too, and Quit Octane ends a headless one. An Octane already
+running without the service can't be reached: the question then names
+Script > OperandiLiveBridge_start. The newest Octane in the usual places is used, or
 the panel's Octane Program. The kit declares this under `[permissions]
 programs`.
 
@@ -48,7 +52,10 @@ frames; Stop Render ends it.
 **Passes and colour.** The Shader Tree's Render Outputs become Octane
 render passes (Depth, normals, diffuse, reflection, refraction, emitters,
 AO, motion vectors, UVs, Cryptomatte and more; material-value outputs
-have no Octane pass). The render view's Pass list, or
+have no Octane pass). The Octane Render Passes panel turns on more of
+Octane's passes besides them: beauty passes, light passes 1-8, info
+passes, Cryptomatte and render layer passes (service 0.8.36). The
+render view's Pass list, or
 `octane_bridge.showPass name:<pass>`, picks the pass it shows. The panel's
 OCIO View ("Display: View" as in Octane's preferences), OCIO Look and LUT
 File apply with Apply Colour (`octane_bridge.color`).
@@ -93,15 +100,92 @@ Needs the service 0.8.12.
 **Compositor** (Kits > Octane > Compositor): comps made of layers over
 Octane's render passes, built in Octane as output AOVs, so changing a
 layer composites again without rendering again. A layer is a render pass
-(by its name in Octane's pass list, with a blend mode and opacity), the
-camera's imager and post processing, or an adjustment of everything below
-(brightness, contrast, saturation, hue). Layer 1 is the bottom. Show Comp
+(by its name in Octane's pass list), a light mixer, a solid colour, an
+image or a Cryptomatte matte, each with a blend mode and opacity; or an
+adjustment of everything below: every output AOV layer Octane 2027 has
+(colour, bloom, glare, lens flare, vignette, chromatic aberration, blur,
+sharpen, denoise, map range, clamp, the display transforms AgX, ACES,
+Smooth and Basic, and the camera's imager and post processing). Layer 1
+is the bottom.
+
+As in After Effects, a layer that blends can carry **effects** that change
+only it (Effects and Matte: Add Effect adds the Kind chosen above), a
+**track matte** (another layer of the comp, by alpha or luma, inverted or
+not; the matte layer is hidden) and **masks** (Masks section): Cryptomatte
+by material or object names, rectangle and ellipse as a box from 0 to 1,
+each with mode add, subtract, intersect or difference, inverted, feather,
+expand and opacity. `octane_bridge.compMask action:pick pickName:<name>
+how:add` picks like a click in AE. Any Octane pin of a layer or effect can
+be set by name (Octane Pin, Pin Value); once `comp action:types` has run,
+the kit checks the names and offers Octane's own blend modes as well. Show Comp
 puts a comp in the Octane Render view. The comps are kept with the scene,
 in a tag of the render camera. `octane_bridge.comp action:types` has
 Octane list the layer nodes and blend modes it has
 (`out/comp_layers.json`); the adjustment layers' and blend modes' names
 are provisional until checked against it. Needs the service 0.8.13.
-Geometry is only read again for meshes whose revision changed. The picture
+
+**Panels apply themselves**: a change in a kit panel (light, light
+linking, kernel, imager, passes, environment, colour, motion blur) goes
+to Octane as soon as you let go of the mouse; there is no Apply button
+(needs an Operandi whose panel buttons take `auto`).
+
+**Real-time** (the lightning button of the Octane Render view): Octane
+2027's real-time mode for the live view, an AI denoiser and upscaler over
+few samples (`octane_bridge.realtime on:toggle`). An animation render
+turns it off first. Needs the service 0.8.38.
+
+**Octane's version**: the kit needs Octane 2027.1 or newer and the
+service script it ships; an older one is named in the render view's
+status line and in the log, with what to do.
+
+**Compositor view** (a view's content arrow, Octane Compositor): the comps
+as a layer stack like After Effects, one tab per comp, top layer first,
+with eye, solo, name, mode, opacity and track matte, the effects and masks
+folded under their layer, and on the right a timeline with each layer's
+bar and keys, which follows Operandi's time while scrubbing. Add Layer and
+Add Adjustment Layer above the stack list every layer kind and every
+Octane pass by group; drag a pass from the Octane Render view's pass row
+into the stack to make it a layer there. A pass Octane doesn't render yet
+is turned on in the render passes settings. Right-click a layer, effect
+or mask for all its settings (from qkLiveBridge's comp schema, with
+Octane's defaults and ranges) and its commands: add an effect or a mask,
+change the pass, duplicate, delete. Each number and the on switch has a
+stopwatch: click it to key the value now, click again to remove its keys;
+a value that has keys is keyed again when it changes. Press U over the
+stack to show only the values with keys of the chosen layer (or of every
+layer), and U again to fold them away, as in After Effects. Drag a
+number to scrub it: Octane shows the value while you drag, and letting
+go keeps it as one undo step. Drag a layer's @ in the Track Matte column
+onto another layer to make that layer its matte (the pick whip); the
+matte's mode is in the layer's menu. For Cryptomatte, add a Cryptomatte
+layer or mask (or a layer's New Cryptomatte Matte), keep it chosen, click
+Pick Cryptomatte matte above the render and click the render: the
+material (or, with an object type, the object) under the pointer becomes
+the matte; Shift adds, Cmd removes, Esc ends. Octane's nodes are named
+after the items, so the picked names match. Solo a matte layer to look
+at it, or choose Show Cryptomatte Pass in its menu. An adjustment layer
+takes masks and a track matte too and then works only inside them, as
+in After Effects (Octane composites the layers below it twice). Drag a layer's
+name to restack it, its bar's ends or middle to change its frames, and a
+key to move it. Needs the stack view of Operandi's kit API (PR #1030).
+
+**Compositor over time.** A layer's opacity, amount and on/off can hold
+keys: pick the value in the panel's Timeline section and press Key Value
+Now. The keys are ordinary Operandi keys on user channels of an "Octane
+Compositor" item the kit adds to the scene (`c1l2_opacity` is comp 1,
+layer 2), so Operandi's timeline, dope sheet and graph editor show, move
+and undo them and they save with the scene; Show Keys selects that item
+and opens the graph editor. Changing a keyed value in the panel keys it
+at the current time; Remove Value's Keys drops them and keeps the value
+of the moment. From Frame / To Frame (Set Layer Range) give a layer its
+bar: outside it the layer is off. The live link sends the comps again as
+the time changes, and an animation render sends them for every frame.
+The Pass drop-down lists Octane's passes.
+Geometry is only read again for meshes whose revision changed, and an
+Instancer's copies (scatters) only when their revision changed: with an
+Operandi that gives scatters a `revision`, the live link reads the scene
+with `matrices:none` and asks for the rows of changed scatters alone.
+The picture
 is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
 the Octane Render view shows it (see below).
 
@@ -114,7 +198,7 @@ the Octane Render view shows it (see below).
 | `octane_bridge.render action:pause\|resume\|restart\|toggle` | render control |
 | `octane_bridge.export path:<file.orbx> animation:true\|false` | packs an ORBX in Octane, animated over the time range |
 | `octane_bridge.animation on:true\|false` | Animation Live |
-| `octane_bridge.launch headless:true\|false` / `octane_bridge.quitOctane` | start Octane with the service / quit a headless one |
+| `octane_bridge.launch [headless:false]` / `octane_bridge.quitOctane` | start Octane with the service (without its window unless headless:false) / quit a headless one |
 | `octane_bridge.renderAnimation path: start: end: step: samples:` / `octane_bridge.stopRender` | renders the animation to files |
 | `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
 | `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |
@@ -123,11 +207,40 @@ the Octane Render view shows it (see below).
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.pick mode:object\|material\|focus\|whitebalance x: y:` | the render view's pickers (0..1 from the top left) |
 | `octane_bridge.scale value:-1280\|0.5\|...` | preview size: -n fits the longer side into n pixels, a fraction scales the render size |
-| `octane_bridge.clay value:normal\|clay\|color` | Octane's clay mode |
-| `octane_bridge.kernel type:pathtracing\|directlighting\|photontracing\|pmc\|info samples:<n>` | Octane's kernel and its sample limit (also the render view's Kernel list) |
+| `octane_bridge.clay value:normal\|clay\|color` | Octane's clay mode (also the Kernel page's Clay Mode) |
+| `octane_bridge.kernel type:pathtracing\|directlighting\|photontracing\|pmc\|info samples:<n>` | Octane's kernel and its sample limit (also the Kernel page's Kernel choice) |
 | `octane_bridge.saveImage path: when:now\|done fmt:` | saves Octane's picture (the panel's Image File when no path) |
+| `octane_bridge.light action:apply\|reset\|open <setting>:<value>` | Octane's settings of the selected light (see Octane Light) |
+| `octane_bridge.lightLink action:apply\|reset\|open sun: environment: pass1..pass20:` | light linking of the selected objects (see Light Linking) |
 | `octane_bridge.selftest` | checks in Octane that what the live link sent arrived; the answer comes as lines and in the status |
 | `octane_bridge.status` | service, link state, picture path |
+| `octane_bridge.panel name:<panel>` | opens a kit panel (live, light, linking, kernel, imager, passes, environment, animation, batch, comp) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
+
+## Octane Light
+
+Octane > Octane Light (or the light button in the view) opens a panel for
+the selected light, only what its kind has (needs an Operandi with
+`operandi.panel_hide`): Analytic Light (on by default; off, an area light
+becomes Octane's Quad Light and a point light its Sphere Light), Toon
+Light (point, directional), the visibility switches (camera, shadow, general, specular,
+scattering, transparent emission, post volume), surface brightness, cast
+shadows, double sided, light pass ID, sampling rate, the analytic spread,
+normalize and falloff, and the spot's throw distance and barn doors.
+Apply keeps the values in the light (tag `octaneLight`, saved with the
+scene) and sends them; only what differs from Octane's default is kept,
+so the rest follows Operandi's own light. "Operandi's Values" takes them
+off again.
+
+## Light Linking
+
+Octane links lights by their light pass ID. Give a light its ID in the
+Octane Light panel (Light Pass ID, 1-20), then select objects and open
+Octane > Light Linking (or the linking button in the view): its switches
+say which lights light them (Sunlight, Environment, Light Pass 1-20).
+"Apply to Selected" keeps the mask in each object (tag `octaneLightLink`,
+saved with the scene) and sends it as the object layer's light pass mask;
+"Every Light" takes it off. The kernel page's Light ID Mask Action can
+turn the masks around for the whole render.
 
 ## Textures
 
@@ -150,10 +263,11 @@ frame as it renders, with zoom (wheel), pan (middle button or drag), Fit
 region dragged in Region mode, and To Render Window to keep a frame for
 saving. Its tool row follows qkLiveBridge's render view, with its icons:
 Live, Pause and Animation Live (drawn pressed while on), Sync, the
-preview size (Fit 960/1280/1920, 25/50/100 %), the pass, the clay mode,
-the four pickers (object selects the item, material names its material,
+preview size (Fit 960/1280/1920, 25/50/100 %), Octane's passes as a row
+of buttons under the picture (as in Octane Standalone; click one to show
+it), the four pickers (object selects the item, material names its material,
 focus sets the focus distance, white balance makes the clicked pixel
-neutral), the kernel, Export ORBX, Save Image, Self Test and Status. The pickers cast a ray through the
+neutral), Export ORBX, Save Image, Self Test and Status. The pickers cast a ray through the
 camera the bridge sent against the scene's meshes, as qkLiveBridge's
 picker.py does (Replicator copies are not picked yet). The view reads
 `ui/view.json` in the bridge folder: the service's status with the kit's
@@ -165,8 +279,9 @@ Live, Render, Animation and Colour, with the same icons.
 The picture is Octane's frame only while it belongs to the scene: with the
 live link off, the Octane service gone, or before the first frame of this
 session's scene has arrived, the view is black with a play symbol instead
-of Octane's last picture (perhaps of another scene). Live in the tool row
-starts it. The kit keeps that picture in `ui/frame.png`, a copy of
+of Octane's last picture (perhaps of another scene). A click on the
+picture (or Live in the tool row) starts the live link, or Octane when
+the link waits for it (needs an Operandi whose views take `click`). The kit keeps that picture in `ui/frame.png`, a copy of
 `out/frame.png` while it is current.
 
 The line under the picture reads like Octane's own: what is shown, how far
@@ -174,18 +289,41 @@ the frame is (Complete (256) once it has all its samples), mega-samples
 per second, time and time left, graphics memory used and in all, meshes,
 triangles and the size Octane renders at.
 
-**Octane settings.** Three buttons in the tool row open a panel each for
+**Octane settings.** Buttons in the tool row open a panel each for
 Octane's own settings that Operandi's scene has no place for:
 
-- **Kernel:** diffuse, specular and scatter depth, GI clamp, ray epsilon,
-  filter size, AO distance (direct lighting), alpha shadows, alpha
-  channel, keep environment, adaptive sampling.
+- **Kernel:** the kernel type, diffuse, specular and scatter depth, GI
+  clamp, ray epsilon, filter size, AO distance, alpha shadows, alpha
+  channel, keep environment, adaptive sampling (with pixel grouping and
+  expected exposure); path tracing (path termination power, coherent
+  ratio, static noise, caustic blur, irradiance, nested dielectrics,
+  overlapping volumes, white light spectrum); direct lighting (GI mode,
+  specular depth); PMC; photon tracing; info channels; light (light
+  sampler, direct light rays, neural radiance cache, AI light update,
+  light ID mask action); deep image; performance (parallel and tile
+  samples, net traffic, subdivision level, LOD bias).
 - **Camera Imager:** exposure, hotpixel removal, vignetting, saturation,
   ACES tone mapping, highlight compression, clip to white, neutral
-  response, gamma, the denoiser, and post processing (cutoff, bloom,
-  glare). White balance comes from the picker; OCIO and the LUT from the
+  response, gamma, response/gamma/LUT order, the denoiser (Octane AI or
+  Open Image Denoise as the imager's denoiser node, quality, volumes,
+  prefilter, on completion, sample limits, blend), the upsampler (linear
+  or MetalFX, source size), and post processing (cutoff, bloom, glare with rays, angle
+  and blur, spectral intensity and shift, chromatic aberration, lens
+  flare). White balance comes from the picker; OCIO and the LUT from the
   Colour section of the main panel.
-- **Environment:** importance sampling, cast photons.
+- **Passes:** render layer, cryptomatte bins, info pass samples,
+  and which pass the view shows.
+- **Environment:** importance sampling, cast photons, medium radius, and
+  the daylight's sky model, turbidity, power, sun intensity and size and
+  north offset.
+
+Choices are drop-downs. Options whose Octane default differs between
+kernels (or environments) are only sent once you set them, so the other
+kernels keep their own values. The Kernel page shows only the values
+the chosen kernel has (read from Octane 2027.1's kernel nodes; needs an
+Operandi with `operandi.panel_hide`, an older one shows them all). The pin names were checked against
+Octane 2027's nodes (service 0.8.34 wires the denoiser and upsampler
+nodes into the imager).
 
 Apply sends the page and keeps it with the scene (on the render camera,
 like the comps); Octane Defaults goes back. The defaults are Octane's
@@ -204,11 +342,22 @@ picker had no imager to work on).
 | `python/octane_bridge/textures.py` | finding image files (`path_map.json`), what's missing |
 | `python/octane_bridge/checkup.py` | the self test's report |
 | `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes, status line and the files it reads |
-| `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, environment) and where they are kept |
-| `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
+| `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, passes, environment) and where they are kept |
+| `python/octane_bridge/compositor.py` | the comps: layer kinds, effects, pins, the service's `comps` op |
+| `python/octane_bridge/comp_masks.py` | masks (Cryptomatte, rectangle, ellipse, drawn as PNG) and track mattes |
+| `python/octane_bridge/comp_time.py` | the compositor over time: keyed layer values on user channels, layer ranges |
+| `python/octane_bridge/versions.py` | whether Octane (2027.1 or newer) and its bridge script fit the kit; a note in the status line when not |
+| `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
+| `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
+| `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
+| `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
 | `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
+| `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
+| `python/octane_bridge/batch_queue.py` | the render batch's queue, jobs and states (`batch/` in the bridge folder) |
+| `python/octane_bridge/ocio.py` | an OCIO config's views and looks for the panel's drop-downs |
+| `python/octane_bridge/picking.py` | the pickers' kept shapes and the search off Operandi's turn |
 | `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
 | `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |
 | `python/octane_bridge/ops.py` | camera, film, material, environment ops from a snapshot |
@@ -304,10 +453,9 @@ channels (node graph, OSL projection XML).
   procedural textures instead (`shader_osl`).
 - **Shader Tree stacks** (a prototype in qkLiveBridge, off by default) and
   frames with their own time (made for another Modo kit).
-- **The compositor's own window** (timeline, masks, track mattes,
-  offline compositing): the comps are built and shown through the panel
-  and the render view; a layer editor of its own needs more from kit
-  views than they have.
+- **The compositor's remaining parts**: mask handles in the render view,
+  offline compositing, path masks, colour pins (tints, the solid's colour)
+  in the menus, and masks or track mattes on adjustment layers.
 
 ## Needs Operandi
 

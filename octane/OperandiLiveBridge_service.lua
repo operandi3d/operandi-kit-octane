@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.32"
+SVC.VERSION = "0.8.38"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2329,7 +2329,9 @@ end
 -- Pins of one of the bridge's settings nodes from the kit's settings pages
 -- (settings.py): {node, pins = {name = value}, nt, rtPin}. With nt the node
 -- is made (or made anew with another type) and wired to the render target's
--- rtPin; without it only an existing node (Kernel, Environment) is set. A
+-- rtPin (or, with owner and ownerPin, to that pin of another bridge node:
+-- the imager's denoiser and upsampler); without it only an existing node
+-- (Kernel, Environment) is set. A
 -- pin name "a|b" sets the first of the names the node has: the kernels
 -- name the same pin differently. Pins the node doesn't have are skipped.
 function OPS.nodepins(op)
@@ -2339,7 +2341,11 @@ function OPS.nodepins(op)
     if not nt then error("no node type " .. tostring(op.nt)) end
     renderTarget()
     n = ensure(nt, PFX .. op.node)
-    if op.rtPin then connect(renderTarget(), op.rtPin, n) end
+    if op.owner then
+      -- a node another bridge node takes (the imager's denoiser, upsampler)
+      local owner = find(PFX .. op.owner)
+      if owner then connect(owner, op.ownerPin, n) end
+    elseif op.rtPin then connect(renderTarget(), op.rtPin, n) end
   else
     n = find(PFX .. op.node)
     if not n then return end
@@ -2539,6 +2545,23 @@ function OPS.ocio(op)
   local im = find(PFX .. "Imager")
   if not im then return end
   local view = op.view or ""
+  -- 0.8.33: a config the kit names (its OCIO Config field) becomes Octane's
+  -- own: the preference, so Standalone's settings needn't be opened.
+  if op.use_config and op.config and op.config ~= "" then
+    if readFile(op.config) then
+      local prefs = octane.project.getPreferences()
+      local _, cur = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+      local _, on = pcall(prefs.getAttribute, prefs, "ocioUseConfigOverride")
+      if cur ~= op.config or not on then
+        pcall(prefs.setAttribute, prefs, "ocioConfigOverrideFilename", op.config, false)
+        pcall(prefs.setAttribute, prefs, "ocioUseConfigOverride", true, false)
+        pcall(prefs.evaluate, prefs)
+        journal("OCIO: Octane's config is now " .. op.config)
+      end
+    else
+      logError("OCIO: the config " .. op.config .. " can't be read; Octane's stays")
+    end
+  end
   -- An OCIO view without a config loaded in Octane makes Octane stop at an
   -- error dialog and render nothing: leave the imager's own colour then.
   if view ~= "" and not view:lower():match("^none") then
@@ -2597,7 +2620,7 @@ function OPS.ocio(op)
   local pr = octane.project.getPreferences()
   local okU, use = pcall(pr.getAttribute, pr, "ocioUseConfigOverride")
   local okF, file = pcall(pr.getAttribute, pr, "ocioConfigOverrideFilename")
-  if op.config and op.config ~= "" and not (okU and use and okF and file == op.config) and vname ~= "" then
+  if not op.use_config and op.config and op.config ~= "" and not (okU and use and okF and file == op.config) and vname ~= "" then
     logError("OCIO: Octane uses another config than Modo (Preferences > Color management): " .. op.config)
   end
 end
@@ -4138,7 +4161,8 @@ S.geoGen = S.geoGen or 1
 -- G-buffer info AOVs while Modo uses them. The ORBX keeps only the plugin's.
 local AOV_SPECIAL = { ZDepth = "NT_AOV_Z_DEPTH", VolumeZDepthFront = "NT_AOV_VOLUME_Z_DEPTH_FRONT",
                       VolumeZDepthBack = "NT_AOV_VOLUME_Z_DEPTH_BACK", Noise = "NT_AOV_NOISE_BEAUTY",
-                      VertexNormal = "NT_AOV_SMOOTH_NORMAL", SSS = "NT_AOV_SSS" }
+                      VertexNormal = "NT_AOV_SMOOTH_NORMAL", SSS = "NT_AOV_SSS",
+                      Emitters = "NT_AOV_EMIT", UvCoordinates = "NT_AOV_UV_COORD" }
 local CRYPTO_SUB = { MaterialNode = 0, MaterialNodeName = 1, MaterialPinName = 2, ObjectNode = 3,
                      ObjectNodeName = 4, ObjectPinName = 5, Instance = 6 }
 local AOV_GROUP_PINS = { "renderPassesRaw", "renderPassCryptomatteCount", "renderPassInfoMaxSamples", "samplingMode" }
@@ -4350,6 +4374,15 @@ function OPS.display(op)
     pcall(octane.render.setDisplayRenderPassId, 0)
   end
   pcall(writeAovList)
+end
+
+-- Octane 2027's real-time mode (the lightning button in Octane's render
+-- view: an AI denoiser and upscaler over few samples) for the live view;
+-- off for final renders, which can't save the render state in it (0.8.38).
+function OPS.realtime(op)
+  local ok, err = pcall(octane.render.setRealTime, op.on == true)
+  S.realtime = ok and op.on == true or false
+  if not ok then journal("realtime: this Octane has no real-time mode (" .. tostring(err) .. ")") end
 end
 
 function OPS.gbuffer(op)
@@ -4960,6 +4993,7 @@ local function doSave(op)
   local saved = ok and res
   if not saved then logError("save image: " .. tostring(res)) end
   local base = op.path:gsub("%.[^%./\\]+$", "")
+  local discrete = nil
   if saved and op.layers == "DiscreteFiles" and not S.offline then
     -- "Multi-Layer Discrete Files": one file per render pass beside the image,
     -- <name>_<pass>.<ext> (the beauty is the image itself)
@@ -4972,7 +5006,16 @@ local function doSave(op)
     end
     if #ex > 0 then
       local okP, errP = pcall(octane.render.saveRenderPasses3, dir, ex, fmt, {})
-      if not okP or errP == false then logError("render passes: " .. tostring(errP)) end
+      if not okP or errP == false then logError("render passes: " .. tostring(errP))
+      else
+        -- 0.8.37: which file holds which pass (the kit sorts them into
+        -- one folder per pass, for After Effects)
+        discrete = {}
+        local ext = op.path:match("(%.[^%./\\]+)$") or ""
+        for _, e in ipairs(ex) do
+          discrete[#discrete + 1] = { id = e.renderPassId, path = dir .. "/" .. e.exportName .. ext }
+        end
+      end
     end
   end
   if saved and op.deep then
@@ -4994,7 +5037,7 @@ local function doSave(op)
   end
   writeAtomic(OUT .. "/saved.json", octane.json.encode{
     id = op.id, path = op.path, ok = saved and true or false, error = (not ok) and tostring(res) or nil,
-    multiExr = multi,
+    multiExr = multi, passFiles = discrete,
     spp = st.beautySamplesPerPixel, maxSpp = st.beautyMaxSamplesPerPixel, time = os.time() })
 end
 
@@ -5101,6 +5144,8 @@ local function saveFrame()
     -- first sample is only noted, and the image is saved on a later tick.
     if not S.seenAt then S.seenAt = t; return end
     if t - S.seenAt < 20 and t - S.waitSince < 3000 then return end
+    -- the buffer a change just cleared isn't ready yet either
+    if S.restartAt and t - S.restartAt < 30 then return end
     S.waitLevel = nil
     S.seenAt = nil
     S.lastSaveSpp = -1
@@ -5157,7 +5202,7 @@ local function saveFrame()
       maxSpp = st.beautyMaxSamplesPerPixel, state = st.renderState,
       width = st.size[1], height = st.size[2], t = t, errors = S.errors,
       paused = octane.render.isPaused(), active = S.started, target = S.activeTarget,
-      offline = S.offline and S.offline.file or nil,
+      offline = S.offline and S.offline.file or nil, realtime = S.realtime or false,
       stats = renderStats(st),
     })
   end
@@ -5172,7 +5217,7 @@ local function writeStatus()
     width = st.size[1], height = st.size[2], t = now(), errors = S.errors,
     paused = octane.render.isPaused(), active = S.started, target = S.activeTarget,
       offline = S.offline and S.offline.file or nil, offlineRewired = S.offlineRewired,
-    boot = _G.__qkLiveBridgeInstance, stats = renderStats(st),
+    boot = _G.__qkLiveBridgeInstance, stats = renderStats(st), realtime = S.realtime or false,
   })
 end
 
@@ -5295,9 +5340,16 @@ local function tick()
     S.offlineHold = nil
     if restart then
       step("hold", function()
-        S.waitLevel = octane.render.getRenderResultStatistics().changeLevel
-        S.waitSince = now()
-        S.seenAt = nil
+        -- 0.8.35: while changes keep coming (a drag sends one every tick)
+        -- the first change's wait stands, so a frame goes out as soon as
+        -- Octane has rendered anything since; re-arming it on every batch
+        -- held the picture until the mouse was let go
+        if not S.waitLevel then
+          S.waitLevel = octane.render.getRenderResultStatistics().changeLevel
+          S.waitSince = now()
+          S.seenAt = nil
+        end
+        S.restartAt = now()
       end)
     else
       S.postDirty = S.postDirty or now()

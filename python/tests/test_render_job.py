@@ -70,6 +70,24 @@ class RenderJobTests(unittest.TestCase):
         self.assertEqual(self.sent()[-1], {"op": "animate"}, "the live scene comes back")
         self.assertTrue(job.done and job.error is None)
 
+    def test_the_compositors_keys_go_with_each_frame(self):
+        asked = []
+
+        def per_frame(frames):
+            asked.append(frames)
+            return {f: [{"op": "comps", "frame": f}] for f in frames}
+        job = RenderJob(self.live, os.path.join(self.tmp.name, "f.png"), start=0.0, end=1 / 24.0,
+                        per_frame=per_frame)
+        job.tick()
+        self.assertEqual(asked, [[0, 1]])
+        first = self.sent()
+        self.assertEqual([o for o in first if o["op"] == "comps"], [{"op": "comps", "frame": 0}])
+        self.save([o for o in first if o["op"] == "saveimage"][0])
+        job.tick()
+        nxt = self.sent()[len(first):]
+        self.assertEqual([o["op"] for o in nxt], ["comps", "time", "saveimage"])
+        self.assertEqual(nxt[0]["frame"], 1)
+
     def test_a_failed_save_stops_the_job(self):
         job = RenderJob(self.live, os.path.join(self.tmp.name, "f.png"), start=0.0, end=0.0)
         job.tick()

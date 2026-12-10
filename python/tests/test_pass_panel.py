@@ -21,7 +21,9 @@ class PassPanelTest(unittest.TestCase):
         fake.CommandError = type("CommandError", (Exception,), {})
         fake.panel_set = lambda panel, key, value: self.panel.__setitem__(key, value)
         fake.panel_get = lambda panel, key=None: self.panel.get(key)
-        fake.panel_choices = lambda panel, key, names: self.lists.append(list(names))
+        self.hidden = []
+        fake.panel_hide = lambda panel, keys: self.hidden.append(list(keys))
+        fake.panel_choices = lambda panel, key, names: key == "shown" and self.lists.append(list(names))
         self._old = sys.modules.get("operandi")
         sys.modules["operandi"] = fake
         import octane_bridge as kit
@@ -31,12 +33,17 @@ class PassPanelTest(unittest.TestCase):
         kit._live = Live(None, Exchange(self.tmp.name))
         kit._shown_pass = "Beauty"
         kit._pass_panel.update(names=None, index=None)
+        kit._kernel_panel.update(index=None, hidden_for=None)
+        self._every = kit.PANELS_EVERY
+        kit.PANELS_EVERY = 0.0
+        kit._panels_due[0] = 0.0
         with open(os.path.join(kit._live.exchange.out, "aovs.json"), "w") as f:
             json.dump({"passes": PASSES, "display": 0}, f)
 
     def tearDown(self):
         self.kit._live = None
         self.kit._shown_pass = "Beauty"
+        self.kit.PANELS_EVERY = self._every
         if self._old is None:
             sys.modules.pop("operandi", None)
         else:
@@ -65,6 +72,51 @@ class PassPanelTest(unittest.TestCase):
         # the view's own Pass drop-down moves the panel along
         kit.showPass("Ambient light")
         self.assertEqual(self.panel["shown"], 1)
+
+    def test_the_kernel_choice_switches_octanes_kernel(self):
+        kit = self.kit
+        kit._write_view()
+        self.assertEqual(self.panel["kernelType"], 0)
+        self.panel["kernelType"] = 1        # Direct lighting, picked in the panel
+        kit._write_view()
+        self.assertEqual(kit._live.sync.kernel, "directlighting")
+        kit.kernel("pmc")                   # the view's Kernel list
+        self.assertEqual(self.panel["kernelType"], 3)
+
+    def test_the_clay_mode_sits_on_the_kernel_page(self):
+        kit = self.kit
+        kit._kernel_panel.update(clay=None)
+        kit._write_view()
+        self.assertEqual(self.panel["clayMode"], 0)
+        self.panel["clayMode"] = 1          # Clay: grey, picked in the panel
+        kit._panels_due[0] = 0.0
+        kit._write_view()
+        self.assertEqual(kit._clay, "clay")
+        kit.clay("normal")
+        kit._panels_due[0] = 0.0
+        kit._write_view()
+        self.assertEqual(self.panel["clayMode"], 0)
+
+    def test_the_idle_picture_starts_the_live_link_on_a_click(self):
+        kit = self.kit
+        kit._write_view()
+        with open(os.path.join(kit._live.exchange.root, "ui", "view.json")) as f:
+            self.assertEqual(json.load(f)["click"], "octane_bridge.live on:true")
+
+    def test_the_kernel_page_shows_only_the_chosen_kernels_values(self):
+        kit = self.kit
+        kit._write_view()
+        self.assertIn("photonDepth", self.hidden[-1])
+        self.assertNotIn("causticBlur", self.hidden[-1])
+        kit._panels_due[0] = 0.0
+        kit._write_view()
+        self.assertEqual(len(self.hidden), 1, "hidden again only for another kernel")
+        self.panel["kernelType"] = 2        # Photon tracing
+        kit._write_view()
+        kit._panels_due[0] = 0.0
+        kit._write_view()
+        self.assertNotIn("photonDepth", self.hidden[-1])
+        self.assertIn("giMode", self.hidden[-1])
 
 
 if __name__ == "__main__":

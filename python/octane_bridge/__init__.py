@@ -8,7 +8,9 @@ name here, on Operandi's turn. The live link is a timer (operandi.every)
 that reads operandi.scene_snapshot() and writes batches to the bridge
 folder the Octane service reads (PROTOCOL.md).
 """
-from . import compositor
+import os
+
+from . import comp_masks, comp_time, compositor, light_link, light_settings, ocio
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -55,8 +57,14 @@ def _log(text):
 class _Scene:
     """The scene as the live link reads it, through the operandi module."""
 
-    def snapshot(self, geometry=None, time=None, lxo=False):
+    def snapshot(self, geometry=None, time=None, lxo=False, transforms=False, matrices=None):
         import operandi
+        if matrices is not None:
+            # TypeError from an Operandi without matrices=: Live asks for all
+            return operandi.scene_snapshot(geometry, matrices=matrices)
+        if transforms:
+            # TypeError from an Operandi without it: Live turns Send Moves off
+            return operandi.scene_snapshot(transforms=True)
         if lxo:
             # records an LXO import kept (an Operandi before them: no lxo=)
             try:
@@ -235,6 +243,7 @@ def _tick_once():
             print("Octane: " + _job.note)
             _show_status()
             _job = None
+            _comp_sent[0] = None    # the job sent the comps frame by frame
         elif _job.index >= 0:
             _show_status()
         return
@@ -245,6 +254,10 @@ def _tick_once():
         if follow is not None:
             _live.follow = follow
         _live.tick()
+        if _comps and comp_time.timed(_comps):
+            _send_comps(_live, quiet=True)
+        if _comps is not None:
+            _write_comp_stack()
         _write_view()
     except Exception as e:          # keep the timer; say what went wrong once
         msg = "Octane: %s" % e
@@ -267,9 +280,13 @@ def live(on="true"):
         if _timer is None:
             _load_settings(link)
             _since_gen = link.resend() or link.exchange.gen
+            _comp_sent[0] = None
             _send_comps(link)
+            _load_light_values(link)
+            _load_link_masks(link)
             _start_timer()
             _log("live link on")
+            askLaunch()
         print("Octane: live link on, bridge folder %s" % link.exchange.root)
     else:
         stop()
@@ -278,8 +295,20 @@ def live(on="true"):
     _write_view()
 
 
+def moves(on="toggle"):
+    """Send Moves at Once: on, every tick (0.1 s) asks Operandi only where
+    the camera, the lights and the meshes are and sends what moved, between
+    the full snapshots; off, moves wait for the next full snapshot."""
+    link = _need_live()
+    link.instant = (not link.instant) if str(on).lower() == "toggle" else _flag(on)
+    print("Octane: moves are sent %s" % ("at once" if link.instant else "with the scene"))
+    _show_status()
+    _write_view()
+
+
 def sync():
     gen = _need_live().resend()
+    _comp_sent[0] = None
     _send_comps(_live)
     print("Octane: sent the whole scene (batch %s)" % gen)
     _show_status()
@@ -288,6 +317,7 @@ def sync():
 def render(action="restart"):
     """action: pause, resume, restart, or toggle (pause or resume)."""
     link = _need_live()
+    askLaunch()
     if action == "toggle":
         action = "resume" if (link.exchange.status() or {}).get("paused") else "pause"
     if action not in ("pause", "resume", "restart"):
@@ -365,6 +395,23 @@ def animation(on="true"):
     _write_view()
 
 
+def realtime(on="toggle"):
+    """Octane's real-time mode for the live view (Octane 2027: the
+    lightning button, an AI denoiser and upscaler over few samples). An
+    animation render turns it off first."""
+    global _realtime
+    link = _need_live()
+    if str(on).lower() == "toggle":
+        on = "false" if _realtime else "true"
+    _realtime = _flag(on)
+    link.send({"op": "realtime", "on": _realtime})
+    print("Octane: real-time %s" % ("on" if _realtime else "off"))
+    _write_view()
+
+
+_realtime = False
+
+
 def motionblur(shutter="0.5", alignment="center"):
     """Motion blur with a shutter of `shutter` frames (0 turns it off),
     sampled before, centred on or after the frame."""
@@ -436,16 +483,71 @@ def _panel_text(key):
     return value if isinstance(value, str) else ""
 
 
-def color(view=None, look=None, lut=None, strength="1"):
+_ocio = {"config": None, "views": [ocio.NONE], "looks": [ocio.NONE, ocio.VIEW_LOOK]}
+
+
+def _panel_choice(key, names):
+    """A choice of the live panel as its name (older builds: text)."""
+    import operandi
+    panel_get = getattr(operandi, "panel_get", None)
+    if panel_get is None:
+        return ""
+    try:
+        value = panel_get("octane_bridge.live", key)
+    except Exception:
+        return ""
+    if isinstance(value, bool):
+        return ""
+    if isinstance(value, int):
+        return names[value] if 0 <= value < len(names) else ""
+    return value if isinstance(value, str) else ""
+
+
+def _sync_ocio_panel():
+    """The OCIO View and Look drop-downs: the views and looks of the OCIO
+    Config file the panel names, read again when it changes."""
+    import os
+    import operandi
+    choices = getattr(operandi, "panel_choices", None)
+    if choices is None:
+        return
+    config = os.path.expanduser(_panel_text("ocioConfig").strip())
+    if config == _ocio["config"]:
+        return
+    info = ocio.read(config) if config else {}
+    _ocio.update(config=config, views=ocio.view_choices(info), looks=ocio.look_choices(info))
+    choices("octane_bridge.live", "ocioView", _ocio["views"])
+    choices("octane_bridge.live", "ocioLook", _ocio["looks"])
+
+
+def color(view=None, look=None, lut=None, strength="1", config=None):
     """Octane's colour management: an OCIO view ("Display: View", as in
     Octane's preferences), a look, and a LUT file over the picture (empty:
-    none). Without arguments the panel's values."""
+    none); config: an OCIO config file Octane takes as its own (its
+    preference, so other projects get it too). Without arguments the
+    panel's values."""
     import os
     link = _need_live()
-    view = _panel_text("ocioView") if view is None else view
-    look = _panel_text("ocioLook") if look is None else look
+    if config is None and view is None:
+        try:
+            _sync_ocio_panel()
+        except Exception:
+            pass
+        config = _panel_text("ocioConfig")
+    view = _panel_choice("ocioView", _ocio["views"]) if view is None else view
+    look = _panel_choice("ocioLook", _ocio["looks"]) if look is None else look
     lut = _panel_text("lut") if lut is None else lut
-    ops_ = [{"op": "ocio", "view": view, "look": look}]
+    view = "" if view == ocio.NONE else view
+    look = "" if look == ocio.NONE else look
+    op = {"op": "ocio", "view": view, "look": look}
+    config = os.path.abspath(os.path.expanduser(config)) if config else ""
+    if config:
+        if os.path.isfile(config):
+            op["config"] = config
+            op["use_config"] = True
+        else:
+            print("Octane: no OCIO config at %s" % config)
+    ops_ = [op]
     path = os.path.abspath(os.path.expanduser(lut)) if lut else ""
     if path and not os.path.isfile(path):
         print("Octane: no LUT file at %s" % path)
@@ -455,13 +557,15 @@ def color(view=None, look=None, lut=None, strength="1"):
     print("Octane: OCIO view %s, look %s, LUT %s" % (view or "(none)", look or "(none)", path or "(none)"))
 
 
-def renderAnimation(path=None, start=None, end=None, step="1", samples=None):
+def renderAnimation(path=None, start=None, end=None, step="1", samples=None, passes=None):
     """Renders frames start..end (seconds; the scene's range when left out)
     in Octane to files at path: a run of # takes the frame number
     (renders/shot.####.exr), else _#### goes before the extension; the
     extension picks the format (png, exr, tif, jpg); without path the
     panel's Animation Files. samples: per frame (the render's own when
-    left out). The live link pauses meanwhile."""
+    left out). passes:true also saves every render pass, in a folder per
+    pass beside the frames (passes/<pass>/), for After Effects. The live
+    link pauses meanwhile."""
     global _job
     import operandi
     from .render_job import RenderJob, format_of, frame_path
@@ -472,14 +576,243 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None):
         raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
     link = _need_live()
     if not link.exchange.service_alive():
-        raise operandi.CommandError("Octane isn't listening: Kits > Octane > Start Octane first")
+        askLaunch()
+        raise operandi.CommandError("Octane isn't running: open it, then render again")
+    if _realtime:
+        # final frames render in full, not in the live view's real-time mode
+        realtime("false")
     as_float = lambda v: None if v in (None, "") else float(v)
     _job = RenderJob(link, path, as_float(start), as_float(end), int(step or 1),
-                     int(samples) if samples else None)
+                     int(samples) if samples else None,
+                     per_frame=lambda frames: _comps_by_frame(link, frames),
+                     pass_names=_pass_names(link) if _flag(passes or False) else None)
     if _timer is None:
         live("true")
     print("Octane: rendering %d frames to %s" % (len(_job.times), frame_path(path, 0)))
     _show_status()
+
+
+def _comps_for_ae(comps, path, start, end, step):
+    """comp action:ae: the description the After Effects Export kit reads
+    (comp_ae.py)."""
+    import operandi
+    from . import comp_ae, timeline
+    if not comps:
+        raise operandi.CommandError("No comps yet: comp action:new starts one")
+    link = _need_live()
+    pattern = _panel_text("renderPath") or "~/Documents/Octane Renders/frame.####.png"
+    snap = link.scene.snapshot() or {}
+    info = snap.get("time") or {}
+    fps = float(info.get("fps") or 24.0)
+    as_float = lambda v: None if v in (None, "") else float(v)
+    frames = [int(round(t * fps)) for t in timeline.frame_times(info, as_float(start), as_float(end),
+                                                                   int(step or 1))]
+    values_at = None
+    if comp_time.timed(comps):
+        if _comp_holder[0] is None:
+            _comp_holder_id()
+        _, _, at = comp_time.read_query(_comp_query(frames), _comp_holder[0])
+        values_at = lambda f: comp_time.values_at(at, f)
+    render = dict(snap.get("render") or {}, fps=fps)
+    out = comp_ae.write(path or comp_ae.default_path(pattern),
+                        comp_ae.describe(comps, render, pattern, frames, values_at))
+    print("Octane: comps for After Effects in %s (render with passes:true for their footage)" % out)
+
+
+def _pass_names(link):
+    """{pass id: name} from Octane's pass list."""
+    passes, _ = _passes(link)
+    return {p.get("id"): p.get("name") for p in passes if p.get("id") is not None}
+
+
+# -- the render batch (batch_queue.py, octane/OperandiBatch.lua; panel "batch") ------
+
+BATCH_RESTART = 30.0     # seconds between attempts to start the batch Octane
+_batch_state = {"started": 0.0, "lines": None, "names": None}
+
+
+def _batch():
+    from .batch_queue import Batch
+    return Batch(_need_live().exchange.root)
+
+
+def addToBatch(name=None, path=None, animation="false", start=None, end=None, step="1",
+               samples=None):
+    """Puts the scene as it is now in the render batch: Octane packs it
+    (an ORBX in the job's folder) and a second Octane without a window
+    renders the jobs one after another while this one stays live.
+    animation:true renders the frames start..end (seconds; the scene's
+    range when left out), else the current frame. path: the files (a run
+    of # takes the frame number); without it the panel's Batch Files."""
+    import operandi
+    from . import timeline as anim_mod
+    from .render_job import format_of, frame_path
+    link = _need_live()
+    if not link.exchange.service_alive():
+        askLaunch()
+        raise operandi.CommandError("Octane isn't running: it packs the scene for the batch")
+    path = path or _panel_text_of("batch", "path") or "~/Documents/Octane Renders/batch.####.png"
+    path = os.path.abspath(os.path.expanduser(path))
+    fmt = format_of(frame_path(path, 0))
+    if fmt is None:
+        raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
+    snap = link.scene.snapshot()
+    info = snap.get("time") or {}
+    fps = float(info.get("fps") or 24.0)
+    animated = _flag(animation)
+    as_float = lambda v: None if v in (None, "") else float(v)
+    if animated:
+        times = anim_mod.frame_times(info, as_float(start), as_float(end), int(step or 1))
+    else:
+        times = [float(info.get("current") or 0.0)]
+    frames = [int(round(t * fps)) for t in times]
+    render = snap.get("render") or {}
+    n = int(samples) if samples else int(render.get("samples") or 0) or 1000
+    name = name or _panel_text_of("batch", "name") or os.path.basename(path)
+    if not animated:
+        times = []          # a still: the scene as packed, no time set
+    batch = _batch()
+    job_id, orbx = batch.add(name, path, fmt, n, times, frames)
+    export(orbx, optimize="true", animation="true" if animated else "false")
+    _batch_state["lines"] = None
+    print("Octane: %s added to the batch (%d frame%s)" % (name, len(frames), "" if len(frames) == 1 else "s"))
+    _sync_batch_panel(force=True)
+
+
+def batch(action="open", job=None):
+    """The render batch: action open (its window), up, down, remove, stop,
+    again (render a finished job again), pause, resume, clear (finished
+    jobs off the list), startOctane, quitOctane. job: the job's number in
+    the list, or the panel's."""
+    import operandi
+    b = _batch()
+    jobs = b.jobs()
+    if action == "open":
+        _open_panel("batch")
+        _sync_batch_panel(force=True)
+        return
+    if action in ("pause", "resume"):
+        b.pause(action == "pause")
+    elif action == "clear":
+        b.clear_finished()
+    elif action == "startOctane":
+        print("Octane: " + _start_batch_octane(b, force=True))
+    elif action == "quitOctane":
+        b.quit_worker()
+        print("Octane: asked the batch Octane to quit")
+    elif action in ("up", "down", "remove", "stop", "again"):
+        if not jobs:
+            raise operandi.CommandError("The batch is empty")
+        index = _batch_index(job, len(jobs))
+        job_id = jobs[index][0]
+        if action == "up":
+            b.move(job_id, -1)
+        elif action == "down":
+            b.move(job_id, 1)
+        elif action == "remove":
+            b.remove(job_id)
+        elif action == "stop":
+            b.stop(job_id)
+        else:
+            b.again(job_id)
+        if action in ("up", "down"):
+            _batch_select(index + (-1 if action == "up" else 1))
+    else:
+        raise operandi.CommandError(
+            "action: open, up, down, remove, stop, again, pause, resume, clear, startOctane or quitOctane")
+    _sync_batch_panel(force=True)
+
+
+def _batch_index(job, count):
+    """The job meant: its number (1-based) given, or the panel's choice."""
+    import operandi
+    if job not in (None, ""):
+        try:
+            i = int(job) - 1
+        except ValueError:
+            raise operandi.CommandError("job: the job's number in the list")
+    else:
+        try:
+            i = int(operandi.panel_get("octane_bridge.batch", "selected"))
+        except Exception:
+            i = 0
+    if not 0 <= i < count:
+        raise operandi.CommandError("job: 1 to %d" % count)
+    return i
+
+
+def _batch_select(index):
+    import operandi
+    try:
+        operandi.panel_set("octane_bridge.batch", "selected", max(0, index))
+    except Exception:
+        pass
+
+
+def _panel_text_of(panel, key):
+    import operandi
+    panel_get = getattr(operandi, "panel_get", None)
+    if panel_get is None:
+        return ""
+    try:
+        value = panel_get("octane_bridge." + panel, key)
+    except Exception:
+        return ""
+    return value if isinstance(value, str) else ""
+
+
+def _start_batch_octane(b, force=False):
+    """Starts the batch Octane when jobs wait and none runs (at most every
+    BATCH_RESTART seconds unless forced)."""
+    import time
+    from . import octane_app
+    if b.worker_alive():
+        return "the batch Octane runs"
+    now = time.time()
+    if not force and now - _batch_state["started"] < BATCH_RESTART:
+        return "the batch Octane is starting"
+    _batch_state["started"] = now
+    msg = octane_app.launch_batch(b.dir, _panel_text("octaneApp"))
+    _log("batch: " + msg)
+    return msg
+
+
+def _sync_batch_panel(force=False):
+    """Marks packed jobs ready, starts the batch Octane when one waits,
+    and shows the list in the Batch panel."""
+    import json
+    import operandi
+    if _live is None:
+        return
+    b = _batch()
+    jobs = b.jobs()
+    if not jobs and not force:
+        return
+    try:
+        with open(os.path.join(_live.exchange.out, "export.json")) as f:
+            b.mark_ready(json.load(f))
+    except (OSError, ValueError):
+        pass
+    if not b.queue()["paused"] and any(st.get("state") == "waiting" for _i, _j, st in b.jobs()):
+        _start_batch_octane(b)
+    lines = b.lines() or ["No jobs: Add to Batch puts the scene in."]
+    head = "Batch Octane: %s%s" % ("running" if b.worker_alive() else "not running",
+                                   ", paused" if b.queue()["paused"] else "")
+    text = "\n".join([head] + lines)
+    if text != _batch_state["lines"]:
+        _batch_state["lines"] = text
+        try:
+            operandi.panel_set("octane_bridge.batch", "status", text)
+        except Exception:
+            pass
+    names = b.names() or ["(empty)"]
+    choices = getattr(operandi, "panel_choices", None)
+    if choices is not None and names != _batch_state["names"]:
+        _batch_state["names"] = names
+        try:
+            choices("octane_bridge.batch", "selected", names)
+        except Exception:
+            pass
 
 
 def stopRender():
@@ -494,12 +827,80 @@ def stopRender():
     _show_status()
 
 
-def launch(headless="false"):
-    """Starts Octane Standalone with the bridge service (headless:true
-    without its window). The panel's Octane Program names the program when
-    it isn't found."""
+PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light", "linking")
+
+
+def panel(name="live"):
+    """Opens one of the kit's panels as a floating popover near the
+    pointer (pin it with the circle in its title strip; a pinned one
+    stays when another opens); again closes it."""
+    import operandi
+    if name not in PANELS:
+        raise operandi.CommandError("name: " + ", ".join(PANELS))
+    _open_panel(name)
+
+
+def _open_panel(name):
+    """A popover (operandi.panel.popover), else the panel's own window in
+    an Operandi without kit popovers."""
+    import operandi
+    hash_ = "kit.octane_bridge." + name
+    if operandi.run("operandi.panel.popover", check=False, panel=hash_) is False:
+        operandi.run("layout.window", hash=hash_)
+
+
+def askLaunch(answer="ask"):
+    """The question whether to open Octane Standalone: answer:ask shows it
+    when Octane isn't running (its own window), answer:no closes it."""
+    import operandi
+    hash_ = "kit.octane_bridge.askLaunch"
+    if answer == "no":
+        try:
+            operandi.run("layout.window", hash=hash_, open=False)
+        except Exception:
+            pass
+        return
     from . import octane_app
     link = _need_live()
+    if link.exchange.service_alive():
+        return
+    _ask_status(ASK_RUNNING if octane_app.running() else ASK_OPEN)
+    try:
+        operandi.run("layout.window", hash=hash_)
+    except Exception:       # an Operandi without kit windows: say it instead
+        print("Octane: Octane Standalone isn't running; Kits > Octane > Launch opens it")
+
+
+# The question's text: Octane not running, or running without the service
+# (which can't be started from outside: Octane's Script menu does it).
+ASK_OPEN = "Octane Standalone isn't running. Open it now? The scene goes over once it is ready."
+ASK_RUNNING = ("Octane Standalone is running, but without the bridge. In Octane, choose "
+               "Script > OperandiLiveBridge_start; the scene goes over at once.")
+
+
+def _ask_status(text):
+    import operandi
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is not None:
+        try:
+            panel_set("octane_bridge.askLaunch", "status", text)
+        except Exception:
+            pass
+
+
+def launch(headless="true"):
+    """Starts Octane Standalone with the bridge service, without its window
+    (headless:false with it; Leo, 2026-12-10: no window unless asked). The panel's Octane Program names the program when
+    it isn't found. An Octane that runs without the service can't be
+    reached: the question then says to start it from Octane's Script menu."""
+    from . import octane_app
+    link = _need_live()
+    if not link.exchange.service_alive() and octane_app.running():
+        _ask_status(ASK_RUNNING)
+        askLaunch()
+        print("Octane: " + ASK_RUNNING)
+        return
+    askLaunch("no")
     print("Octane: " + octane_app.launch(link.exchange, _flag(headless), _panel_text("octaneApp")))
 
 
@@ -560,6 +961,75 @@ def _sync_pass_panel(passes):
         _pass_panel["index"] = shown
 
 
+PANELS_EVERY = 0.3                 # seconds between looks at the panels' drop-downs
+_panels_due = [0.0]
+_kernel_panel = {"index": None}    # the Kernel panel's choice as the kit last set it
+
+
+def _hide_other_kernels(operandi, panel, kernel):
+    """Only the chosen kernel's values show (an Operandi with
+    operandi.panel_hide; older ones show them all)."""
+    hide = getattr(operandi, "panel_hide", None)
+    if hide is None or _kernel_panel.get("hidden_for") == kernel:
+        return
+    from . import pages
+    hide(panel, pages.kernel_hidden(kernel))
+    _kernel_panel["hidden_for"] = kernel
+
+
+def _sync_kernel_panel():
+    """The Kernel panel's Kernel choice, as in Standalone's render settings:
+    picking one switches Octane's kernel; the render view's Kernel list
+    moves it along."""
+    import operandi
+    from . import ops
+    panel = "octane_bridge.kernel"
+    current = ops.KERNELS.index(_live.sync.kernel) if _live.sync.kernel in ops.KERNELS else 0
+    _hide_other_kernels(operandi, panel, ops.KERNELS[current])
+    picked = operandi.panel_get(panel, "kernelType")
+    if _kernel_panel["index"] is not None and picked != _kernel_panel["index"] \
+            and isinstance(picked, int) and 0 <= picked < len(ops.KERNELS):
+        _kernel_panel["index"] = picked
+        if picked != current:
+            kernel(ops.KERNELS[picked])
+        return
+    if current != _kernel_panel["index"]:
+        operandi.panel_set(panel, "kernelType", current)
+        _kernel_panel["index"] = current
+    _sync_clay_field(operandi, panel)
+
+
+def _sync_clay_field(operandi, panel):
+    """The Kernel panel's Clay Mode choice: picking one switches Octane's
+    clay mode at once; octane_bridge.clay moves it along."""
+    from . import viewtools
+    modes = [v for _, v in viewtools.CLAY]
+    current = modes.index(_clay) if _clay in modes else 0
+    picked = operandi.panel_get(panel, "clayMode")
+    if _kernel_panel.get("clay") is not None and picked != _kernel_panel["clay"] \
+            and isinstance(picked, int) and 0 <= picked < len(modes):
+        _kernel_panel["clay"] = picked
+        if picked != current:
+            clay(modes[picked])
+        return
+    if current != _kernel_panel.get("clay"):
+        operandi.panel_set(panel, "clayMode", current)
+        _kernel_panel["clay"] = current
+
+
+_version_note = [None]
+
+
+def _note_versions(status):
+    """Says once in the log when Octane or its script is too old for the
+    kit (versions.py); the render view's status line says it too."""
+    from . import versions
+    note = versions.problem(status, versions.shipped_service())
+    if note and note != _version_note[0]:
+        print("Octane: " + note)
+    _version_note[0] = note
+
+
 def _write_view():
     """The render view's info file (status plus the kit's state) and its
     Pass list. Must never break the caller."""
@@ -569,21 +1039,47 @@ def _write_view():
         from . import viewtools
         root = _live.exchange.root
         passes, _ = _passes(_live)
-        viewtools.write_passes(root, passes)
-        try:
-            _sync_pass_panel(passes)
-        except Exception:
-            pass
+        viewtools.write_passes(root, passes, _shown_pass)
+        import time
+        if time.time() >= _panels_due[0]:
+            # the panels' drop-downs: a few queries, not on every tick
+            _panels_due[0] = time.time() + PANELS_EVERY
+            for sync_panel in (lambda: _sync_pass_panel(passes), _sync_ocio_panel,
+                               _sync_kernel_panel, _sync_batch_panel,
+                               lambda: _sync_comp_panel(passes), _sync_light_panel,
+                               _sync_link_panel):
+                try:
+                    sync_panel()
+                except Exception:
+                    pass
         status = _live.exchange.status()
-        viewtools.write_display(root, viewtools.frame_current(
-            status, _timer is not None, _live.exchange.service_alive(), _since_gen), status)
+        _note_versions(status)
+        current = viewtools.frame_current(
+            status, _timer is not None, _live.exchange.service_alive(), _since_gen)
+        viewtools.write_display(root, current, status)
         viewtools.write_view(root, status, {
+            # the idle picture's play symbol is a button: it starts the live
+            # link, or Octane when the link waits for it
+            "click": _idle_click(current),
             "live": _timer is not None, "anim": bool(_live.anim_live),
-            "follow": bool(_live.follow), "scale": viewtools.scale_label(_live.sync.scale),
-            "pass": _shown_pass, "clay": _clay,
+            "follow": bool(_live.follow), "instant": bool(_live.instant),
+            "scale": viewtools.scale_label(_live.sync.scale),
+            "pass": _shown_pass, "clay": _clay, "realtime": _realtime,
             "kernel": _live.sync.kernel or "pathtracing"})
     except Exception:
         pass
+
+
+def _idle_click(current):
+    """What a click on the render view's picture runs: nothing while it
+    shows Octane's frame."""
+    if current:
+        return None
+    if _timer is None:
+        return "octane_bridge.live on:true"
+    if not _live.exchange.service_alive():
+        return "octane_bridge.launch"
+    return None
 
 
 def scale(value="-1280"):
@@ -615,11 +1111,13 @@ def clay(value="normal"):
     _write_view()
 
 
-def pick(mode="object", x=None, y=None):
+def pick(mode="object", x=None, y=None, **rest):
     """The render view's pickers, at x y (0..1 from the picture's top left):
     object selects the item under it, material says its material and
     selects the item, focus sets the camera's focus distance to it,
-    whitebalance makes the pixel there neutral."""
+    whitebalance makes the pixel there neutral, matte picks the name under
+    it for the Cryptomatte mask or layer chosen in the Compositor (with
+    shift adds it, with command removes it, as in After Effects)."""
     global _white
     import operandi
     from . import viewtools
@@ -640,6 +1138,9 @@ def pick(mode="object", x=None, y=None):
         link.send({"op": "whitebalance", "rgb": _white})
         print("Octane: white balance %.2f %.2f %.2f" % tuple(_white))
         return
+    how = _pick_how(rest.get("with"))
+    if mode == "matte":
+        _comp_pick_target()          # says what to choose before any search
     snap = _pick_snapshot(link)
     cam = snap.get("camera")
     if not cam or not cam.get("world"):
@@ -660,7 +1161,7 @@ def pick(mode="object", x=None, y=None):
         except Exception:
             _log("pick failed:\n" + _traceback())
             return
-        operandi.post(lambda: _picked(link, mode, cam, origin, direction, hit),
+        operandi.post(lambda: _picked(link, mode, cam, origin, direction, hit, how),
                       "Octane Pick", kit=kit_id)
     import threading
     threading.Thread(target=search, name="octane-kit-pick", daemon=True).start()
@@ -680,12 +1181,65 @@ def _pick_snapshot(link):
     return snap
 
 
-def _picked(link, mode, cam, origin, direction, hit):
+def _pick_how(held):
+    """A click's modifiers as a Cryptomatte pick takes them."""
+    held = str(held or "")
+    if "command" in held:
+        return "remove"
+    return "add" if "shift" in held else "replace"
+
+
+def _comp_pick_target():
+    """The Cryptomatte mask or layer chosen in the Compositor."""
+    import operandi
+    from . import comp_masks, comp_stack
+    comps = _load_comps()
+    found = comp_stack.find(comps, _comp_view["selected"] or "")
+    target = None if found is None else (found[2] if found[2] is not None else found[1])
+    if target is not None and comp_masks.is_crypto(target):
+        return target
+    # nothing (or something else) chosen: the comp's only Cryptomatte layer
+    # or mask, or its solo one
+    shown = comps[_comp_index]["layers"] if comps else []
+    crypto = [t for layer in shown for t in [layer] + list(layer.get("masks") or ())
+              if comp_masks.is_crypto(t)]
+    solo = [t for t in crypto if t.get("solo")]
+    if len(crypto) == 1 or len(solo) == 1:
+        return (solo or crypto)[0]
+    _log("pick matte: no Cryptomatte row chosen (%s)" % _comp_view["selected"])
+    raise operandi.CommandError("Choose a Cryptomatte layer or mask in the Compositor first")
+
+
+def _comp_pick(link, hit, how):
+    """A Cryptomatte pick: the material (its Octane node name, the tag) or
+    the geometry ("<mesh> (mesh)", as the service names it) under the
+    click."""
+    from . import comp_masks, ops
+    target = _comp_pick_target()
+    sync = link.sync
+    key = sync.mesh_keys.get(str(hit["id"]))
+    geometry = sync.mesh_labels.get(key, hit.get("name")) + " (mesh)" if key or hit.get("name") else None
+    material = ops.pin_name(hit["tag"]) if hit.get("tag") else None
+    names = comp_masks.pick_crypto(target, material, geometry, how)
+    _changed()
+    _log("pick matte %s %s: %s" % (target["id"], how, ", ".join(names) or "nothing"))
+    print("Octane: matte %s" % (", ".join(names) or "nothing"))
+
+
+def _picked(link, mode, cam, origin, direction, hit, how="replace"):
     """A pick's answer, on Operandi's turn."""
     import operandi
     from . import viewtools
     if hit is None:
+        if mode == "matte":
+            _log("pick matte: nothing under the click")
         print("Octane: nothing there")
+        return
+    if mode == "matte":
+        try:
+            _comp_pick(link, hit, how)
+        except ValueError as e:
+            raise operandi.CommandError(str(e))
         return
     if mode == "focus":
         link.focus = viewtools.focus_depth(cam, origin, direction, hit["depth"])
@@ -713,26 +1267,462 @@ def _store():
 
 def _render_camera():
     try:
-        return ((_need_live().scene.snapshot() or {}).get("camera") or {}).get("id")
+        link = _need_live()
+        snap = link.full if link.full is not None else link.scene.snapshot()
+        return ((snap or {}).get("camera") or {}).get("id")
     except Exception:
         return None
 
 
+_comps_kept = [None]   # the scene's comps text as last read or saved
+
+
 def _load_comps():
-    global _comps
-    if _comps is None:
-        _comps = _store().load(_render_camera())
+    """The comps of the scene that is open: read again whenever its tag
+    changed (another scene, an undo), else the ones in memory."""
+    global _comps, _comp_index
+    store = _store()
+    text = store.text(_render_camera())
+    if _comps is None or (text is not None and text != _comps_kept[0]):
+        _comps = store.load(_render_camera()) if text is None else compositor.decode(text)
+        _comps_kept[0] = text
+        _comp_index = min(_comp_index, max(0, len(_comps) - 1))
     return _comps
 
 
-def _send_comps(link):
-    comps = _load_comps()
+def _send_comps(link, quiet=False):
+    """The comps as they are at the current time (comp_time.py): keyed
+    values and layer ranges applied. Sends only what changed since the
+    last send; quiet leaves out the note on missing passes."""
+    from . import comp_stack
+    comps = comp_stack.solo_applied(_load_comps())
     passes, _ = _passes(link)
-    op, missing = compositor.comps_op(comps, passes)
-    link.send(op)
-    if missing:
+    if comp_time.timed(comps):
+        frame, now = _comp_now()
+        comps = comp_time.at_time(comps, frame, now)
+    for (tid, key), v in list(_comp_live.items()):
+        found = comp_stack.find(comps, tid)
+        if found is None:
+            _comp_live.pop((tid, key), None)
+            continue
+        comp_time.put(found[2] if found[2] is not None else found[1], key, v)
+    op, missing = compositor.comps_op(comps, passes, *_mask_target())
+    import json
+    text = json.dumps(op, sort_keys=True)
+    if text != _comp_sent[0]:
+        link.send(op)
+        _comp_sent[0] = text
+    if missing and not quiet:
         print("Octane: no pass %s yet (Render Outputs become Octane passes)" % ", ".join(missing))
     return op
+
+
+_comp_live = {}           # {(row id, key): value} of a number being dragged
+_comp_sent = [None]       # the comps op as last sent (json), so a tick sends only changes
+_comp_holder = [None]     # the Octane Compositor item's id, once found
+HOLDER_NAME = "Octane Compositor"
+
+
+def _comp_holder_id(create=False):
+    """The item whose user channels hold the comps' keys (comp_time.py):
+    the item tagged octaneCompositor; with create, a new "Octane
+    Compositor" kit item when there is none."""
+    import operandi
+    found = [i["id"] for i in operandi.items(tag=comp_time.HOLDER_TAG)]
+    if found:
+        _comp_holder[0] = found[0]
+        return found[0]
+    _comp_holder[0] = None
+    if not create:
+        return None
+    before = {i["id"] for i in operandi.items()}
+    answer = operandi.run("item.create", type=comp_time.HOLDER_KIND)
+    after = operandi.items()
+    new = [i["id"] for i in after if i["id"] not in before]
+    if not new:
+        # item.create selects the new item alone
+        new = [i["id"] for i in after if i.get("selected") and i.get("kind") == "kit"
+               and i.get("name") == HOLDER_NAME and not i.get("tags")]
+    if not new:
+        _log("holder: item.create answered %r; items before %s, after %s"
+             % (answer, sorted(before), [(i["id"], i.get("name")) for i in after]))
+        raise operandi.CommandError("Couldn't add the Octane Compositor item")
+    operandi.set_tag(new[0], comp_time.HOLDER_TAG, "comps")
+    _comp_holder[0] = new[0]
+    return new[0]
+
+
+def _comp_query(frames=None):
+    """operandi.anim.query for the holder's channels (and the frame)."""
+    import operandi
+    args = {"item": _comp_holder[0] if _comp_holder[0] is not None else 0}
+    if frames:
+        args["frames"] = ",".join("%g" % f for f in frames)
+    try:
+        return operandi.query("operandi.anim.query", **args)
+    except Exception:
+        return None
+
+
+def _comp_now():
+    """(current frame, {channel: value now}) for the comps' keys."""
+    if _comp_holder[0] is None and comp_time.keyed(_comps):
+        try:
+            _comp_holder_id()
+        except Exception:
+            pass
+    frame, now, _ = comp_time.read_query(_comp_query(), _comp_holder[0])
+    return frame, now
+
+
+def _comps_by_frame(link, frames):
+    """{frame: [comps op]} for an animation render, when the comps change
+    with time; {} otherwise."""
+    comps = _load_comps()
+    if not comps or not comp_time.timed(comps):
+        return {}
+    passes, _ = _passes(link)
+    _, _, at = comp_time.read_query(_comp_query(frames), _comp_holder[0])
+    folder, size = _mask_target()
+    return {f: [compositor.comps_op(comp_time.at_time(comps, f, comp_time.values_at(at, f)), passes,
+                                    folder, size)[0]]
+            for f in frames}
+
+
+def _mask_target():
+    """(folder, render size) for masks drawn as shapes."""
+    import os
+    folder = os.path.join(_need_live().exchange.root, "masks")
+    try:
+        render = (_need_live().scene.snapshot() or {}).get("render") or {}
+    except Exception:
+        render = {}
+    return folder, (int(render.get("width", 1920)), int(render.get("height", 1080)))
+
+
+def _load_layer_types():
+    """Octane's blend modes and pins, when it listed them (comp action:types)."""
+    import os
+    try:
+        compositor.load_types(os.path.join(_need_live().exchange.out, "comp_layers.json"))
+    except Exception:
+        pass
+
+
+_comp_view = {"selected": None, "closed": set(), "opened": set(), "hidden": set()}
+
+
+def _write_comp_stack():
+    """ui/comp_stack.json for the Compositor view (comp_stack.py): the
+    values as they are at the current time, the frames of the keys, and
+    the passes Octane renders now."""
+    from . import comp_stack, viewtools
+    link = _need_live()
+    try:
+        info = (link.scene.snapshot() or {}).get("time") or {}
+    except Exception:
+        info = {}
+    comps = _comps or []
+    key_frames, channel_frames = {}, {}
+    if comp_time.keyed(comps):
+        if _comp_holder[0] is None:
+            try:
+                _comp_holder_id()
+            except Exception:
+                pass
+        answer = _comp_query()
+        _, now, _ = comp_time.read_query(answer, _comp_holder[0])
+        comps = comp_time.at_time(comps, None, now)
+        key_frames = comp_time.key_frames(answer, _comp_holder[0], comps)
+        channel_frames = comp_time.channel_keys(answer, _comp_holder[0])
+    passes, _ = _passes(link)
+    stack = comp_stack.build(comps, _comp_index, _comp_view["selected"], _comp_view["closed"],
+                             comp_stack.time_of(info), key_frames,
+                             [p["name"] for p in passes if not p.get("comp")], channel_frames,
+                             _comp_view["opened"], _comp_view["hidden"])
+    comp_stack.write(viewtools.ui_dir(link.exchange.root), stack)
+
+
+def compStack(action=None, id=None, key=None, value=None, to=None, place=None,
+              start=None, end=None, **rest):
+    """What the Compositor view's stack sends (comp_stack.py, comp_menu.py):
+    tab, select, open, whip (key's pick whip dropped on row `to`),
+    clearmattes, set (a cell or a menu setting), preview (a number
+    being dragged: shown, not kept), animate (a
+    stopwatch: value true keys `key` now, false removes its keys), move (a
+    layer onto another's row), range (a bar dragged), key (a key dragged
+    from frame `from` to frame `to`), drop (a pass dragged in:
+    value its name, id and place the row it went to), add (value
+    pass:<name> or kind:<kind>), pass (the layer reads pass `value`),
+    effect, mask, duplicate, delete (without id: the chosen row), newcomp,
+    deletecomp."""
+    import operandi
+    comps = _load_comps()
+    try:
+        changed = _comp_stack_action(comps, action, id, key, value, to, place, start, end, rest)
+    except ValueError as e:
+        _log("compStack %s %s: %s" % (action, id, e))
+        raise operandi.CommandError(str(e))
+    except Exception as e:
+        # Operandi shows a kit command's error only in its status line:
+        # keep it in kit.log too (Leo, 2026-12-10: keys "didn't work")
+        import traceback
+        _log("compStack %s %s failed: %s\n%s" % (action, id, e, traceback.format_exc()))
+        raise
+    if changed:
+        _changed()
+    else:
+        _comp_status()
+
+
+def _comp_stack_action(comps, action, id, key, value, to, place, start, end, rest):
+    """compStack's work; returns whether the comps changed."""
+    global _comp_index
+    from . import comp_masks, comp_stack
+    if action == "tab":
+        ids = [c["id"] for c in comps]
+        if id in ids:
+            _comp_index = ids.index(id)
+        return False
+    if action == "select":
+        _comp_view["selected"] = id
+        found = comp_stack.find(comps, id)
+        if found is not None:
+            _comp_index = comps.index(found[0])
+            _set_panel_layer(found[0]["layers"].index(found[1]))
+        return False
+    prop = None
+    if id and "|" in id:
+        # a property row: <target id>|<key>
+        id, prop = id.split("|", 1)
+        key = key or prop
+    if action == "open":
+        found = comp_stack.find(comps, id)
+        if found is not None and found[2] is not None:
+            (_comp_view["opened"].add if _flag(value) else _comp_view["opened"].discard)(id)
+        else:
+            (_comp_view["closed"].discard if _flag(value) else _comp_view["closed"].add)(id)
+            _comp_view["hidden"].discard(id)
+        return False
+    if action == "newcomp":
+        _comp_index = compositor.new_comp(comps)
+        compositor.new_layer(comps[_comp_index], "pass", "Beauty")
+        return True
+    tab = next((i for i, c in enumerate(comps) if c["id"] == id), None)
+    if tab is not None and action in ("deletecomp", "showcomp", "set"):
+        # a comp tab's menu
+        _comp_index = tab
+        if action == "set":
+            if key != "name" or not str(value or "").strip():
+                raise ValueError("a comp takes a name")
+            comps[tab]["name"] = str(value).strip()
+            return True
+        if action == "showcomp":
+            comp(action="show")
+            return False
+    if action == "deletecomp":
+        if comps:
+            for layer in comps[_comp_index]["layers"]:
+                _comp_unkey_all(layer)
+            comps.pop(_comp_index)
+            _comp_index = max(0, _comp_index - 1)
+        return True
+    if action in ("add", "drop"):
+        _comp_add(comps, value, id or None, place)
+        return True
+    if action == "reveal":
+        _comp_reveal(comps)
+        return False
+    if not id:
+        # a view button (Duplicate, Delete): the chosen row
+        id = _comp_view["selected"]
+        if not id:
+            raise ValueError("choose a layer first (click its name)")
+    found = comp_stack.find(comps, id)
+    if found is None:
+        raise ValueError("no row %s (it was removed)" % id)
+    target = found[2] if found[2] is not None else found[1]
+    if action == "preview":
+        # a number being dragged: Octane shows it at once; the set on
+        # release keeps it (one undo step, keyed when animated)
+        comp_stack.set_value(comps, id, key, value)
+        _comp_live[(target["id"], key)] = comp_time.get(target, key)
+        _send_comps(_need_live(), quiet=True)
+        return False
+    if action == "set":
+        _comp_live.pop((target["id"], key), None)
+        comp_stack.set_value(comps, id, key, value)
+        _key_value(target, key)
+    elif action == "animate":
+        comp_time.channel_spec(key)
+        _comp_key(target, key, _flag(value))
+    elif action == "move":
+        comp_stack.move(comps, id, to, place)
+    elif action == "range":
+        if found[2] is not None:
+            raise ValueError("only a layer has a bar")
+        comp_time.set_range(found[1], start, end)
+    elif action == "key":
+        _comp_move_keys(target, rest.get("from"), rest.get("to") or to, prop)
+        return False
+    elif action == "keyhere":
+        _comp_key_here(target, key)
+    elif action == "pass":
+        if found[1]["kind"] != "pass":
+            raise ValueError("only a render pass layer reads a pass")
+        found[1]["pass"] = _comp_pass_on(value)
+    elif action == "effect":
+        compositor.add_effect(found[1], value)
+        _comp_view["closed"].discard(found[1]["id"])
+    elif action == "newmatte":
+        matte = comp_stack.new_matte(comps, found[1]["id"])
+        _comp_view["selected"] = matte["id"]
+    elif action == "whip":
+        comp_stack.whip(comps, id, key, to)
+    elif action == "cryptopass":
+        # Octane's Cryptomatte pass in the render view: every name in its
+        # own colour, as AE's Cryptomatte shows them
+        if not comp_masks.is_crypto(target):
+            raise ValueError("only a Cryptomatte layer or mask has a pass")
+        _need_live().send({"op": "display", "id": comp_masks.crypto_type(target)})
+        return False
+    elif action == "clearmattes":
+        if not comp_masks.is_crypto(target):
+            raise ValueError("only a Cryptomatte layer or mask has mattes")
+        comp_masks.set_crypto_names(target, [])
+    elif action == "mask":
+        mask = comp_masks.new_mask(found[1], value or "crypto")
+        if mask["src"] == "crypto":
+            # the matte pipette picks for the chosen row
+            _comp_view["selected"] = mask["id"]
+            _comp_view["closed"].discard(found[1]["id"])
+        _comp_view["closed"].discard(found[1]["id"])
+    elif action == "duplicate":
+        _comp_view["selected"] = comp_stack.duplicate(comps, id)["id"]
+    elif action == "delete":
+        _comp_unkey_all(comp_stack.delete(comps, id))
+        if _comp_view["selected"] == id:
+            _comp_view["selected"] = None
+    else:
+        raise ValueError("compStack action: tab, select, open, set, animate, move, range, key, "
+                         "drop, add, pass, effect, mask, duplicate, delete, newcomp or deletecomp")
+    return True
+
+
+def _comp_reveal(comps):
+    """U, as in After Effects: the chosen layer (or every layer of the comp
+    shown) folds to its values with keys; pressed again, they go too."""
+    from . import comp_stack
+    found = comp_stack.find(comps, _comp_view["selected"]) if _comp_view["selected"] else None
+    if found is not None:
+        layers = [found[1]]
+    elif comps:
+        layers = comps[max(0, min(len(comps) - 1, _comp_index))]["layers"]
+    else:
+        layers = []
+    shown = [l for l in layers if l["id"] not in _comp_view["closed"]
+             or (l["id"] not in _comp_view["hidden"] and comp_stack.has_keys(l))]
+    for l in layers:
+        _comp_view["closed"].add(l["id"])
+        (_comp_view["hidden"].add if shown else _comp_view["hidden"].discard)(l["id"])
+
+
+def _comp_add(comps, value, target, place):
+    """A layer from the stack: value pass:<name> (or a bare pass name, as
+    a drag from the render view brings it) or kind:<kind>; next to row
+    `target` (above or below), else on top. Starts a comp when there is
+    none."""
+    global _comp_index
+    from . import comp_stack
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("add: pass:<name> or kind:<kind>")
+    if not comps:
+        _comp_index = compositor.new_comp(comps)
+    if target:
+        found = comp_stack.find(comps, target)
+        if found is not None:
+            _comp_index = comps.index(found[0])
+            target = found[1]["id"]
+    c = comps[_comp_index]
+    if text.startswith("kind:"):
+        at = compositor.new_layer(c, text[5:])
+    else:
+        name = _comp_pass_on(text[5:] if text.startswith("pass:") else text)
+        at = compositor.new_layer(c, "pass", name)
+    layer = c["layers"][at]
+    comp_stack.place_layer(comps, _comp_index, at, target, place)
+    _comp_view["selected"] = layer["id"]
+
+
+def _comp_pass_on(name):
+    """A pass for a layer, by name: when Octane doesn't render it yet, its
+    switch in the render passes settings goes on (comp_schema.py). Returns
+    the name the layer keeps."""
+    from . import comp_schema
+    from . import pages as cfg
+    name = str(name or "").strip()
+    from . import comp_stack
+    if any(c["name"].lower() == name.lower() for c in _comps or ()) or name.lower().startswith("comp "):
+        raise ValueError(comp_stack.NO_PRECOMP)
+    rendered = [p["name"] for p in _passes(_need_live())[0] if not p.get("comp")]
+    if any(r.lower() == name.lower() for r in rendered):
+        return name
+    a = comp_schema.aov(name)
+    if a is None:
+        raise ValueError("Octane has no pass %s" % name)
+    switch = comp_schema.pass_switch(name, cfg.FIELDS["passes"])
+    if switch:
+        settings(page="passes", action="apply", **{switch: "true"})
+        print("Octane: pass %s turned on for the compositor" % a[1])
+    elif a[2] not in (0, 43):
+        print("Octane: turn on the %s pass in Octane to see it in the comp" % a[1])
+    return a[1]
+
+
+def _comp_key_here(target, key):
+    """◆ of a property row: a key at the current time, or, when there is
+    one, it goes (the last one takes the value's animation with it)."""
+    import operandi
+    comp_time.channel_spec(key)
+    if key not in (target.get("keys") or ()):
+        _comp_key(target, key, True)
+        return
+    holder = _comp_holder_id()
+    name = comp_time.channel(target["id"], key)
+    answer = _comp_query()
+    frame, _, _ = comp_time.read_query(answer, holder)
+    frames = comp_time.channel_keys(answer, holder).get(name, [])
+    here = [f for f in frames if frame is not None and abs(f - float(frame)) < 1e-6]
+    if not here:
+        _key_value(target, key)
+        return
+    if len(frames) == 1:
+        _comp_key(target, key, False)
+        return
+    operandi.run("operandi.key.select", keys="%s:%s@%g" % (holder, name, here[0]), mode="replace")
+    operandi.run("operandi.key.delete")
+
+
+def _comp_move_keys(target, frm, to, only=None):
+    """A key dragged in the stack's timeline: the keys of every animated
+    value of the row at frame `frm` go to frame `to` (only: one value's,
+    from its property row)."""
+    import operandi
+    if frm is None or to is None:
+        raise ValueError("key: from and to frames")
+    holder = _comp_holder_id()
+    if holder is None or not target.get("keys"):
+        return
+    frm, to = float(frm), float(to)
+    have = comp_time.channel_keys(_comp_query(), holder)
+    names = [comp_time.channel(target["id"], k) for k in target["keys"] if only in (None, k)]
+    keys = ",".join("%s:%s@%g" % (holder, n, frm) for n in names
+                    if any(abs(f - frm) < 1e-6 for f in have.get(n, ())))
+    if not keys:
+        return
+    operandi.run("operandi.key.select", keys=keys, mode="replace")
+    operandi.run("operandi.key.move", frames="%g" % (to - frm))
 
 
 def _comp_status():
@@ -741,6 +1731,10 @@ def _comp_status():
     if panel_set is None:
         return
     try:
+        _write_comp_stack()
+    except Exception:
+        pass
+    try:
         panel_set("octane_bridge.comp", "status", "\n".join(compositor.describe(_comps or [], _comp_index)))
         panel_set("octane_bridge.comp", "comp", _comp_index + 1)
     except Exception:
@@ -748,7 +1742,9 @@ def _comp_status():
 
 
 def _changed():
-    _store().save(_render_camera(), _comps)
+    store, camera = _store(), _render_camera()
+    store.save(camera, _comps)
+    _comps_kept[0] = store.text(camera)
     _send_comps(_need_live())
     _comp_status()
 
@@ -772,10 +1768,12 @@ def _choice(value, names):
         return value if value in names else None
 
 
-def comp(action="show", name=None, comp=None):
+def comp(action="show", name=None, comp=None, path=None, start=None, end=None, step="1"):
     """The comps: new (name), delete, show (in the render view), on, off,
-    list, types (Octane writes the layer nodes it has); comp is its number
-    (1 = the first)."""
+    list, types (Octane writes the layer nodes it has), ae (writes the
+    comps for After Effects to path, by default <frames>.comps.json beside
+    the panel's Animation Files, for frames start..end in seconds); comp
+    is its number (1 = the first)."""
     global _comp_index
     import os
     import operandi
@@ -790,6 +1788,9 @@ def comp(action="show", name=None, comp=None):
         # Octane lists its output AOV layer nodes and blend modes.
         _need_live().send({"op": "complayertypes"})
         print("Octane: writes the layer kinds it has to %s" % os.path.join(_need_live().exchange.out, "comp_layers.json"))
+        return
+    if action == "ae":
+        _comps_for_ae(comps, path, start, end, step)
         return
     if not comps:
         if action == "list":
@@ -813,15 +1814,30 @@ def comp(action="show", name=None, comp=None):
     elif action == "list":
         _comp_status()
         print("\n".join(compositor.describe(comps, _comp_index)))
+    elif action == "timeline":
+        # the keys live on the Octane Compositor item: select it, show them
+        holder = _comp_holder_id(create=True)
+        operandi.run("select.item", item=holder)
+        if operandi.run("operandi.panel.popover", check=False, panel="graphEditor") is False:
+            operandi.run("layout.window", hash="graphEditor")
+        print("Octane: the comps' keys are on the Octane Compositor item (timeline, graph editor)")
     else:
-        raise operandi.CommandError("comp action: new, delete, show, on, off or list")
+        raise operandi.CommandError("comp action: new, delete, show, on, off, list or timeline")
 
 
 def compLayer(action="add", comp=None, layer=None, kind=None, renderPass=None,
-              blend=None, opacity=None, amount=None, on=None):
-    """A layer of a comp: add (on top), update, remove, up, down. layer is
-    its number (1 = the bottom); kind, blend: a name or the panel's index;
-    opacity in percent."""
+              blend=None, opacity=None, amount=None, on=None, value=None, start=None, end=None,
+              pin=None, file=None, effect=None, matte=None, matteMode=None, pinValue=None):
+    """A layer of a comp: add (on top), update, remove, up, down, key
+    (keys `value` at the current time: opacity, amount or on), unkey
+    (removes that value's keys, keeping the value now), range (start and
+    end frames, empty for open), pin (an Octane pin of the layer by name:
+    pinValue, empty for Octane's default), effect (adds an effect of `kind`
+    inside the layer: it changes only this layer), uneffect (removes
+    effect number `effect`), matte (layer number `matte` becomes the
+    track matte, 0 releases it; matteMode alpha, alpha inverted, luma or
+    luma inverted). layer is its number (1 = the bottom); kind, blend,
+    renderPass: a name or the panel's index; opacity in percent."""
     global _comp_index
     import operandi
     comps = _load_comps()
@@ -829,17 +1845,19 @@ def compLayer(action="add", comp=None, layer=None, kind=None, renderPass=None,
         raise operandi.CommandError("No comps yet: comp action:new starts one")
     _comp_index = _index(comp, len(comps), _comp_index)
     c = comps[_comp_index]
+    _load_layer_types()
     kind = _choice(kind, compositor.KIND_NAMES)
-    blend = _choice(blend, compositor.BLENDS)
+    blend = compositor.blend_name(blend) if blend not in (None, "") else None
+    renderPass = _comp_pass_name(renderPass)
     values = {"kind": kind, "pass": renderPass or None, "blend": blend,
               "opacity": None if opacity in (None, "") else float(opacity) / 100.0,
               "amount": None if amount in (None, "") else float(amount),
-              "on": None if on in (None, "") else _flag(on)}
+              "on": None if on in (None, "") else _flag(on), "file": file}
     layers = c["layers"]
     if action == "add":
         at = compositor.new_layer(c, kind or "pass", values["pass"] or "Beauty",
                                   blend or "Normal", 1.0 if values["opacity"] is None else values["opacity"],
-                                  values["amount"] or 0.0)
+                                  values["amount"])
         _set_panel_layer(at)
     else:
         if not layers:
@@ -847,14 +1865,384 @@ def compLayer(action="add", comp=None, layer=None, kind=None, renderPass=None,
         i = _index(layer, len(layers), len(layers) - 1)
         if action == "update":
             compositor.update_layer(layers[i], **values)
+            _key_changed(layers[i], values)
+        elif action in ("key", "unkey"):
+            _comp_key(layers[i], _choice(value, comp_time.KEYABLE_NAMES) or "opacity", action == "key")
+        elif action == "range":
+            comp_time.set_range(layers[i], "" if start is None else start, "" if end is None else end)
         elif action == "remove":
-            layers.pop(i)
+            _comp_unkey_all(layers.pop(i))
         elif action in ("up", "down"):
             _set_panel_layer(compositor.move_layer(c, i, 1 if action == "up" else -1))
+        elif action in ("pin", "effect", "uneffect", "matte"):
+            _layer_extra(action, layers, i, kind, pin, pinValue, effect, matte,
+                         _choice(matteMode, comp_masks.MATTE_MODES), amount)
         else:
-            raise operandi.CommandError("compLayer action: add, update, remove, up or down")
+            raise operandi.CommandError("compLayer action: add, update, remove, up, down, key, unkey, "
+                                        "range, pin, effect, uneffect or matte")
     _changed()
 
+
+def _layer_extra(action, layers, i, kind, pin, value, effect, matte, mode, amount):
+    """compLayer's pin, effect, uneffect and matte (compositor.py,
+    comp_masks.py)."""
+    import operandi
+    from . import comp_masks
+    try:
+        if action == "pin":
+            if not pin:
+                raise ValueError("pin: the name of one of the layer's Octane pins")
+            compositor.set_pin(layers[i], pin, value)
+        elif action == "effect":
+            compositor.add_effect(layers[i], kind or "brightness", amount)
+        elif action == "uneffect":
+            fx = layers[i].get("effects") or []
+            if not fx:
+                raise ValueError("the layer has no effects")
+            fx.pop(_index(effect, len(fx), len(fx) - 1))
+        else:
+            n = int(float(matte or 0))
+            comp_masks.set_matte(layers, i, None if n <= 0 else n - 1, mode or "alpha")
+    except ValueError as e:
+        raise operandi.CommandError(str(e))
+
+
+def compMask(action="add", comp=None, layer=None, mask=None, source=None, maskMode=None,
+             invert=None, feather=None, expand=None, maskOpacity=None, cryptoType=None,
+             mattes=None, box=None, maskOn=None, pickName=None, how=None):
+    """A layer's masks, as in After Effects: add (source crypto, rect or
+    ellipse), update, remove, pick (a Cryptomatte name: how replace, add or
+    remove). maskMode add, subtract, intersect or difference; feather and
+    expand in pixels; maskOpacity in percent; cryptoType material or
+    object; mattes: names, comma separated; box: left top
+    right bottom, 0..1 from the top left. layer and mask are numbers
+    (1 = the first)."""
+    global _comp_index
+    import operandi
+    from . import comp_masks
+    comps = _load_comps()
+    if not comps:
+        raise operandi.CommandError("No comps yet: comp action:new starts one")
+    _comp_index = _index(comp, len(comps), _comp_index)
+    layers = comps[_comp_index]["layers"]
+    if not layers:
+        raise operandi.CommandError("Comp %s has no layers" % comps[_comp_index]["name"])
+    target = layers[_index(layer, len(layers), len(layers) - 1)]
+    values = {"mode": _choice(maskMode, comp_masks.MASK_MODES),
+              "invert": None if invert in (None, "") else _flag(invert),
+              "feather": feather, "expand": expand,
+              "opacity": None if maskOpacity in (None, "") else float(maskOpacity) / 100.0,
+              "type": _choice(cryptoType, sorted(comp_masks.CRYPTO_TYPES)), "mattes": mattes, "box": box,
+              "on": None if maskOn in (None, "") else _flag(maskOn)}
+    source = _choice(source, comp_masks.MASK_SOURCES)
+    try:
+        if action == "add":
+            comp_masks.new_mask(target, source or "crypto", **values)
+        else:
+            masks = target.get("masks") or []
+            if not masks:
+                raise ValueError("the layer has no masks: compMask action:add makes one")
+            m = masks[_index(mask, len(masks), len(masks) - 1)]
+            if action == "update":
+                comp_masks.update_mask(m, **values)
+            elif action == "pick":
+                if m["src"] != "crypto" or not pickName:
+                    raise ValueError("pick: a Cryptomatte mask and the picked name")
+                comp_masks.pick(m, pickName, _choice(how, ("replace", "add", "remove")) or "replace")
+            elif action == "remove":
+                masks.remove(m)
+                if not masks:
+                    target.pop("masks", None)
+            else:
+                raise ValueError("compMask action: add, update, remove or pick")
+    except ValueError as e:
+        raise operandi.CommandError(str(e))
+    _changed()
+
+
+def _comp_pass_name(value):
+    """The panel's pass drop-down sends an index into Octane's passes; a
+    command line may give the name."""
+    if value is None or value == "":
+        return None
+    try:
+        i = int(float(value))
+    except (TypeError, ValueError):
+        return value
+    names = _comp_panel["names"] or ["Beauty"]
+    return names[i] if 0 <= i < len(names) else None
+
+
+def _comp_key(layer, key, on):
+    """Keys `key` of the layer (or effect or mask) at the current time
+    (on), or removes its keys and keeps the value it has now."""
+    import operandi
+    name = comp_time.channel(layer["id"], key)
+    keys = layer.setdefault("keys", [])
+    holder = _comp_holder_id(create=on)
+    if on:
+        _, kind, lo, hi = comp_time.channel_spec(key)
+        value = _num(comp_time.get(layer, key))
+        if key not in keys:
+            args = {"item": holder, "name": name, "type": kind, "default": value}
+            if lo is not None:
+                args.update(min=lo, max=hi)
+            operandi.run("operandi.rig.userChannelAdd", **args)
+            keys.append(key)
+        operandi.run("operandi.rig.userChannelSet", item=holder, name=name, value=value)
+        operandi.set_key(holder, name)
+        return
+    if key in keys:
+        _, now = _comp_now()
+        if now.get(name) is not None:
+            comp_time.put(layer, key, now[name])
+        keys.remove(key)
+        if holder is not None:
+            operandi.run("operandi.rig.userChannelRemove", check=False, item=holder, name=name)
+    if not keys:
+        layer.pop("keys", None)
+
+
+def _comp_unkey_all(layer):
+    for t in [layer] + list(layer.get("effects") or ()) + list(layer.get("masks") or ()):
+        for key in list(t.get("keys", ())):
+            _comp_key(t, key, False)
+
+
+def _key_changed(layer, values):
+    """An animated value changed: keyed at the current time, as Auto Key
+    does for animated channels."""
+    for key in layer.get("keys", ()):
+        if values.get(key) is not None:
+            _key_value(layer, key)
+
+
+def _key_value(target, key):
+    """Keys `key` of a layer, effect or mask at the current time when it
+    is animated (a value set in the stack or a menu)."""
+    import operandi
+    if key not in (target.get("keys") or ()):
+        return
+    holder = _comp_holder_id()
+    if holder is None:
+        return
+    name = comp_time.channel(target["id"], key)
+    operandi.run("operandi.rig.userChannelSet", item=holder, name=name,
+                 value=_num(comp_time.get(target, key)))
+    operandi.set_key(holder, name)
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return 1 if v else 0
+    return float(v)
+
+
+_comp_panel = {"names": None}      # the comp panel's pass drop-down, as last filled
+
+
+def _sync_comp_panel(passes):
+    """The comp panel's Pass drop-down: Octane's passes."""
+    import operandi
+    choices = getattr(operandi, "panel_choices", None)
+    if choices is None:
+        return
+    names = [p["name"] for p in passes]
+    if names != _comp_panel["names"]:
+        choices("octane_bridge.comp", "renderPass", names)
+        _comp_panel["names"] = names
+
+
+# -- Octane's settings of Operandi's lights (light_settings.py; panel "light") ---
+
+_light_panel = {"id": None}      # the light the panel shows
+
+
+def _light_ids():
+    full = _live.full if _live is not None else None
+    return {str(l.get("id")): l for l in (full or {}).get("lights") or []}
+
+
+def _selected_light():
+    """(id, name) of the first selected light, or (None, None)."""
+    import operandi
+    lights = _light_ids()
+    for item in operandi.items():
+        if item.get("selected") and str(item.get("id")) in lights:
+            return str(item["id"]), item.get("name", "")
+    return None, None
+
+
+def _light_tag(item):
+    import operandi
+    try:
+        return light_settings.decode(operandi.tag(int(item), light_settings.TAG))
+    except Exception:
+        return {}
+
+
+def _load_light_values(link):
+    """Every light's kept values (their octaneLight tags) for the sync."""
+    import operandi
+    try:
+        tagged = operandi.items(tag=light_settings.TAG)
+    except Exception:
+        return
+    link.sync.light_values = {str(i["id"]): v for i in tagged for v in [_light_tag(i["id"])] if v}
+
+
+def _sync_light_panel():
+    """The Octane Light panel follows the selection: the selected light's
+    values (its own where set, else the defaults)."""
+    import operandi
+    if getattr(operandi, "panel_set", None) is None:
+        return
+    light, name = _selected_light()
+    if light == _light_panel["id"]:
+        return
+    _light_panel["id"] = light
+    panel = "octane_bridge.light"
+    vals = light_settings.defaults()
+    if light is None:
+        operandi.panel_set(panel, "status", "Select a light to see its Octane settings.")
+        return
+    kept = _light_tag(light)
+    vals.update(kept)
+    hide = getattr(operandi, "panel_hide", None)
+    if hide is not None:
+        # only what the light's kind has (an Operandi without panel_hide shows all)
+        hide(panel, light_settings.hidden((_light_ids().get(light) or {}).get("kind")))
+    for key, value in vals.items():
+        operandi.panel_set(panel, key, value)
+    operandi.panel_set(panel, "status", "%s: %s" % (name or "Light", light_settings.describe(kept)))
+
+
+def light(action="apply", **values):
+    """Octane's settings of the selected Operandi light: action:apply keeps
+    the panel's values in the light (tag octaneLight) and sends them,
+    reset goes back to Operandi's own, open shows the panel."""
+    import operandi
+    if action == "open":
+        _open_panel("light")
+        _light_panel["id"] = None
+        _sync_light_panel()
+        return
+    link = _need_live()
+    item, name = _selected_light()
+    if item is None:
+        raise operandi.CommandError("Select a light first (the live link must have seen it)")
+    if action == "reset":
+        kept = {}
+    elif action == "apply":
+        try:
+            vals = light_settings.parse(values)
+        except ValueError as e:
+            raise operandi.CommandError("%s: a number (or true/false)" % e)
+        kept = light_settings.keep(_light_tag(item), vals)
+    else:
+        raise operandi.CommandError("action: apply, reset or open")
+    operandi.set_tag(int(item), light_settings.TAG, light_settings.encode(kept))
+    if kept:
+        link.sync.light_values[item] = kept
+    else:
+        link.sync.light_values.pop(item, None)
+    link.refresh()
+    _light_panel["id"] = None
+    _sync_light_panel()
+    print("Octane light %s: %s" % (name or item, light_settings.describe(kept)))
+
+
+# -- light linking (light_link.py; panel "linking") --------------------------
+
+_link_panel = {"ids": None}       # the objects the panel shows
+
+
+def _selected_meshes():
+    """[(id, name)] of the selected objects the live link sends."""
+    import operandi
+    full = _live.full if _live is not None else None
+    meshes = {str(m.get("id")) for m in (full or {}).get("meshes") or []}
+    return [(str(i["id"]), i.get("name", "")) for i in operandi.items()
+            if i.get("selected") and str(i.get("id")) in meshes]
+
+
+def _link_tag(item):
+    import operandi
+    try:
+        return light_link.decode(operandi.tag(int(item), light_link.TAG))
+    except Exception:
+        return None
+
+
+def _load_link_masks(link):
+    """Every object's kept light linking (their octaneLightLink tags)."""
+    import operandi
+    try:
+        tagged = operandi.items(tag=light_link.TAG)
+    except Exception:
+        return
+    link.sync.link_masks = {str(i["id"]): m for i in tagged for m in [_link_tag(i["id"])]
+                            if m is not None}
+
+
+def _sync_link_panel():
+    """The Light Linking panel follows the selection: the first selected
+    object's mask."""
+    import operandi
+    if getattr(operandi, "panel_set", None) is None:
+        return
+    sel = _selected_meshes()
+    ids = [i for i, _n in sel]
+    if ids == _link_panel["ids"]:
+        return
+    _link_panel["ids"] = ids
+    panel = "octane_bridge.linking"
+    if not sel:
+        operandi.panel_set(panel, "status", "Select objects to see which lights light them.")
+        return
+    mask = _link_tag(sel[0][0])
+    for key, on in light_link.switches(light_link.ALL if mask is None else mask).items():
+        operandi.panel_set(panel, key, on)
+    more = " (and %d more)" % (len(sel) - 1) if len(sel) > 1 else ""
+    operandi.panel_set(panel, "status", "%s%s: %s" % (sel[0][1] or "Object", more,
+                                                      light_link.describe(mask)))
+
+
+def lightLink(action="apply", **values):
+    """Light linking of the selected objects: action:apply keeps the
+    panel's switches (sunlight, environment, light passes 1-20) in each
+    object and sends them as its light pass mask, reset lights them by
+    every light again, open shows the panel."""
+    import operandi
+    if action == "open":
+        _open_panel("linking")
+        _link_panel["ids"] = None
+        _sync_link_panel()
+        return
+    link = _need_live()
+    sel = _selected_meshes()
+    if not sel:
+        raise operandi.CommandError("Select objects first (the live link must have seen them)")
+    if action == "reset":
+        mask = None
+    elif action == "apply":
+        try:
+            mask = light_link.parse(values)
+        except ValueError as e:
+            raise operandi.CommandError("%s: true or false" % e)
+        mask = None if mask == light_link.ALL else mask
+    else:
+        raise operandi.CommandError("action: apply, reset or open")
+    for item, _name in sel:
+        operandi.set_tag(int(item), light_link.TAG, light_link.encode(mask))
+        if mask is None:
+            link.sync.link_masks.pop(item, None)
+        else:
+            link.sync.link_masks[item] = mask
+    link.refresh()
+    _link_panel["ids"] = None
+    _sync_link_panel()
+    print("Octane light linking, %d object(s): %s" % (len(sel), light_link.describe(mask)))
 
 def _set_panel_layer(index):
     import operandi
@@ -1007,14 +2395,14 @@ def settings(page="kernel", action="apply", **values):
     from . import pages as cfg
     if page == "animation" and action == "open":
         # a panel of commands (render animation, motion blur), no values kept
-        operandi.run("layout.window", hash="kit.octane_bridge.animation")
+        _open_panel("animation")
         return
     if page not in cfg.PAGES:
         raise operandi.CommandError("page: " + ", ".join(cfg.PAGES + ("animation",)))
     link = _need_live()
     _load_settings(link)
     if action == "open":
-        operandi.run("layout.window", hash="kit.octane_bridge." + page)
+        _open_panel(page)
         _settings_panel(page)
         return
     if action == "reset":
@@ -1024,7 +2412,8 @@ def settings(page="kernel", action="apply", **values):
             vals = cfg.parse(page, values)
         except ValueError as e:
             raise operandi.CommandError("%s: a number (or true/false)" % e)
-        _settings.setdefault(page, {}).update(vals)
+        old = _settings.get(page, {})
+        _settings.setdefault(page, {}).update(cfg.keep(page, old, vals))
     else:
         raise operandi.CommandError("action: open, apply or reset")
     link.sync.node_values = _settings
