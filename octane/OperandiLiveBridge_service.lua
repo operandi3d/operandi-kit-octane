@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.34"
+SVC.VERSION = "0.8.35"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -5124,6 +5124,8 @@ local function saveFrame()
     -- first sample is only noted, and the image is saved on a later tick.
     if not S.seenAt then S.seenAt = t; return end
     if t - S.seenAt < 20 and t - S.waitSince < 3000 then return end
+    -- the buffer a change just cleared isn't ready yet either
+    if S.restartAt and t - S.restartAt < 30 then return end
     S.waitLevel = nil
     S.seenAt = nil
     S.lastSaveSpp = -1
@@ -5318,9 +5320,16 @@ local function tick()
     S.offlineHold = nil
     if restart then
       step("hold", function()
-        S.waitLevel = octane.render.getRenderResultStatistics().changeLevel
-        S.waitSince = now()
-        S.seenAt = nil
+        -- 0.8.35: while changes keep coming (a drag sends one every tick)
+        -- the first change's wait stands, so a frame goes out as soon as
+        -- Octane has rendered anything since; re-arming it on every batch
+        -- held the picture until the mouse was let go
+        if not S.waitLevel then
+          S.waitLevel = octane.render.getRenderResultStatistics().changeLevel
+          S.waitSince = now()
+          S.seenAt = nil
+        end
+        S.restartAt = now()
       end)
     else
       S.postDirty = S.postDirty or now()
