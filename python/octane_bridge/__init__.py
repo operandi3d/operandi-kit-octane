@@ -606,23 +606,56 @@ def pick(mode="object", x=None, y=None):
         link.send({"op": "whitebalance", "rgb": _white})
         print("Octane: white balance %.2f %.2f %.2f" % tuple(_white))
         return
-    snap = link.scene.snapshot()
-    if link.follow:
-        from .live import follow_view
-        follow_view(snap, link.view())
+    snap = _pick_snapshot(link)
     cam = snap.get("camera")
     if not cam or not cam.get("world"):
         raise operandi.CommandError("No camera to pick through")
-    ids = [m["id"] for m in snap.get("meshes") or [] if m.get("visible", True)]
-    from .live import merge_geometry
-    merge_geometry(snap, link.scene.snapshot(geometry=ids) if ids else {})
+    meshes = snap.get("meshes") or []
+    missing = link.picker.missing(meshes)
+    if missing:
+        # shapes the live link hasn't read (it is off): once, on this turn
+        from .live import merge_geometry
+        link.picker.keep(merge_geometry(snap, link.scene.snapshot(geometry=missing)))
     origin, direction = viewtools.camera_ray(cam, snap.get("render") or {}, u, v)
-    hit = viewtools.pick(snap.get("meshes") or [], origin, direction)
+    kit_id = _kit.id if _kit else "octane_bridge"
+
+    def search():
+        # off Operandi's turn: a big scene mustn't stop the app
+        try:
+            hit = link.picker.pick(meshes, origin, direction)
+        except Exception:
+            _log("pick failed:\n" + _traceback())
+            return
+        operandi.post(lambda: _picked(link, mode, cam, origin, direction, hit),
+                      "Octane Pick", kit=kit_id)
+    import threading
+    threading.Thread(target=search, name="octane-kit-pick", daemon=True).start()
+
+
+def _pick_snapshot(link):
+    """The scene as the live link last read it, through the view's eye
+    now; a fresh snapshot when the link hasn't read one."""
+    from .live import follow_view
+    if link.full is not None:
+        snap = dict(link.full, camera=dict(link.full.get("camera") or {}),
+                    render=dict(link.full.get("render") or {}))
+    else:
+        snap = link.scene.snapshot()
+    if link.follow:
+        follow_view(snap, link.view())
+    return snap
+
+
+def _picked(link, mode, cam, origin, direction, hit):
+    """A pick's answer, on Operandi's turn."""
+    import operandi
+    from . import viewtools
     if hit is None:
         print("Octane: nothing there")
         return
     if mode == "focus":
         link.focus = viewtools.focus_depth(cam, origin, direction, hit["depth"])
+        link.refresh()
         print("Octane: focus %.3f m (%s)" % (link.focus, hit["name"]))
         return
     operandi.run("select.item", item=hit["id"])
