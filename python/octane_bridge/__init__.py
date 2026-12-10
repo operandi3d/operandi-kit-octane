@@ -825,9 +825,9 @@ def _ask_status(text):
             pass
 
 
-def launch(headless="false"):
-    """Starts Octane Standalone with the bridge service (headless:true
-    without its window). The panel's Octane Program names the program when
+def launch(headless="true"):
+    """Starts Octane Standalone with the bridge service, without its window
+    (headless:false with it; Leo, 2026-12-10: no window unless asked). The panel's Octane Program names the program when
     it isn't found. An Octane that runs without the service can't be
     reached: the question then says to start it from Octane's Script menu."""
     from . import octane_app

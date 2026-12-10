@@ -31,9 +31,11 @@ frame; subdivision is baked at its render level.
 
 **Starting Octane.** Kits > Octane > Start Octane (`octane_bridge.launch`)
 starts Octane Standalone with the kit's own `OperandiLiveBridge_start.lua`, so
-the service runs without the Script menu; Start Octane Without Window
-runs it headless (the render view still shows the picture) and Quit
-Octane ends that one. The newest Octane in the usual places is used, or
+the service runs without the Script menu, headless by default (the render
+view shows the picture); Start Octane With Window opens Octane's own
+window too, and Quit Octane ends a headless one. An Octane already
+running without the service can't be reached: the question then names
+Script > OperandiLiveBridge_start. The newest Octane in the usual places is used, or
 the panel's Octane Program. The kit declares this under `[permissions]
 programs`.
 
@@ -127,7 +129,7 @@ the Octane Render view shows it (see below).
 | `octane_bridge.render action:pause\|resume\|restart\|toggle` | render control |
 | `octane_bridge.export path:<file.orbx> animation:true\|false` | packs an ORBX in Octane, animated over the time range |
 | `octane_bridge.animation on:true\|false` | Animation Live |
-| `octane_bridge.launch headless:true\|false` / `octane_bridge.quitOctane` | start Octane with the service / quit a headless one |
+| `octane_bridge.launch [headless:false]` / `octane_bridge.quitOctane` | start Octane with the service (without its window unless headless:false) / quit a headless one |
 | `octane_bridge.renderAnimation path: start: end: step: samples:` / `octane_bridge.stopRender` | renders the animation to files |
 | `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
 | `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |

@@ -126,7 +126,7 @@ description = "Stops the animation render."
 [[python.command]]
 name = "launch"
 label = "Start Octane"
-description = "Starts Octane Standalone with the bridge service; headless:true without its window."
+description = "Starts Octane Standalone with the bridge service, without its window; headless:false with it."
 args = ["headless"]
 
 [[python.command]]
@@ -206,8 +206,8 @@ path = "Octane/Start Octane"
 command = "octane_bridge.launch"
 
 [[menu]]
-path = "Octane/Start Octane Without Window"
-command = "octane_bridge.launch headless:true"
+path = "Octane/Start Octane With Window"
+command = "octane_bridge.launch headless:false"
 
 [[menu]]
 path = "Octane/Quit Octane (Without Window)"
@@ -448,12 +448,12 @@ status = "Octane Standalone isn't running. Open it now? The scene goes over once
 
 [[panel.button]]
 label = "Open Octane Standalone"
-command = "octane_bridge.launch"
+command = "octane_bridge.launch headless:true"
 icon = "icons/live.svg"
 
 [[panel.button]]
-label = "Open Octane without a Window"
-command = "octane_bridge.launch headless:true"
+label = "Open Octane with its Window"
+command = "octane_bridge.launch headless:false"
 icon = "icons/live.svg"
 
 [[panel.button]]
