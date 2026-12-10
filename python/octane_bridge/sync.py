@@ -44,6 +44,8 @@ class Sync:
         self.aov_values = {}      # the render passes last collected (aovs op values)
         self.vis = {}             # id -> shown, for those
         self.expect = {}          # what Octane should have now (selftest.expect)
+        self.mesh_keys = {}       # mesh item id -> its geometry's key
+        self.mesh_labels = {}     # geometry key -> the name Octane shows
         self.textures = textures.Finder(getattr(exchange, "root", None))
         # A scene made with Octane's plug-in for the reference (plugin.py):
         # its records and the snapshot summary they were read for.
@@ -226,6 +228,21 @@ class Sync:
             if self._changed("nodepins " + node, [op, after]):
                 out.append(op)
 
+    def _labels_op(self, snap, items, out):
+        """Octane's nodes named after the items (qkLiveBridge's readable
+        graph): an object's geometry is "<mesh> (mesh)", a material its
+        tag. Cryptomatte mattes (comp_masks.py) are picked by these names."""
+        names = {str(m["id"]): m.get("name") or str(m["id"])
+                 for m in list(snap.get("meshes") or []) + list(snap.get("lights") or [])}
+        self.mesh_keys = {o["id"]: o["key"] for o in items}
+        meshes = {}
+        for o in items:
+            meshes.setdefault(o["key"], names.get(o["id"], o["id"]))
+        self.mesh_labels = meshes
+        op = {"op": "labels", "readable": True, "ids": names, "meshes": meshes}
+        if self._changed("labels", op):
+            out.append(op)
+
     def _lights_op(self, snap, out):
         if "lights" not in snap:    # an Operandi that doesn't list its lights
             return
@@ -355,6 +372,7 @@ class Sync:
             if keyed:
                 item["vis"] = vis[mid] = bool(m.get("visible", True))
             items.append(item)
+        self._labels_op(snap, items, out)
         shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o, o.get("proxy"))
                           for o in items])
         if shape_sig != self.objects:

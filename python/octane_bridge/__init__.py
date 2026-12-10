@@ -1111,11 +1111,13 @@ def clay(value="normal"):
     _write_view()
 
 
-def pick(mode="object", x=None, y=None):
+def pick(mode="object", x=None, y=None, **rest):
     """The render view's pickers, at x y (0..1 from the picture's top left):
     object selects the item under it, material says its material and
     selects the item, focus sets the camera's focus distance to it,
-    whitebalance makes the pixel there neutral."""
+    whitebalance makes the pixel there neutral, matte picks the name under
+    it for the Cryptomatte mask or layer chosen in the Compositor (with
+    shift adds it, with command removes it, as in After Effects)."""
     global _white
     import operandi
     from . import viewtools
@@ -1136,6 +1138,9 @@ def pick(mode="object", x=None, y=None):
         link.send({"op": "whitebalance", "rgb": _white})
         print("Octane: white balance %.2f %.2f %.2f" % tuple(_white))
         return
+    how = _pick_how(rest.get("with"))
+    if mode == "matte":
+        _comp_pick_target()          # says what to choose before any search
     snap = _pick_snapshot(link)
     cam = snap.get("camera")
     if not cam or not cam.get("world"):
@@ -1156,7 +1161,7 @@ def pick(mode="object", x=None, y=None):
         except Exception:
             _log("pick failed:\n" + _traceback())
             return
-        operandi.post(lambda: _picked(link, mode, cam, origin, direction, hit),
+        operandi.post(lambda: _picked(link, mode, cam, origin, direction, hit, how),
                       "Octane Pick", kit=kit_id)
     import threading
     threading.Thread(target=search, name="octane-kit-pick", daemon=True).start()
@@ -1176,12 +1181,52 @@ def _pick_snapshot(link):
     return snap
 
 
-def _picked(link, mode, cam, origin, direction, hit):
+def _pick_how(held):
+    """A click's modifiers as a Cryptomatte pick takes them."""
+    held = str(held or "")
+    if "command" in held:
+        return "remove"
+    return "add" if "shift" in held else "replace"
+
+
+def _comp_pick_target():
+    """The Cryptomatte mask or layer chosen in the Compositor."""
+    import operandi
+    from . import comp_masks, comp_stack
+    found = comp_stack.find(_load_comps(), _comp_view["selected"] or "")
+    target = None if found is None else (found[2] if found[2] is not None else found[1])
+    if target is None or not comp_masks.is_crypto(target):
+        raise operandi.CommandError("Choose a Cryptomatte layer or mask in the Compositor first")
+    return target
+
+
+def _comp_pick(link, hit, how):
+    """A Cryptomatte pick: the material (its Octane node name, the tag) or
+    the geometry ("<mesh> (mesh)", as the service names it) under the
+    click."""
+    from . import comp_masks, ops
+    target = _comp_pick_target()
+    sync = link.sync
+    key = sync.mesh_keys.get(str(hit["id"]))
+    geometry = sync.mesh_labels.get(key, hit.get("name")) + " (mesh)" if key or hit.get("name") else None
+    material = ops.pin_name(hit["tag"]) if hit.get("tag") else None
+    names = comp_masks.pick_crypto(target, material, geometry, how)
+    _changed()
+    print("Octane: matte %s" % (", ".join(names) or "nothing"))
+
+
+def _picked(link, mode, cam, origin, direction, hit, how="replace"):
     """A pick's answer, on Operandi's turn."""
     import operandi
     from . import viewtools
     if hit is None:
         print("Octane: nothing there")
+        return
+    if mode == "matte":
+        try:
+            _comp_pick(link, hit, how)
+        except ValueError as e:
+            raise operandi.CommandError(str(e))
         return
     if mode == "focus":
         link.focus = viewtools.focus_depth(cam, origin, direction, hit["depth"])
@@ -1231,6 +1276,12 @@ def _send_comps(link, quiet=False):
     if comp_time.timed(comps):
         frame, now = _comp_now()
         comps = comp_time.at_time(comps, frame, now)
+    for (tid, key), v in list(_comp_live.items()):
+        found = comp_stack.find(comps, tid)
+        if found is None:
+            _comp_live.pop((tid, key), None)
+            continue
+        comp_time.put(found[2] if found[2] is not None else found[1], key, v)
     op, missing = compositor.comps_op(comps, passes, *_mask_target())
     import json
     text = json.dumps(op, sort_keys=True)
@@ -1242,6 +1293,7 @@ def _send_comps(link, quiet=False):
     return op
 
 
+_comp_live = {}           # {(row id, key): value} of a number being dragged
 _comp_sent = [None]       # the comps op as last sent (json), so a tick sends only changes
 _comp_holder = [None]     # the Octane Compositor item's id, once found
 HOLDER_NAME = "Octane Compositor"
@@ -1370,7 +1422,9 @@ def _write_comp_stack():
 def compStack(action=None, id=None, key=None, value=None, to=None, place=None,
               start=None, end=None, **rest):
     """What the Compositor view's stack sends (comp_stack.py, comp_menu.py):
-    tab, select, open, set (a cell or a menu setting), animate (a
+    tab, select, open, whip (key's pick whip dropped on row `to`),
+    clearmattes, set (a cell or a menu setting), preview (a number
+    being dragged: shown, not kept), animate (a
     stopwatch: value true keys `key` now, false removes its keys), move (a
     layer onto another's row), range (a bar dragged), key (a key dragged
     from frame `from` to frame `to`), drop (a pass dragged in:
@@ -1452,7 +1506,15 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
     if found is None:
         raise ValueError("no row %s (it was removed)" % id)
     target = found[2] if found[2] is not None else found[1]
+    if action == "preview":
+        # a number being dragged: Octane shows it at once; the set on
+        # release keeps it (one undo step, keyed when animated)
+        comp_stack.set_value(comps, id, key, value)
+        _comp_live[(target["id"], key)] = comp_time.get(target, key)
+        _send_comps(_need_live(), quiet=True)
+        return False
     if action == "set":
+        _comp_live.pop((target["id"], key), None)
         comp_stack.set_value(comps, id, key, value)
         _key_value(target, key)
     elif action == "animate":
@@ -1476,8 +1538,21 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
     elif action == "effect":
         compositor.add_effect(found[1], value)
         _comp_view["closed"].discard(found[1]["id"])
+    elif action == "newmatte":
+        matte = comp_stack.new_matte(comps, found[1]["id"])
+        _comp_view["selected"] = matte["id"]
+    elif action == "whip":
+        comp_stack.whip(comps, id, key, to)
+    elif action == "clearmattes":
+        if not comp_masks.is_crypto(target):
+            raise ValueError("only a Cryptomatte layer or mask has mattes")
+        comp_masks.set_crypto_names(target, [])
     elif action == "mask":
-        comp_masks.new_mask(found[1], value or "crypto")
+        mask = comp_masks.new_mask(found[1], value or "crypto")
+        if mask["src"] == "crypto":
+            # the matte pipette picks for the chosen row
+            _comp_view["selected"] = mask["id"]
+            _comp_view["closed"].discard(found[1]["id"])
         _comp_view["closed"].discard(found[1]["id"])
     elif action == "duplicate":
         _comp_view["selected"] = comp_stack.duplicate(comps, id)["id"]

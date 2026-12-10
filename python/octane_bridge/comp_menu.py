@@ -119,6 +119,11 @@ def layer_menu(layer, rendered):
         out.append(_field("mode", "Mode", "choice", layer.get("blend", "Normal"), layer,
                           choices=compositor.blend_names()))
     out += pin_fields(layer)
+    if comp_masks.is_crypto(layer):
+        out += _crypto_fields(layer)
+    if layer.get("matte"):
+        out.append(_field("mattemode", "Track Matte", "choice", layer["matte"]["mode"].title(), layer,
+                          choices=[m.title() for m in comp_masks.MATTE_MODES]))
     out.append({"separator": True})
     if layer["kind"] == "pass":
         out.append(pass_menu("pass", "Change Pass", rendered, layer.get("pass")))
@@ -126,6 +131,8 @@ def layer_menu(layer, rendered):
         out.append(_effect_menu())
         out.append({"label": "Add Mask", "items": [{"label": comp_masks.MASK_LABELS[s], "action": "mask",
                                                      "value": s} for s in comp_masks.MASK_SOURCES]})
+        if not comp_masks.is_crypto(layer):
+            out.append({"label": "New Cryptomatte Matte", "action": "newmatte"})
     out += [{"separator": True}, {"label": "Duplicate", "action": "duplicate"},
             {"label": "Delete", "action": "delete"}]
     return out
@@ -147,8 +154,14 @@ def mask_menu(mask):
     if mask["src"] == "crypto":
         out.append(_field("type", "Cryptomatte", "choice", mask.get("type", "material").title(), mask,
                           choices=[t.title() for t in sorted(comp_masks.CRYPTO_TYPES)]))
-        out.append(_field("mattes", "Mattes", "label", ", ".join(mask.get("mattes") or ()), mask))
+        out += _crypto_fields(mask)
     return out + [{"separator": True}, {"label": "Delete Mask", "action": "delete"}]
+
+
+def _crypto_fields(target):
+    """The picked names (editable, comma separated) and Clear."""
+    return [_field("mattes", "Mattes", "label", ", ".join(comp_masks.crypto_names(target)), target),
+            {"label": "Clear Mattes", "action": "clearmattes"}]
 
 
 def stack_menu(rendered):

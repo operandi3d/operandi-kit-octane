@@ -22,7 +22,7 @@ from .exchange import write_atomic
 SCALES = (("Fit 960", "-960"), ("Fit 1280", "-1280"), ("Fit 1920", "-1920"),
           ("25 %", "0.25"), ("50 %", "0.5"), ("100 %", "1"))
 CLAY = (("Normal", "normal"), ("Clay: grey", "clay"), ("Clay: colour", "color"))
-PICKS = ("object", "material", "focus", "whitebalance")
+PICKS = ("object", "material", "focus", "whitebalance", "matte")
 
 
 def scale_value(value):

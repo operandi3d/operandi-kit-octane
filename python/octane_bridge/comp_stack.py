@@ -24,7 +24,7 @@ COLUMNS = [
     {"key": "mode", "label": "Mode", "kind": "choice", "width": 110},
     {"key": "opacity", "label": "Opacity", "kind": "number", "width": 66,
      "min": 0, "max": 100, "suffix": "%", "decimals": 0},
-    {"key": "matte", "label": "Track Matte", "kind": "choice", "width": 120},
+    {"key": "matte", "label": "Track Matte", "kind": "choice", "width": 140, "whip": True},
 ]
 NO_MATTE = "None"
 
@@ -106,8 +106,13 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
            "dim": not layer.get("on", True) or layer["id"] in mattes,
            "keys": _keys_of(layer, key_frames, layer["id"] in closed),
            "menu": comp_menu.layer_menu(layer, rendered)}
+    notes = []
+    if comp_masks.is_crypto(layer):
+        notes.append(comp_masks.crypto_note(layer))
     if layer["id"] in mattes:
-        row["note"] = "matte of " + ", ".join(names.get(i, i) for i in mattes[layer["id"]])
+        notes.append("matte of " + ", ".join(names.get(i, i) for i in mattes[layer["id"]]))
+    if notes:
+        row["note"] = " · ".join(notes)
     props = property_rows(layer, 1)
     if kids or props:
         row["open"] = layer["id"] not in closed
@@ -176,6 +181,8 @@ def set_value(comps, row_id, key, value):
         comp_menu.set_pin_field(target, key, value)
     elif key in ("feather", "expand", "mattes") and child is not None:
         comp_masks.update_mask(child, **{key: value})
+    elif key == "mattes" and comp_masks.is_crypto(layer):
+        comp_masks.set_crypto_names(layer, comp_masks.parse_names(value))
     elif key == "type" and child is not None:
         comp_masks.update_mask(child, type=str(value).lower())
     elif key == "opacity":
@@ -184,14 +191,51 @@ def set_value(comps, row_id, key, value):
         compositor.update_layer(layer, blend=value)
     elif key == "mode":
         comp_masks.update_mask(child, mode=value)
+    elif key == "mattemode" and child is None:
+        if not layer.get("matte"):
+            raise ValueError("the layer has no track matte")
+        layer["matte"]["mode"] = comp_masks.matte_mode(value)
     elif key == "matte" and child is None:
         layers = found[0]["layers"]
         names = {compositor.layer_text(0, l, detail=False)[2:]: i for i, l in enumerate(layers)}
         i = layers.index(layer)
-        comp_masks.set_matte(layers, i, None if value == NO_MATTE else names.get(value), "alpha")
+        mode = (layer.get("matte") or {}).get("mode", "alpha")
+        comp_masks.set_matte(layers, i, None if value == NO_MATTE else names.get(value), mode)
     else:
         raise ValueError("%s can't be set here" % key)
     return target
+
+
+def whip(comps, row_id, key, to):
+    """A pick whip dragged from row_id's `key` cell onto row `to`, as in
+    After Effects: the track matte becomes that layer (its mode stays)."""
+    if key != "matte":
+        raise ValueError("%s has no pick whip" % key)
+    found, other = find(comps, row_id), find(comps, to)
+    if found is None or other is None:
+        raise ValueError("no row %s" % (to if found else row_id))
+    if other[2] is not None:
+        raise ValueError("Only a layer (not an effect or mask) can be a matte")
+    if other[0] is not found[0]:
+        raise ValueError("A track matte comes from the same comp")
+    layers = found[0]["layers"]
+    mode = (found[1].get("matte") or {}).get("mode", "alpha")
+    comp_masks.set_matte(layers, layers.index(found[1]), layers.index(other[1]), mode)
+
+
+def new_matte(comps, row_id):
+    """A Cryptomatte layer above the layer, as its track matte (alpha),
+    as qkLiveBridge's "New Cryptomatte Matte"; returns it."""
+    found = find(comps, row_id)
+    if found is None or found[2] is not None:
+        raise ValueError("choose a layer for the matte")
+    c, layer, _ = found
+    at = compositor.new_layer(c, "cryptomatte")
+    matte = c["layers"][at]
+    place_layer(comps, comps.index(c), at, layer["id"], "above")
+    layers = c["layers"]
+    comp_masks.set_matte(layers, layers.index(layer), layers.index(matte), "alpha")
+    return matte
 
 
 def duplicate(comps, row_id):

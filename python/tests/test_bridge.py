@@ -89,7 +89,8 @@ class SyncTests(unittest.TestCase):
 
     def test_first_batch_sends_everything(self):
         batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
-        self.assertEqual(self.names(batch), ["reset", "settings", "camera", "material", "environment", "objects"])
+        self.assertEqual(self.names(batch),
+                         ["reset", "settings", "camera", "material", "environment", "labels", "objects"])
         obj = batch[-1]["items"][0]
         self.assertTrue(os.path.isfile(os.path.join(self.tmp.name, obj["file"])))
 
@@ -117,7 +118,20 @@ class SyncTests(unittest.TestCase):
     def test_hidden_and_removed_objects_drop_from_list(self):
         self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT), dict(QUAD, id=2, world=IDENT)]))
         batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, visible=False)]))
-        self.assertEqual(batch, [{"op": "objects", "items": []}])
+        self.assertEqual([op for op in batch if op["op"] != "labels"], [{"op": "objects", "items": []}])
+
+    def test_octane_names_nodes_after_the_items(self):
+        batch = self.sync.collect(snapshot([dict(QUAD, id=1, name="Teapot", world=IDENT),
+                                            dict(QUAD, id=2, name="Copy", world=moved(2))]))
+        labels = next(op for op in batch if op["op"] == "labels")
+        self.assertTrue(labels["readable"])
+        self.assertEqual(labels["ids"]["1"], "Teapot")
+        key = self.sync.mesh_keys["1"]
+        self.assertEqual(self.sync.mesh_keys["2"], key)          # one geometry for both
+        self.assertEqual(labels["meshes"], {key: "Teapot"})
+        again = self.sync.collect(snapshot([dict(QUAD, id=1, name="Teapot", world=IDENT),
+                                            dict(QUAD, id=2, name="Copy", world=moved(2))]))
+        self.assertNotIn("labels", self.names(again))
 
     def test_an_instance_needs_no_geometry_of_its_own(self):
         self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, revision="r1")]))

@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from octane_bridge import comp_menu, comp_schema, comp_stack, comp_time, compositor, pages  # noqa: E402
+from octane_bridge import comp_masks, comp_menu, comp_schema, comp_stack, comp_time, compositor, pages  # noqa: E402
 from tests.test_comp_stack import TIME, comps  # noqa: E402
 
 
@@ -193,6 +193,50 @@ class StackEditTest(unittest.TestCase):
         answer = {"channels": [{"channel": "7:c1l2_opacity", "keys": [{"frame": 0}, {"frame": 24}]},
                                {"channel": "8:c1l2_opacity", "keys": [{"frame": 3}]}]}
         self.assertEqual(comp_time.key_frames(answer, 7, c), {"c1l2": [0.0, 24.0]})
+
+
+class CryptomatteTest(unittest.TestCase):
+    """Leo, 2026-12-10: Cryptomatte was hard to use (names typed by hand)."""
+
+    def test_a_click_picks_the_material_or_the_geometry_as_ae_does(self):
+        c = comps()
+        mask = c[0]["layers"][1]["masks"][0]                 # a rect mask
+        crypto = comp_masks.new_mask(c[0]["layers"][1], "crypto")
+        self.assertFalse(comp_masks.is_crypto(mask))
+        self.assertEqual(comp_masks.pick_crypto(crypto, "Wood", "Table (mesh)"), ["Wood"])
+        self.assertEqual(comp_masks.pick_crypto(crypto, "Metal", "Leg (mesh)", "add"), ["Wood", "Metal"])
+        self.assertEqual(comp_masks.pick_crypto(crypto, "Wood", "x", "remove"), ["Metal"])
+        self.assertEqual(comp_masks.crypto_note(crypto), "◈ Metal")
+        layer = c[0]["layers"][2]                            # the cryptomatte layer
+        layer.setdefault("pins", {})["cryptomatteType"] = 2003
+        self.assertEqual(comp_masks.pick_crypto(layer, "Wood", "Table (mesh)"), ["Table (mesh)"])
+        self.assertEqual(layer["pins"]["cryptomatteType"], comp_masks.GEOMETRY)
+        self.assertEqual(layer["pins"]["cryptomatteMattes"], "Table (mesh)")
+        rows = {r["id"]: r for r in comp_stack.build(c, 0, None, set(), TIME)["rows"]}
+        self.assertIn("◈ Table (mesh)", rows["c1l3"]["note"])
+        self.assertIn("clearmattes", [e.get("action") for e in comp_menu.layer_menu(layer, ())])
+
+    def test_the_pick_whip_sets_the_track_matte_and_keeps_its_mode(self):
+        c = comps()                                          # c1l2 uses c1l3 as a luma matte
+        comp_stack.whip(c, "c1l2", "matte", "c1l1")
+        self.assertEqual(c[0]["layers"][1]["matte"], {"layer": "c1l1", "mode": "luma"})
+        with self.assertRaises(ValueError):
+            comp_stack.whip(c, "c1l2", "matte", "c1l2e1")      # an effect can't be a matte
+        compositor.new_layer(c[1], "pass", "Beauty")
+        with self.assertRaises(ValueError):
+            comp_stack.whip(c, "c1l2", "matte", "c2l1")        # another comp
+        comp_stack.set_value(c, "c1l2", "mattemode", "Alpha Inverted")
+        self.assertEqual(c[0]["layers"][1]["matte"]["mode"], "alpha inverted")
+        names = {compositor.layer_text(0, l, detail=False)[2:]: l["id"] for l in c[0]["layers"]}
+        other = next(n for n, i in names.items() if i == "c1l4")
+        comp_stack.set_value(c, "c1l2", "matte", other)       # the drop-down keeps the mode too
+        self.assertEqual(c[0]["layers"][1]["matte"]["mode"], "alpha inverted")
+        matte = comp_stack.new_matte(c, "c1l1")
+        ids = [l["id"] for l in c[0]["layers"]]
+        self.assertEqual(ids.index(matte["id"]), ids.index("c1l1") + 1)   # above it
+        self.assertEqual(c[0]["layers"][0]["matte"], {"layer": matte["id"], "mode": "alpha"})
+        cols = {col["key"]: col for col in comp_stack.build(c, 0, None, set(), TIME)["columns"]}
+        self.assertTrue(cols["matte"]["whip"])
 
 
 if __name__ == "__main__":

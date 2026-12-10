@@ -153,7 +153,16 @@ change the pass, duplicate, delete. Each number and the on switch has a
 stopwatch: click it to key the value now, click again to remove its keys;
 a value that has keys is keyed again when it changes. Press U over the
 stack to show only the values with keys of the chosen layer (or of every
-layer), and U again to fold them away, as in After Effects. Drag a layer's
+layer), and U again to fold them away, as in After Effects. Drag a
+number to scrub it: Octane shows the value while you drag, and letting
+go keeps it as one undo step. Drag a layer's @ in the Track Matte column
+onto another layer to make that layer its matte (the pick whip); the
+matte's mode is in the layer's menu. For Cryptomatte, add a Cryptomatte
+layer or mask (or a layer's New Cryptomatte Matte), keep it chosen, click
+Pick Cryptomatte matte above the render and click the render: the
+material (or, with an object type, the object) under the pointer becomes
+the matte; Shift adds, Cmd removes, Esc ends. Octane's nodes are named
+after the items, so the picked names match. Drag a layer's
 name to restack it, its bar's ends or middle to change its frames, and a
 key to move it. Needs the stack view of Operandi's kit API (PR #1030).
 
@@ -338,7 +347,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
 | `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
-| `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg is the kit's own) |
+| `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
 | `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |

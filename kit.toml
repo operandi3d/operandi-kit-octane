@@ -85,8 +85,8 @@ args = ["value"]
 [[python.command]]
 name = "pick"
 label = "Pick in Render"
-description = "At x y of the render (0..1 from its top left): mode:object selects the item, material names its material, focus sets the focus distance, whitebalance makes the pixel neutral."
-args = ["mode", "x", "y"]
+description = "At x y of the render (0..1 from its top left): mode:object selects the item, material names its material, focus sets the focus distance, whitebalance makes the pixel neutral, matte picks the name under it for the Cryptomatte layer or mask chosen in the Compositor (with:shift adds it, with:command removes it)."
+args = ["mode", "x", "y", "with"]
 
 [[python.command]]
 name = "color"
@@ -207,7 +207,7 @@ args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "am
 [[python.command]]
 name = "compStack"
 label = "Comp Stack"
-description = "What the Octane Compositor view's layer stack and its right-click menus send: action:tab (id: comp), select, open (value true or false), set (key on, solo, mode, opacity, matte, amount, pin_<Octane pin>, a mask's invert, feather, expand, type or mattes; value), animate (key; value true keys it now, false removes its keys), move (to: the row dropped on, place above or below), range (start and end frames), key (from and to frames), drop or add (value: pass:<name>, a pass name or kind:<kind>; next to row id, place above or below; a pass Octane doesn't render yet is turned on), pass (value: the pass a pass layer reads), effect (value: kind), mask (value crypto, rect or ellipse), duplicate, delete (without id: the chosen row), newcomp, deletecomp; id is the row's (c1l2 is comp 1, layer 2; c1l2e1 its first effect, c1l2m1 its first mask)."
+description = "What the Octane Compositor view's layer stack and its right-click menus send: action:tab (id: comp), select, open (value true or false), preview (a number being dragged: Octane shows it, the set on release keeps it), whip (key matte, to: the layer row the pick whip was dropped on), clearmattes (a Cryptomatte row forgets its picked names), newmatte (a Cryptomatte layer above as its track matte), set (key on, solo, mode, opacity, matte, mattemode, mattes, amount, pin_<Octane pin>, a mask's invert, feather, expand, type or mattes; value), animate (key; value true keys it now, false removes its keys), move (to: the row dropped on, place above or below), range (start and end frames), key (from and to frames), drop or add (value: pass:<name>, a pass name or kind:<kind>; next to row id, place above or below; a pass Octane doesn't render yet is turned on), pass (value: the pass a pass layer reads), effect (value: kind), mask (value crypto, rect or ellipse), duplicate, delete (without id: the chosen row), newcomp, deletecomp; id is the row's (c1l2 is comp 1, layer 2; c1l2e1 its first effect, c1l2m1 its first mask)."
 args = ["action", "id", "key", "value", "to", "place", "start", "end", "from"]
 
 [[python.command]]
@@ -2734,6 +2734,12 @@ pick = true
 label = "Pick white balance: click makes that pixel neutral"
 command = "octane_bridge.pick mode:whitebalance"
 icon = "icons/whitebalance.svg"
+pick = true
+
+[[view.button]]
+label = "Pick Cryptomatte matte: click picks what is under it for the chosen Cryptomatte layer or mask (Shift adds, Cmd removes, Esc ends)"
+command = "octane_bridge.pick mode:matte"
+icon = "icons/matte.svg"
 pick = true
 
 [[view.button]]

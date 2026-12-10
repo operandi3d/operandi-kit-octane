@@ -96,6 +96,73 @@ def pick(mask, name, how="replace"):
     return names
 
 
+# Cryptomatte types that tell materials apart (Octane's pass ids); the
+# others go by geometry: qkLiveBridge found the object node names (2003)
+# don't match the objects, the geometry node names (2008) do
+MATERIAL_TYPES = (2001, 2002, 2006)
+GEOMETRY = 2008
+NOTHING_PICKED = "nothing picked yet: Pick Matte above the render, then click"
+
+
+def is_crypto(target):
+    """A Cryptomatte mask or a Cryptomatte matte layer."""
+    return target.get("src") == "crypto" or target.get("kind") == "cryptomatte"
+
+
+def crypto_type(target):
+    """The target's Cryptomatte type as Octane's pass id."""
+    if target.get("src") == "crypto":
+        t = str(target.get("type", "material"))
+        return CRYPTO_TYPES.get(t) or int(t)
+    return int((target.get("pins") or {}).get("cryptomatteType", 2001))
+
+
+def crypto_names(target):
+    if target.get("src") == "crypto":
+        return list(target.get("mattes") or ())
+    text = (target.get("pins") or {}).get("cryptomatteMattes") or ""
+    return [n for n in text.split("\n") if n]
+
+
+def set_crypto_names(target, names):
+    if target.get("src") == "crypto":
+        target["mattes"] = list(names)
+    else:
+        target.setdefault("pins", {})["cryptomatteMattes"] = "\n".join(names)
+
+
+def pick_crypto(target, material, geometry, how="replace"):
+    """A click in the render view on a Cryptomatte mask or layer, as the
+    AE Cryptomatte effect takes it: replace (click), add (Shift), remove
+    (Cmd). By material while the type tells materials apart, else by
+    geometry (the type becomes Geometry node name). Returns the names."""
+    if crypto_type(target) in MATERIAL_TYPES:
+        name = material
+    else:
+        name = geometry
+        if target.get("src") == "crypto":
+            target["type"] = "object"
+        else:
+            target.setdefault("pins", {})["cryptomatteType"] = GEOMETRY
+    if not name:
+        raise ValueError("nothing to pick there")
+    names = crypto_names(target)
+    if how == "replace":
+        names = [name]
+    elif how == "add" and name not in names:
+        names.append(name)
+    elif how == "remove" and name in names:
+        names.remove(name)
+    set_crypto_names(target, names)
+    return names
+
+
+def crypto_note(target):
+    """What a Cryptomatte row says: its picked names."""
+    names = crypto_names(target)
+    return "◈ " + (", ".join(names) if names else NOTHING_PICKED)
+
+
 def set_matte(layers, index, matte_index, mode="alpha"):
     """Layer `index` takes layer `matte_index` as its track matte (None
     to release it)."""
@@ -107,6 +174,11 @@ def set_matte(layers, index, matte_index, mode="alpha"):
     if matte_index == index or not 0 <= matte_index < len(layers):
         raise ValueError("a track matte is another layer of the same comp")
     layer["matte"] = {"layer": layers[matte_index]["id"], "mode": _one_of(mode, MATTE_MODES, "matte mode")}
+
+
+def matte_mode(value):
+    """A track matte mode from its name (any case)."""
+    return _one_of(str(value).lower(), MATTE_MODES, "matte mode")
 
 
 def mattes_of(layers):
@@ -326,6 +398,11 @@ def _box(v):
         raise ValueError("a box is four numbers: left top right bottom, 0..1")
     x0, y0, x1, y1 = vals
     return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+
+
+def parse_names(v):
+    """Names from a text (commas or lines) or a list."""
+    return _names(v)
 
 
 def _names(v):
