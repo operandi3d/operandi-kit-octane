@@ -105,6 +105,10 @@ def status_line(status, shown_pass=None):
         line["tris"] = stats["triangles"]
     if st.get("width") and st.get("height"):
         line["res"] = "%d x %d" % (st["width"], st["height"])
+    from . import versions
+    warning = versions.problem(st, versions.shipped_service())
+    if warning:
+        line["warning"] = warning
     return line
 
 

@@ -318,6 +318,7 @@ picker had no imager to work on).
 | `python/octane_bridge/compositor.py` | the comps: layer kinds, effects, pins, the service's `comps` op |
 | `python/octane_bridge/comp_masks.py` | masks (Cryptomatte, rectangle, ellipse, drawn as PNG) and track mattes |
 | `python/octane_bridge/comp_time.py` | the compositor over time: keyed layer values on user channels, layer ranges |
+| `python/octane_bridge/versions.py` | whether Octane (2027.1 or newer) and its bridge script fit the kit; a note in the status line when not |
 | `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
 | `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |

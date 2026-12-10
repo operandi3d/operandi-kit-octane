@@ -2636,6 +2636,8 @@ image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.png"
 # the service's status.json with the kit's own state on top (viewtools.py)
 info = "{cache}/OctaneRender/OperandiLiveBridge/ui/view.json"
 info_keys = [
+    # only there when Octane or its script is older than the kit needs (versions.py)
+    ["Octane:", "line.warning"],
     ["Viewing:", "line.viewing"],
     ["Beauty:", "line.state"],
     ["Ms/sec:", "line.msps"],

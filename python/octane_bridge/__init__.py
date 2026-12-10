@@ -997,6 +997,19 @@ def _sync_clay_field(operandi, panel):
         _kernel_panel["clay"] = current
 
 
+_version_note = [None]
+
+
+def _note_versions(status):
+    """Says once in the log when Octane or its script is too old for the
+    kit (versions.py); the render view's status line says it too."""
+    from . import versions
+    note = versions.problem(status, versions.shipped_service())
+    if note and note != _version_note[0]:
+        print("Octane: " + note)
+    _version_note[0] = note
+
+
 def _write_view():
     """The render view's info file (status plus the kit's state) and its
     Pass list. Must never break the caller."""
@@ -1020,6 +1033,7 @@ def _write_view():
                 except Exception:
                     pass
         status = _live.exchange.status()
+        _note_versions(status)
         current = viewtools.frame_current(
             status, _timer is not None, _live.exchange.service_alive(), _since_gen)
         viewtools.write_display(root, current, status)
