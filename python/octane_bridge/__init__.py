@@ -1193,11 +1193,21 @@ def _comp_pick_target():
     """The Cryptomatte mask or layer chosen in the Compositor."""
     import operandi
     from . import comp_masks, comp_stack
-    found = comp_stack.find(_load_comps(), _comp_view["selected"] or "")
+    comps = _load_comps()
+    found = comp_stack.find(comps, _comp_view["selected"] or "")
     target = None if found is None else (found[2] if found[2] is not None else found[1])
-    if target is None or not comp_masks.is_crypto(target):
-        raise operandi.CommandError("Choose a Cryptomatte layer or mask in the Compositor first")
-    return target
+    if target is not None and comp_masks.is_crypto(target):
+        return target
+    # nothing (or something else) chosen: the comp's only Cryptomatte layer
+    # or mask, or its solo one
+    shown = comps[_comp_index]["layers"] if comps else []
+    crypto = [t for layer in shown for t in [layer] + list(layer.get("masks") or ())
+              if comp_masks.is_crypto(t)]
+    solo = [t for t in crypto if t.get("solo")]
+    if len(crypto) == 1 or len(solo) == 1:
+        return (solo or crypto)[0]
+    _log("pick matte: no Cryptomatte row chosen (%s)" % _comp_view["selected"])
+    raise operandi.CommandError("Choose a Cryptomatte layer or mask in the Compositor first")
 
 
 def _comp_pick(link, hit, how):
@@ -1212,6 +1222,7 @@ def _comp_pick(link, hit, how):
     material = ops.pin_name(hit["tag"]) if hit.get("tag") else None
     names = comp_masks.pick_crypto(target, material, geometry, how)
     _changed()
+    _log("pick matte %s %s: %s" % (target["id"], how, ", ".join(names) or "nothing"))
     print("Octane: matte %s" % (", ".join(names) or "nothing"))
 
 
@@ -1220,6 +1231,8 @@ def _picked(link, mode, cam, origin, direction, hit, how="replace"):
     import operandi
     from . import viewtools
     if hit is None:
+        if mode == "matte":
+            _log("pick matte: nothing under the click")
         print("Octane: nothing there")
         return
     if mode == "matte":

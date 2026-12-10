@@ -234,6 +234,32 @@ class CryptomatteTest(unittest.TestCase):
         self.assertIn("◈ Table (mesh)", rows["c1l3"]["note"])
         self.assertIn("clearmattes", [e.get("action") for e in comp_menu.layer_menu(layer, ())])
 
+    def test_the_pipette_finds_the_only_cryptomatte_row(self):
+        import types
+        import octane_bridge as ob
+        fake = types.ModuleType("operandi")
+        fake.CommandError = type("CommandError", (Exception,), {})
+        old_module = sys.modules.get("operandi")
+        sys.modules["operandi"] = fake
+        c = comps()
+        saved = (ob._comps, ob._comps_kept[0], ob._load_comps, dict(ob._comp_view), ob._comp_index)
+        try:
+            ob._load_comps = lambda: c
+            ob._comp_index = 0
+            ob._comp_view["selected"] = None
+            self.assertEqual(ob._comp_pick_target()["id"], "c1l3")   # the one there is
+            comp_masks.new_mask(c[0]["layers"][0], "crypto")
+            c[0]["layers"][2]["solo"] = True
+            self.assertEqual(ob._comp_pick_target()["id"], "c1l3")   # two: the solo one
+        finally:
+            ob._comps, ob._comps_kept[0], ob._load_comps, _, ob._comp_index = saved
+            ob._comp_view.clear()
+            ob._comp_view.update(saved[3])
+            if old_module is None:
+                sys.modules.pop("operandi", None)
+            else:
+                sys.modules["operandi"] = old_module
+
     def test_a_solo_matte_layer_shows_itself(self):
         c = comps()                                          # c1l3 is c1l2's matte
         def shown(cs):
