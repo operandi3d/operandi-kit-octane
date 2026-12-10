@@ -31,12 +31,17 @@ class PassPanelTest(unittest.TestCase):
         kit._live = Live(None, Exchange(self.tmp.name))
         kit._shown_pass = "Beauty"
         kit._pass_panel.update(names=None, index=None)
+        kit._kernel_panel.update(index=None)
+        self._every = kit.PANELS_EVERY
+        kit.PANELS_EVERY = 0.0
+        kit._panels_due[0] = 0.0
         with open(os.path.join(kit._live.exchange.out, "aovs.json"), "w") as f:
             json.dump({"passes": PASSES, "display": 0}, f)
 
     def tearDown(self):
         self.kit._live = None
         self.kit._shown_pass = "Beauty"
+        self.kit.PANELS_EVERY = self._every
         if self._old is None:
             sys.modules.pop("operandi", None)
         else:
@@ -65,6 +70,16 @@ class PassPanelTest(unittest.TestCase):
         # the view's own Pass drop-down moves the panel along
         kit.showPass("Ambient light")
         self.assertEqual(self.panel["shown"], 1)
+
+    def test_the_kernel_choice_switches_octanes_kernel(self):
+        kit = self.kit
+        kit._write_view()
+        self.assertEqual(self.panel["kernelType"], 0)
+        self.panel["kernelType"] = 1        # Direct lighting, picked in the panel
+        kit._write_view()
+        self.assertEqual(kit._live.sync.kernel, "directlighting")
+        kit.kernel("pmc")                   # the view's Kernel list
+        self.assertEqual(self.panel["kernelType"], 3)
 
 
 if __name__ == "__main__":

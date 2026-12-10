@@ -615,6 +615,31 @@ def _sync_pass_panel(passes):
         _pass_panel["index"] = shown
 
 
+PANELS_EVERY = 0.3                 # seconds between looks at the panels' drop-downs
+_panels_due = [0.0]
+_kernel_panel = {"index": None}    # the Kernel panel's choice as the kit last set it
+
+
+def _sync_kernel_panel():
+    """The Kernel panel's Kernel choice, as in Standalone's render settings:
+    picking one switches Octane's kernel; the render view's Kernel list
+    moves it along."""
+    import operandi
+    from . import ops
+    panel = "octane_bridge.kernel"
+    current = ops.KERNELS.index(_live.sync.kernel) if _live.sync.kernel in ops.KERNELS else 0
+    picked = operandi.panel_get(panel, "kernelType")
+    if _kernel_panel["index"] is not None and picked != _kernel_panel["index"] \
+            and isinstance(picked, int) and 0 <= picked < len(ops.KERNELS):
+        _kernel_panel["index"] = picked
+        if picked != current:
+            kernel(ops.KERNELS[picked])
+        return
+    if current != _kernel_panel["index"]:
+        operandi.panel_set(panel, "kernelType", current)
+        _kernel_panel["index"] = current
+
+
 def _write_view():
     """The render view's info file (status plus the kit's state) and its
     Pass list. Must never break the caller."""
@@ -625,11 +650,16 @@ def _write_view():
         root = _live.exchange.root
         passes, _ = _passes(_live)
         viewtools.write_passes(root, passes)
-        try:
-            _sync_pass_panel(passes)
-            _sync_ocio_panel()
-        except Exception:
-            pass
+        import time
+        if time.time() >= _panels_due[0]:
+            # the panels' drop-downs: a few queries, not on every tick
+            _panels_due[0] = time.time() + PANELS_EVERY
+            for sync_panel in (lambda: _sync_pass_panel(passes), _sync_ocio_panel,
+                               _sync_kernel_panel):
+                try:
+                    sync_panel()
+                except Exception:
+                    pass
         status = _live.exchange.status()
         viewtools.write_display(root, viewtools.frame_current(
             status, _timer is not None, _live.exchange.service_alive(), _since_gen), status)

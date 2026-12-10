@@ -401,6 +401,15 @@ label = "Octane Kernel"
 status = "Octane's defaults"
 
 [[panel.field]]
+key = "kernelType"
+label = "Kernel"
+kind = "choice"
+# ops.KERNELS, in order; picking one switches Octane's kernel at once
+choices = ["Path tracing", "Direct lighting", "Photon tracing", "PMC", "Info channels"]
+default = 0
+section = "Kernel"
+
+[[panel.field]]
 key = "diffuseDepth"
 label = "Diffuse Depth"
 kind = "count"
