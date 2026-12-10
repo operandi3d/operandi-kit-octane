@@ -628,6 +628,15 @@ label = "Octane Render Passes"
 status = "Octane's defaults"
 
 [[panel.field]]
+key = "shown"
+label = "Show Pass"
+kind = "choice"
+# Octane's passes, set while the kit runs (operandi.panel_choices)
+choices = ["Beauty"]
+default = 0
+section = "Passes"
+
+[[panel.field]]
 key = "layerOn"
 label = "Render Layer"
 kind = "check"

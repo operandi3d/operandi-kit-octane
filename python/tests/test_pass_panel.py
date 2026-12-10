@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Leonard Billeke
+"""The Render Passes panel's Show Pass list follows Octane's passes."""
+import json
+import os
+import sys
+import tempfile
+import types
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+PASSES = [{"id": 0, "name": "Beauty"}, {"id": 21, "name": "Ambient light"},
+          {"id": 2003, "name": "Crypto object node name"}]
+
+
+class PassPanelTest(unittest.TestCase):
+    def setUp(self):
+        self.panel, self.lists = {}, []
+        fake = types.ModuleType("operandi")
+        fake.CommandError = type("CommandError", (Exception,), {})
+        fake.panel_set = lambda panel, key, value: self.panel.__setitem__(key, value)
+        fake.panel_get = lambda panel, key=None: self.panel.get(key)
+        fake.panel_choices = lambda panel, key, names: self.lists.append(list(names))
+        self._old = sys.modules.get("operandi")
+        sys.modules["operandi"] = fake
+        import octane_bridge as kit
+        from octane_bridge import Exchange, Live
+        self.kit = kit
+        self.tmp = tempfile.TemporaryDirectory()
+        kit._live = Live(None, Exchange(self.tmp.name))
+        kit._shown_pass = "Beauty"
+        kit._pass_panel.update(names=None, index=None)
+        with open(os.path.join(kit._live.exchange.out, "aovs.json"), "w") as f:
+            json.dump({"passes": PASSES, "display": 0}, f)
+
+    def tearDown(self):
+        self.kit._live = None
+        self.kit._shown_pass = "Beauty"
+        if self._old is None:
+            sys.modules.pop("operandi", None)
+        else:
+            sys.modules["operandi"] = self._old
+        self.tmp.cleanup()
+
+    def sent(self):
+        ex = self.kit._live.exchange
+        out = []
+        for name in sorted(os.listdir(ex.inbox)):
+            with open(os.path.join(ex.inbox, name)) as f:
+                out += json.load(f)["ops"]
+        return out
+
+    def test_the_list_follows_octane_and_a_pick_shows_the_pass(self):
+        kit = self.kit
+        kit._write_view()
+        self.assertEqual(self.lists, [["Beauty", "Ambient light", "Crypto object node name"]])
+        self.assertEqual(self.panel["shown"], 0)
+        kit._write_view()               # nothing new: the list isn't sent again
+        self.assertEqual(len(self.lists), 1)
+        self.panel["shown"] = 2         # picked in the panel
+        kit._write_view()
+        self.assertEqual(self.sent(), [{"op": "display", "id": 2003}])
+        self.assertEqual(kit._shown_pass, "Crypto object node name")
+        # the view's own Pass drop-down moves the panel along
+        kit.showPass("Ambient light")
+        self.assertEqual(self.panel["shown"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

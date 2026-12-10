@@ -530,6 +530,36 @@ _clay = "normal"
 _white = [1.0, 1.0, 1.0]     # the white balance last picked
 
 
+_pass_panel = {"names": None, "index": None}   # what the Passes panel last showed
+
+
+def _sync_pass_panel(passes):
+    """The Render Passes panel's Show Pass list: Octane's passes (the ones
+    an LXO turned on too), the shown one chosen; picking another there
+    shows it. Older Operandi builds without panel_choices skip it."""
+    import operandi
+    choices = getattr(operandi, "panel_choices", None)
+    if choices is None:
+        return
+    names = [p["name"] for p in passes]
+    panel = "octane_bridge.passes"
+    if names != _pass_panel["names"]:
+        choices(panel, "shown", names)
+        _pass_panel["names"] = names
+        _pass_panel["index"] = None
+    picked = operandi.panel_get(panel, "shown")
+    if _pass_panel["index"] is not None and picked != _pass_panel["index"] \
+            and isinstance(picked, int) and 0 <= picked < len(names):
+        _pass_panel["index"] = picked
+        if names[picked] != _shown_pass:
+            showPass(names[picked])
+        return
+    shown = names.index(_shown_pass) if _shown_pass in names else 0
+    if shown != _pass_panel["index"]:
+        operandi.panel_set(panel, "shown", shown)
+        _pass_panel["index"] = shown
+
+
 def _write_view():
     """The render view's info file (status plus the kit's state) and its
     Pass list. Must never break the caller."""
@@ -540,6 +570,10 @@ def _write_view():
         root = _live.exchange.root
         passes, _ = _passes(_live)
         viewtools.write_passes(root, passes)
+        try:
+            _sync_pass_panel(passes)
+        except Exception:
+            pass
         status = _live.exchange.status()
         viewtools.write_display(root, viewtools.frame_current(
             status, _timer is not None, _live.exchange.service_alive(), _since_gen), status)
