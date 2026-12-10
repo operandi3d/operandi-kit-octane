@@ -177,7 +177,7 @@ args = ["action", "name", "comp"]
 [[python.command]]
 name = "panel"
 label = "Octane Panel"
-description = "Opens one of the kit's panels as a floating popover near the pointer (pin it with the circle; a pinned one stays when another opens): name live, kernel, imager, passes, environment, animation, batch, comp or light. Again closes it."
+description = "Opens one of the kit's panels as a floating popover near the pointer (pin it with the circle; a pinned one stays when another opens): name live, kernel, imager, passes, environment, animation, batch, comp, light or linking. Again closes it."
 args = ["name"]
 
 [[python.command]]
@@ -185,6 +185,12 @@ name = "light"
 label = "Octane Light"
 description = "Octane's settings of the selected Operandi light (Octane quad or sphere light, toon light, visibility, emission, analytic spread, spot barn doors): action:apply keeps the panel's values in the light and sends them, reset goes back to Operandi's own, open shows the panel."
 args = ["action", "octaneLight", "toonLight", "cameraVisible", "shadowVisible", "generalVisibility", "visibleOnSpecular", "visibleOnScattering", "transparentEmission", "useInPostVolume", "surfaceBrightness", "castShadows", "doubleSided", "keepInstancePower", "lightPassId", "samplingRate", "spreadAngle", "spreadHardness", "normalize", "falloffRadius", "throwDistance", "barnDoors", "barnDoorsSize"]
+
+[[python.command]]
+name = "lightLink"
+label = "Octane Light Linking"
+description = "Light linking of the selected objects: which lights light them (sunlight, environment, the lights with light pass ID 1-20). action:apply keeps the panel's switches in each object and sends them as its light pass mask, reset lights them by every light again, open shows the panel."
+args = ["action", "sun", "environment", "pass1", "pass2", "pass3", "pass4", "pass5", "pass6", "pass7", "pass8", "pass9", "pass10", "pass11", "pass12", "pass13", "pass14", "pass15", "pass16", "pass17", "pass18", "pass19", "pass20"]
 
 [[python.command]]
 name = "compLayer"
@@ -298,6 +304,10 @@ command = "octane_bridge.panel name:comp"
 [[menu]]
 path = "Octane/Octane Light"
 command = "octane_bridge.light action:open"
+
+[[menu]]
+path = "Octane/Light Linking"
+command = "octane_bridge.lightLink action:open"
 
 [[panel]]
 id = "live"
@@ -643,6 +653,177 @@ icon = "icons/plug_off.svg"
 section = "Light"
 
 [[panel]]
+id = "linking"
+label = "Octane Light Linking"
+status = "Select objects to see which lights light them."
+
+[[panel.field]]
+key = "sun"
+label = "Sunlight"
+kind = "check"
+default = true
+section = "Sun and Environment"
+
+[[panel.field]]
+key = "environment"
+label = "Environment"
+kind = "check"
+default = true
+section = "Sun and Environment"
+
+[[panel.field]]
+key = "pass1"
+label = "Light Pass 1"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass2"
+label = "Light Pass 2"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass3"
+label = "Light Pass 3"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass4"
+label = "Light Pass 4"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass5"
+label = "Light Pass 5"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass6"
+label = "Light Pass 6"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass7"
+label = "Light Pass 7"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass8"
+label = "Light Pass 8"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass9"
+label = "Light Pass 9"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass10"
+label = "Light Pass 10"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass11"
+label = "Light Pass 11"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass12"
+label = "Light Pass 12"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass13"
+label = "Light Pass 13"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass14"
+label = "Light Pass 14"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass15"
+label = "Light Pass 15"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass16"
+label = "Light Pass 16"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass17"
+label = "Light Pass 17"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass18"
+label = "Light Pass 18"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass19"
+label = "Light Pass 19"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.field]]
+key = "pass20"
+label = "Light Pass 20"
+kind = "check"
+default = true
+section = "Light Passes"
+
+[[panel.button]]
+label = "Apply to Selected"
+command = "octane_bridge.lightLink action:apply"
+icon = "icons/sync.svg"
+section = "Objects"
+
+[[panel.button]]
+label = "Every Light"
+command = "octane_bridge.lightLink action:reset"
+icon = "icons/plug_off.svg"
+section = "Objects"
+
+[[panel]]
 id = "kernel"
 label = "Octane Kernel"
 status = "Octane's defaults"
@@ -946,7 +1127,7 @@ key = "lightIdAction"
 label = "Light ID Mask Action"
 kind = "choice"
 choices = ["Enable", "Disable"]
-default = 0
+default = 1
 section = "Light"
 
 [[panel.field]]
@@ -2362,6 +2543,11 @@ icon = "icons/environment.svg"
 label = "Octane settings of the selected light"
 command = "octane_bridge.light action:open"
 icon = "icons/light.svg"
+
+[[view.button]]
+label = "Light linking of the selected objects"
+command = "octane_bridge.lightLink action:open"
+icon = "icons/light_link.svg"
 
 [[view.button]]
 label = "Export ORBX"

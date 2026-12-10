@@ -145,9 +145,10 @@ the Octane Render view shows it (see below).
 | `octane_bridge.kernel type:pathtracing\|directlighting\|photontracing\|pmc\|info samples:<n>` | Octane's kernel and its sample limit (also the render view's Kernel list) |
 | `octane_bridge.saveImage path: when:now\|done fmt:` | saves Octane's picture (the panel's Image File when no path) |
 | `octane_bridge.light action:apply\|reset\|open <setting>:<value>` | Octane's settings of the selected light (see Octane Light) |
+| `octane_bridge.lightLink action:apply\|reset\|open sun: environment: pass1..pass20:` | light linking of the selected objects (see Light Linking) |
 | `octane_bridge.selftest` | checks in Octane that what the live link sent arrived; the answer comes as lines and in the status |
 | `octane_bridge.status` | service, link state, picture path |
-| `octane_bridge.panel name:<panel>` | opens a kit panel (live, light, kernel, imager, passes, environment, animation, batch, comp) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
+| `octane_bridge.panel name:<panel>` | opens a kit panel (live, light, linking, kernel, imager, passes, environment, animation, batch, comp) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
 
 ## Octane Light
 
@@ -162,6 +163,17 @@ Apply keeps the values in the light (tag `octaneLight`, saved with the
 scene) and sends them; only what differs from Octane's default is kept,
 so the rest follows Operandi's own light. "Operandi's Values" takes them
 off again.
+
+## Light Linking
+
+Octane links lights by their light pass ID. Give a light its ID in the
+Octane Light panel (Light Pass ID, 1-20), then select objects and open
+Octane > Light Linking (or the linking button in the view): its switches
+say which lights light them (Sunlight, Environment, Light Pass 1-20).
+"Apply to Selected" keeps the mask in each object (tag `octaneLightLink`,
+saved with the scene) and sends it as the object layer's light pass mask;
+"Every Light" takes it off. The kernel page's Light ID Mask Action can
+turn the masks around for the whole render.
 
 ## Textures
 

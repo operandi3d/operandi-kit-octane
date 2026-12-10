@@ -154,7 +154,7 @@ FIELDS = {
         ("uvMax", "UV Max", "number", 1.0, "Kernel", "UV_max", "Info Channels"),
         ("maxSpeed", "Max Speed", "number", 1.0, "Kernel", "maxSpeed", "Info Channels"),
         ("aiLightUpdate", "AI Light Update", "check", True, "Kernel", "aiLightUpdate", "Light"),
-        ("lightIdAction", "Light ID Mask Action", "choice", 0, "Kernel", "globalLightIdMaskAction", "Light"),
+        ("lightIdAction", "Light ID Mask Action", "choice", 1, "Kernel", "globalLightIdMaskAction", "Light"),
         ("lightSampler", "Light Sampler", "choice", 1, "Kernel", "lightSampler", "Light"),
         ("lightRays", "Direct Light Rays", "count", 1, "Kernel", "directLightRayCount", "Light"),
         ("neuralCache", "Neural Radiance Cache", "check", False, "Kernel", "neuralRadianceCache", "Light"),

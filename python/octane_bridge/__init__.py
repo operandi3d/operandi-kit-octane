@@ -10,7 +10,7 @@ folder the Octane service reads (PROTOCOL.md).
 """
 import os
 
-from . import comp_time, compositor, light_settings, ocio
+from . import comp_time, compositor, light_link, light_settings, ocio
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -278,6 +278,7 @@ def live(on="true"):
             _comp_sent[0] = None
             _send_comps(link)
             _load_light_values(link)
+            _load_link_masks(link)
             _start_timer()
             _log("live link on")
             askLaunch()
@@ -765,7 +766,7 @@ def stopRender():
     _show_status()
 
 
-PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light")
+PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light", "linking")
 
 
 def panel(name="live"):
@@ -940,7 +941,8 @@ def _write_view():
             _panels_due[0] = time.time() + PANELS_EVERY
             for sync_panel in (lambda: _sync_pass_panel(passes), _sync_ocio_panel,
                                _sync_kernel_panel, _sync_batch_panel,
-                               lambda: _sync_comp_panel(passes), _sync_light_panel):
+                               lambda: _sync_comp_panel(passes), _sync_light_panel,
+                               _sync_link_panel):
                 try:
                     sync_panel()
                 except Exception:
@@ -1492,6 +1494,98 @@ def light(action="apply", **values):
     _sync_light_panel()
     print("Octane light %s: %s" % (name or item, light_settings.describe(kept)))
 
+
+# -- light linking (light_link.py; panel "linking") --------------------------
+
+_link_panel = {"ids": None}       # the objects the panel shows
+
+
+def _selected_meshes():
+    """[(id, name)] of the selected objects the live link sends."""
+    import operandi
+    full = _live.full if _live is not None else None
+    meshes = {str(m.get("id")) for m in (full or {}).get("meshes") or []}
+    return [(str(i["id"]), i.get("name", "")) for i in operandi.items()
+            if i.get("selected") and str(i.get("id")) in meshes]
+
+
+def _link_tag(item):
+    import operandi
+    try:
+        return light_link.decode(operandi.tag(int(item), light_link.TAG))
+    except Exception:
+        return None
+
+
+def _load_link_masks(link):
+    """Every object's kept light linking (their octaneLightLink tags)."""
+    import operandi
+    try:
+        tagged = operandi.items(tag=light_link.TAG)
+    except Exception:
+        return
+    link.sync.link_masks = {str(i["id"]): m for i in tagged for m in [_link_tag(i["id"])]
+                            if m is not None}
+
+
+def _sync_link_panel():
+    """The Light Linking panel follows the selection: the first selected
+    object's mask."""
+    import operandi
+    if getattr(operandi, "panel_set", None) is None:
+        return
+    sel = _selected_meshes()
+    ids = [i for i, _n in sel]
+    if ids == _link_panel["ids"]:
+        return
+    _link_panel["ids"] = ids
+    panel = "octane_bridge.linking"
+    if not sel:
+        operandi.panel_set(panel, "status", "Select objects to see which lights light them.")
+        return
+    mask = _link_tag(sel[0][0])
+    for key, on in light_link.switches(light_link.ALL if mask is None else mask).items():
+        operandi.panel_set(panel, key, on)
+    more = " (and %d more)" % (len(sel) - 1) if len(sel) > 1 else ""
+    operandi.panel_set(panel, "status", "%s%s: %s" % (sel[0][1] or "Object", more,
+                                                      light_link.describe(mask)))
+
+
+def lightLink(action="apply", **values):
+    """Light linking of the selected objects: action:apply keeps the
+    panel's switches (sunlight, environment, light passes 1-20) in each
+    object and sends them as its light pass mask, reset lights them by
+    every light again, open shows the panel."""
+    import operandi
+    if action == "open":
+        _open_panel("linking")
+        _link_panel["ids"] = None
+        _sync_link_panel()
+        return
+    link = _need_live()
+    sel = _selected_meshes()
+    if not sel:
+        raise operandi.CommandError("Select objects first (the live link must have seen them)")
+    if action == "reset":
+        mask = None
+    elif action == "apply":
+        try:
+            mask = light_link.parse(values)
+        except ValueError as e:
+            raise operandi.CommandError("%s: true or false" % e)
+        mask = None if mask == light_link.ALL else mask
+    else:
+        raise operandi.CommandError("action: apply, reset or open")
+    for item, _name in sel:
+        operandi.set_tag(int(item), light_link.TAG, light_link.encode(mask))
+        if mask is None:
+            link.sync.link_masks.pop(item, None)
+        else:
+            link.sync.link_masks[item] = mask
+    link.refresh()
+    _link_panel["ids"] = None
+    _sync_link_panel()
+    print("Octane light linking, %d object(s): %s" % (len(sel), light_link.describe(mask)))
 
 def _set_panel_layer(index):
     import operandi

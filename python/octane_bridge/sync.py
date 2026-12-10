@@ -32,6 +32,7 @@ class Sync:
         self.node_values = {}     # the settings pages' values (pages.py), page -> {key: value}
         self.sparse_seen = set()  # SPARSE fields sent once (pages.node_ops)
         self.light_values = {}    # the Octane Light panel's values by light id (light_settings.py)
+        self.link_masks = {}      # the Light Linking panel's masks by mesh id (light_link.py)
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -326,6 +327,9 @@ class Sync:
                     layer = dict(layer or {}, **extra["layer"])
                 if extra.get("proxy"):
                     item["proxy"] = extra["proxy"]
+            mask = self.link_masks.get(mid)
+            if mask is not None:
+                layer = dict(layer or {}, lightPassMask=mask)
             if layer or ids:
                 # (a value, so the layer is no empty JSON object)
                 item["layer"] = layer or {"layerId": 1}
@@ -384,10 +388,10 @@ class Sync:
     def forget(self):
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
-        pl, key, lights = self.plugin, self.plugin_key, self.light_values
+        pl, key, lights, links = self.plugin, self.plugin_key, self.light_values, self.link_masks
         self.__init__(self.exchange, self.scale, self.max_samples)
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
-        self.plugin, self.plugin_key, self.light_values = pl, key, lights
+        self.plugin, self.plugin_key, self.light_values, self.link_masks = pl, key, lights, links
 
 
 def _object_id_passes(values):
