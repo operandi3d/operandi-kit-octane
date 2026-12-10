@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.35"
+SVC.VERSION = "0.8.36"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -4161,7 +4161,8 @@ S.geoGen = S.geoGen or 1
 -- G-buffer info AOVs while Modo uses them. The ORBX keeps only the plugin's.
 local AOV_SPECIAL = { ZDepth = "NT_AOV_Z_DEPTH", VolumeZDepthFront = "NT_AOV_VOLUME_Z_DEPTH_FRONT",
                       VolumeZDepthBack = "NT_AOV_VOLUME_Z_DEPTH_BACK", Noise = "NT_AOV_NOISE_BEAUTY",
-                      VertexNormal = "NT_AOV_SMOOTH_NORMAL", SSS = "NT_AOV_SSS" }
+                      VertexNormal = "NT_AOV_SMOOTH_NORMAL", SSS = "NT_AOV_SSS",
+                      Emitters = "NT_AOV_EMIT", UvCoordinates = "NT_AOV_UV_COORD" }
 local CRYPTO_SUB = { MaterialNode = 0, MaterialNodeName = 1, MaterialPinName = 2, ObjectNode = 3,
                      ObjectNodeName = 4, ObjectPinName = 5, Instance = 6 }
 local AOV_GROUP_PINS = { "renderPassesRaw", "renderPassCryptomatteCount", "renderPassInfoMaxSamples", "samplingMode" }

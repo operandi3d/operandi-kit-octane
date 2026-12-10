@@ -195,8 +195,8 @@ args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "am
 [[python.command]]
 name = "settings"
 label = "Octane Settings"
-description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling, path tracing, direct lighting, PMC, photon tracing, info channels, deep image, performance), imager (exposure, tone mapping, denoiser, upsampler, post processing), passes (render layer, cryptomatte, info passes), environment (importance sampling, cast photons, daylight). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
-args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "lightSampler", "lightRays", "neuralCache", "lodBias", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "order", "maxTonemapInterval", "denoise", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsamplePercent", "post", "cutoff", "bloom", "glare", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "infoMaxSamples", "importance", "castPhotons", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
+description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling, path tracing, direct lighting, PMC, photon tracing, info channels, deep image, performance), imager (exposure, tone mapping, denoiser, upsampler, post processing), passes (which render passes Octane renders, render layer, cryptomatte, info passes), environment (importance sampling, cast photons, daylight). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
+args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "lightSampler", "lightRays", "neuralCache", "lodBias", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "order", "maxTonemapInterval", "denoise", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsamplePercent", "post", "cutoff", "bloom", "glare", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "infoMaxSamples", "passDiffuse", "passDiffuseDirect", "passDiffuseIndirect", "passDiffuseFilter", "passReflection", "passReflectionDirect", "passReflectionIndirect", "passReflectionFilter", "passRefraction", "passRefractionFilter", "passTransmission", "passTransmissionFilter", "passEmitters", "passEnvironment", "passSSS", "passVolume", "passVolumeEmission", "passVolumeMask", "passShadow", "passIrradiance", "passLightDirection", "passNoise", "passPostProcessing", "passSunLight", "passAmbientLight", "passLight1", "passLight2", "passLight3", "passLight4", "passLight5", "passLight6", "passLight7", "passLight8", "passZDepth", "passGeometricNormal", "passShadingNormal", "passVertexNormal", "passTangentNormal", "passPosition", "passUvCoordinates", "passMotionVector", "passMaterialId", "passObjectId", "passLightPassId", "passRenderLayerId", "passRenderLayerMask", "passWireframe", "passAmbientOcclusion", "passOpacity", "passRoughness", "passIor", "passMetalness", "passBakingGroupId", "passObjectLayerColor", "passCryptomatteMaterialNodeName", "passCryptomatteObjectNodeName", "passCryptomatteInstance", "passLayerShadows", "passLayerBlackShadows", "passLayerReflections", "importance", "castPhotons", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
@@ -1347,6 +1347,426 @@ kind = "choice"
 choices = ["Beauty"]
 default = 0
 section = "Passes"
+
+[[panel.field]]
+key = "passDiffuse"
+label = "Diffuse"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passDiffuseDirect"
+label = "Diffuse Direct"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passDiffuseIndirect"
+label = "Diffuse Indirect"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passDiffuseFilter"
+label = "Diffuse Filter"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passReflection"
+label = "Reflection"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passReflectionDirect"
+label = "Reflection Direct"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passReflectionIndirect"
+label = "Reflection Indirect"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passReflectionFilter"
+label = "Reflection Filter"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passRefraction"
+label = "Refraction"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passRefractionFilter"
+label = "Refraction Filter"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passTransmission"
+label = "Transmission"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passTransmissionFilter"
+label = "Transmission Filter"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passEmitters"
+label = "Emission"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passEnvironment"
+label = "Environment"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passSSS"
+label = "Subsurface Scattering"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passVolume"
+label = "Volume"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passVolumeEmission"
+label = "Volume Emission"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passVolumeMask"
+label = "Volume Mask"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passShadow"
+label = "Shadow"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passIrradiance"
+label = "Irradiance"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passLightDirection"
+label = "Light Direction"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passNoise"
+label = "Noise"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passPostProcessing"
+label = "Post Processing"
+kind = "check"
+default = false
+section = "Beauty Passes"
+
+[[panel.field]]
+key = "passSunLight"
+label = "Sunlight"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passAmbientLight"
+label = "Environment Light"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight1"
+label = "Light Pass 1"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight2"
+label = "Light Pass 2"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight3"
+label = "Light Pass 3"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight4"
+label = "Light Pass 4"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight5"
+label = "Light Pass 5"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight6"
+label = "Light Pass 6"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight7"
+label = "Light Pass 7"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passLight8"
+label = "Light Pass 8"
+kind = "check"
+default = false
+section = "Light Passes"
+
+[[panel.field]]
+key = "passZDepth"
+label = "Z-Depth"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passGeometricNormal"
+label = "Geometric Normal"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passShadingNormal"
+label = "Shading Normal"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passVertexNormal"
+label = "Smooth Normal"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passTangentNormal"
+label = "Tangent Normal"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passPosition"
+label = "Position"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passUvCoordinates"
+label = "UV Coordinates"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passMotionVector"
+label = "Motion Vector"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passMaterialId"
+label = "Material ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passObjectId"
+label = "Object ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passLightPassId"
+label = "Light Pass ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passRenderLayerId"
+label = "Render Layer ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passRenderLayerMask"
+label = "Render Layer Mask"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passWireframe"
+label = "Wireframe"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passAmbientOcclusion"
+label = "Ambient Occlusion"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passOpacity"
+label = "Opacity"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passRoughness"
+label = "Roughness"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passIor"
+label = "IOR"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passMetalness"
+label = "Metalness"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passBakingGroupId"
+label = "Baking Group ID"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passObjectLayerColor"
+label = "Object Layer Color"
+kind = "check"
+default = false
+section = "Info Passes"
+
+[[panel.field]]
+key = "passCryptomatteMaterialNodeName"
+label = "Material Node Name"
+kind = "check"
+default = false
+section = "Cryptomatte"
+
+[[panel.field]]
+key = "passCryptomatteObjectNodeName"
+label = "Object Node Name"
+kind = "check"
+default = false
+section = "Cryptomatte"
+
+[[panel.field]]
+key = "passCryptomatteInstance"
+label = "Instance"
+kind = "check"
+default = false
+section = "Cryptomatte"
+
+[[panel.field]]
+key = "passLayerShadows"
+label = "Layer Shadows"
+kind = "check"
+default = false
+section = "Render Layer Passes"
+
+[[panel.field]]
+key = "passLayerBlackShadows"
+label = "Layer Black Shadows"
+kind = "check"
+default = false
+section = "Render Layer Passes"
+
+[[panel.field]]
+key = "passLayerReflections"
+label = "Layer Reflections"
+kind = "check"
+default = false
+section = "Render Layer Passes"
 
 [[panel.field]]
 key = "layerOn"

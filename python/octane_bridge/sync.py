@@ -139,6 +139,8 @@ class Sync:
         cam = snap.get("camera") or {}
         remade = False
         for op in self.plugin.settings_ops(cam.get("id"), snap.get("lights")):
+            if op["op"] == "aovs":
+                op = pages.with_passes(op, self.node_values)
             name = "plugin " + op["op"] + " " + str(op.get("node", ""))
             # a new kernel type is a new node: its values go again
             sig = [op, self.kernel] if op.get("node") == "Kernel" else op
@@ -294,7 +296,7 @@ class Sync:
         self._node_ops(out)
         if "outputs" in snap and (pl is None or pl.render_item() is None):
             # Render Outputs -> Octane render passes
-            op = ops.aovs_op(snap["outputs"])
+            op = pages.with_passes(ops.aovs_op(snap["outputs"]), self.node_values)
             self.aov_values = op["values"]
             if self._changed("aovs", op):
                 out.append(op)

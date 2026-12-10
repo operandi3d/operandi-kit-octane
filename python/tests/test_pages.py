@@ -50,6 +50,28 @@ class PagesTest(unittest.TestCase):
                      if f["key"] == "layerMode")
         self.assertEqual(tuple(field["choices"]), pages.CHOICES["layerMode"])
 
+    def test_the_passes_octane_renders(self):
+        vals = {"passes": pages.parse("passes", {"passDiffuse": "true", "passZDepth": "true",
+                                                 "passLight3": "true", "passSSS": "false"})}
+        self.assertEqual(pages.chosen_passes(vals), {"renderPassDiffuse": True, "renderPassZDepth": True,
+                                                     "renderPassLight3": True})
+        self.assertNotIn("Passes", pages.node_ops(vals))
+        # besides the Render Outputs; nothing chosen leaves the op as it is
+        op = {"op": "aovs", "on": True, "values": {"renderPassReflection": True}}
+        self.assertEqual(pages.with_passes(op, vals)["values"],
+                         {"renderPassReflection": True, "renderPassDiffuse": True,
+                          "renderPassZDepth": True, "renderPassLight3": True})
+        off = pages.with_passes({"op": "aovs", "on": False, "values": {}}, vals)
+        self.assertTrue(off["on"])
+        self.assertIs(pages.with_passes(op, {}), op)
+        with tempfile.TemporaryDirectory() as tmp:
+            sync = Sync(Exchange(tmp))
+            sync.node_values = vals
+            sent = sync.collect({"outputs": [], "meshes": [], "materials": {}})
+            aovs = next(o for o in sent if o["op"] == "aovs")
+            self.assertTrue(aovs["on"])
+            self.assertIn("renderPassLight3", aovs["values"])
+
     def test_values_are_parsed_and_checked(self):
         self.assertEqual(pages.parse("kernel", {"diffuseDepth": "4", "adaptive": "true",
                                                 "giClamp": "10", "other": "x"}),

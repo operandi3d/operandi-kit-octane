@@ -50,7 +50,10 @@ frames; Stop Render ends it.
 **Passes and colour.** The Shader Tree's Render Outputs become Octane
 render passes (Depth, normals, diffuse, reflection, refraction, emitters,
 AO, motion vectors, UVs, Cryptomatte and more; material-value outputs
-have no Octane pass). The render view's Pass list, or
+have no Octane pass). The Octane Render Passes panel turns on more of
+Octane's passes besides them: beauty passes, light passes 1-8, info
+passes, Cryptomatte and render layer passes (Apply; service 0.8.36). The
+render view's Pass list, or
 `octane_bridge.showPass name:<pass>`, picks the pass it shows. The panel's
 OCIO View ("Display: View" as in Octane's preferences), OCIO Look and LUT
 File apply with Apply Colour (`octane_bridge.color`).

@@ -102,6 +102,9 @@ SPARSE = frozenset((
     "upsamplePercent", "upsampler", "lightSampler", "lightRays", "neuralCache", "lodBias", "uvMax", "whiteLight", "zDepthMax", "irradiance", "chromatic",
 ))
 
+# the node name of the passes' fields: no Octane node of its own
+PASSES = "Passes"
+
 FIELDS = {
     "kernel": (
         ("diffuseDepth", "Diffuse Depth", "count", 8, "Kernel", "maxDiffuseDepth|diffusedepth", "Kernel"),
@@ -215,6 +218,66 @@ FIELDS = {
          "Post Processing"),
     ),
     "passes": (
+        ("passDiffuse", "Diffuse", "check", False, "Passes", "renderPassDiffuse", "Beauty Passes"),
+        ("passDiffuseDirect", "Diffuse Direct", "check", False, "Passes", "renderPassDiffuseDirect", "Beauty Passes"),
+        ("passDiffuseIndirect", "Diffuse Indirect", "check", False, "Passes", "renderPassDiffuseIndirect", "Beauty Passes"),
+        ("passDiffuseFilter", "Diffuse Filter", "check", False, "Passes", "renderPassDiffuseFilter", "Beauty Passes"),
+        ("passReflection", "Reflection", "check", False, "Passes", "renderPassReflection", "Beauty Passes"),
+        ("passReflectionDirect", "Reflection Direct", "check", False, "Passes", "renderPassReflectionDirect", "Beauty Passes"),
+        ("passReflectionIndirect", "Reflection Indirect", "check", False, "Passes", "renderPassReflectionIndirect", "Beauty Passes"),
+        ("passReflectionFilter", "Reflection Filter", "check", False, "Passes", "renderPassReflectionFilter", "Beauty Passes"),
+        ("passRefraction", "Refraction", "check", False, "Passes", "renderPassRefraction", "Beauty Passes"),
+        ("passRefractionFilter", "Refraction Filter", "check", False, "Passes", "renderPassRefractionFilter", "Beauty Passes"),
+        ("passTransmission", "Transmission", "check", False, "Passes", "renderPassTransmission", "Beauty Passes"),
+        ("passTransmissionFilter", "Transmission Filter", "check", False, "Passes", "renderPassTransmissionFilter", "Beauty Passes"),
+        ("passEmitters", "Emission", "check", False, "Passes", "renderPassEmitters", "Beauty Passes"),
+        ("passEnvironment", "Environment", "check", False, "Passes", "renderPassEnvironment", "Beauty Passes"),
+        ("passSSS", "Subsurface Scattering", "check", False, "Passes", "renderPassSSS", "Beauty Passes"),
+        ("passVolume", "Volume", "check", False, "Passes", "renderPassVolume", "Beauty Passes"),
+        ("passVolumeEmission", "Volume Emission", "check", False, "Passes", "renderPassVolumeEmission", "Beauty Passes"),
+        ("passVolumeMask", "Volume Mask", "check", False, "Passes", "renderPassVolumeMask", "Beauty Passes"),
+        ("passShadow", "Shadow", "check", False, "Passes", "renderPassShadow", "Beauty Passes"),
+        ("passIrradiance", "Irradiance", "check", False, "Passes", "renderPassIrradiance", "Beauty Passes"),
+        ("passLightDirection", "Light Direction", "check", False, "Passes", "renderPassLightDirection", "Beauty Passes"),
+        ("passNoise", "Noise", "check", False, "Passes", "renderPassNoise", "Beauty Passes"),
+        ("passPostProcessing", "Post Processing", "check", False, "Passes", "renderPassPostProcessing", "Beauty Passes"),
+        ("passSunLight", "Sunlight", "check", False, "Passes", "renderPassSunLight", "Light Passes"),
+        ("passAmbientLight", "Environment Light", "check", False, "Passes", "renderPassAmbientLight", "Light Passes"),
+        ("passLight1", "Light Pass 1", "check", False, "Passes", "renderPassLight1", "Light Passes"),
+        ("passLight2", "Light Pass 2", "check", False, "Passes", "renderPassLight2", "Light Passes"),
+        ("passLight3", "Light Pass 3", "check", False, "Passes", "renderPassLight3", "Light Passes"),
+        ("passLight4", "Light Pass 4", "check", False, "Passes", "renderPassLight4", "Light Passes"),
+        ("passLight5", "Light Pass 5", "check", False, "Passes", "renderPassLight5", "Light Passes"),
+        ("passLight6", "Light Pass 6", "check", False, "Passes", "renderPassLight6", "Light Passes"),
+        ("passLight7", "Light Pass 7", "check", False, "Passes", "renderPassLight7", "Light Passes"),
+        ("passLight8", "Light Pass 8", "check", False, "Passes", "renderPassLight8", "Light Passes"),
+        ("passZDepth", "Z-Depth", "check", False, "Passes", "renderPassZDepth", "Info Passes"),
+        ("passGeometricNormal", "Geometric Normal", "check", False, "Passes", "renderPassGeometricNormal", "Info Passes"),
+        ("passShadingNormal", "Shading Normal", "check", False, "Passes", "renderPassShadingNormal", "Info Passes"),
+        ("passVertexNormal", "Smooth Normal", "check", False, "Passes", "renderPassVertexNormal", "Info Passes"),
+        ("passTangentNormal", "Tangent Normal", "check", False, "Passes", "renderPassTangentNormal", "Info Passes"),
+        ("passPosition", "Position", "check", False, "Passes", "renderPassPosition", "Info Passes"),
+        ("passUvCoordinates", "UV Coordinates", "check", False, "Passes", "renderPassUvCoordinates", "Info Passes"),
+        ("passMotionVector", "Motion Vector", "check", False, "Passes", "renderPassMotionVector", "Info Passes"),
+        ("passMaterialId", "Material ID", "check", False, "Passes", "renderPassMaterialId", "Info Passes"),
+        ("passObjectId", "Object ID", "check", False, "Passes", "renderPassObjectId", "Info Passes"),
+        ("passLightPassId", "Light Pass ID", "check", False, "Passes", "renderPassLightPassId", "Info Passes"),
+        ("passRenderLayerId", "Render Layer ID", "check", False, "Passes", "renderPassRenderLayerId", "Info Passes"),
+        ("passRenderLayerMask", "Render Layer Mask", "check", False, "Passes", "renderPassRenderLayerMask", "Info Passes"),
+        ("passWireframe", "Wireframe", "check", False, "Passes", "renderPassWireframe", "Info Passes"),
+        ("passAmbientOcclusion", "Ambient Occlusion", "check", False, "Passes", "renderPassAmbientOcclusion", "Info Passes"),
+        ("passOpacity", "Opacity", "check", False, "Passes", "renderPassOpacity", "Info Passes"),
+        ("passRoughness", "Roughness", "check", False, "Passes", "renderPassRoughness", "Info Passes"),
+        ("passIor", "IOR", "check", False, "Passes", "renderPassIor", "Info Passes"),
+        ("passMetalness", "Metalness", "check", False, "Passes", "renderPassMetalness", "Info Passes"),
+        ("passBakingGroupId", "Baking Group ID", "check", False, "Passes", "renderPassBakingGroupId", "Info Passes"),
+        ("passObjectLayerColor", "Object Layer Color", "check", False, "Passes", "renderPassObjectLayerColor", "Info Passes"),
+        ("passCryptomatteMaterialNodeName", "Material Node Name", "check", False, "Passes", "renderPassCryptomatteMaterialNodeName", "Cryptomatte"),
+        ("passCryptomatteObjectNodeName", "Object Node Name", "check", False, "Passes", "renderPassCryptomatteObjectNodeName", "Cryptomatte"),
+        ("passCryptomatteInstance", "Instance", "check", False, "Passes", "renderPassCryptomatteInstance", "Cryptomatte"),
+        ("passLayerShadows", "Layer Shadows", "check", False, "Passes", "renderPassLayerShadows", "Render Layer Passes"),
+        ("passLayerBlackShadows", "Layer Black Shadows", "check", False, "Passes", "renderPassLayerBlackShadows", "Render Layer Passes"),
+        ("passLayerReflections", "Layer Reflections", "check", False, "Passes", "renderPassLayerReflections", "Render Layer Passes"),
         ("layerOn", "Render Layer", "check", False, "RenderLayer", "enabled", "Render Layer"),
         ("layerId", "Active Layer ID", "count", 1, "RenderLayer", "layerId", "Render Layer"),
         ("layerInvert", "Invert", "check", False, "RenderLayer", "invert", "Render Layer"),
@@ -238,6 +301,24 @@ FIELDS = {
 }
 
 PAGES = tuple(FIELDS)
+
+
+def chosen_passes(values):
+    """The render passes the Render Passes page turns on, as the "aovs"
+    op's values ({"renderPass<Name>": True}); they are rendered besides
+    the Shader Tree's Render Outputs (or the LXO's passes)."""
+    vals = (values or {}).get("passes", {})
+    return {f[5]: True for f in FIELDS["passes"] if f[4] == PASSES and vals.get(f[0])}
+
+
+def with_passes(op, values):
+    """An "aovs" op with the page's chosen passes added (a new op)."""
+    chosen = chosen_passes(values)
+    if not chosen:
+        return op
+    merged = dict(op.get("values") or {}) if op.get("on") else {}
+    merged.update(chosen)
+    return dict(op, on=True, values=merged)
 
 
 def keys(page):
@@ -321,6 +402,8 @@ def node_ops(values, seen=()):
     for page, fields in FIELDS.items():
         given = (values or {}).get(page, {})
         for key, _label, _kind, _default, node, pins, _section in fields:
+            if node == PASSES:
+                continue        # the render passes go with the "aovs" op (chosen_passes)
             if key in SPARSE and key not in given and key not in seen:
                 continue
             op = ops.get(node)
