@@ -395,6 +395,23 @@ def animation(on="true"):
     _write_view()
 
 
+def realtime(on="toggle"):
+    """Octane's real-time mode for the live view (Octane 2027: the
+    lightning button, an AI denoiser and upscaler over few samples). An
+    animation render turns it off first."""
+    global _realtime
+    link = _need_live()
+    if str(on).lower() == "toggle":
+        on = "false" if _realtime else "true"
+    _realtime = _flag(on)
+    link.send({"op": "realtime", "on": _realtime})
+    print("Octane: real-time %s" % ("on" if _realtime else "off"))
+    _write_view()
+
+
+_realtime = False
+
+
 def motionblur(shutter="0.5", alignment="center"):
     """Motion blur with a shutter of `shutter` frames (0 turns it off),
     sampled before, centred on or after the frame."""
@@ -561,6 +578,9 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None, pas
     if not link.exchange.service_alive():
         askLaunch()
         raise operandi.CommandError("Octane isn't running: open it, then render again")
+    if _realtime:
+        # final frames render in full, not in the live view's real-time mode
+        realtime("false")
     as_float = lambda v: None if v in (None, "") else float(v)
     _job = RenderJob(link, path, as_float(start), as_float(end), int(step or 1),
                      int(samples) if samples else None,
@@ -1044,7 +1064,7 @@ def _write_view():
             "live": _timer is not None, "anim": bool(_live.anim_live),
             "follow": bool(_live.follow), "instant": bool(_live.instant),
             "scale": viewtools.scale_label(_live.sync.scale),
-            "pass": _shown_pass, "clay": _clay,
+            "pass": _shown_pass, "clay": _clay, "realtime": _realtime,
             "kernel": _live.sync.kernel or "pathtracing"})
     except Exception:
         pass
@@ -1305,7 +1325,7 @@ def _load_layer_types():
         pass
 
 
-_comp_view = {"selected": None, "closed": set()}
+_comp_view = {"selected": None, "closed": set(), "opened": set()}
 
 
 def _write_comp_stack():
@@ -1319,7 +1339,7 @@ def _write_comp_stack():
     except Exception:
         info = {}
     comps = _comps or []
-    key_frames = {}
+    key_frames, channel_frames = {}, {}
     if comp_time.keyed(comps):
         if _comp_holder[0] is None:
             try:
@@ -1330,10 +1350,12 @@ def _write_comp_stack():
         _, now, _ = comp_time.read_query(answer, _comp_holder[0])
         comps = comp_time.at_time(comps, None, now)
         key_frames = comp_time.key_frames(answer, _comp_holder[0], comps)
+        channel_frames = comp_time.channel_keys(answer, _comp_holder[0])
     passes, _ = _passes(link)
     stack = comp_stack.build(comps, _comp_index, _comp_view["selected"], _comp_view["closed"],
                              comp_stack.time_of(info), key_frames,
-                             [p["name"] for p in passes if not p.get("comp")])
+                             [p["name"] for p in passes if not p.get("comp")], channel_frames,
+                             _comp_view["opened"])
     comp_stack.write(viewtools.ui_dir(link.exchange.root), stack)
 
 
@@ -1353,7 +1375,14 @@ def compStack(action=None, id=None, key=None, value=None, to=None, place=None,
     try:
         changed = _comp_stack_action(comps, action, id, key, value, to, place, start, end, rest)
     except ValueError as e:
+        _log("compStack %s %s: %s" % (action, id, e))
         raise operandi.CommandError(str(e))
+    except Exception as e:
+        # Operandi shows a kit command's error only in its status line:
+        # keep it in kit.log too (Leo, 2026-12-10: keys "didn't work")
+        import traceback
+        _log("compStack %s %s failed: %s\n%s" % (action, id, e, traceback.format_exc()))
+        raise
     if changed:
         _changed()
     else:
@@ -1376,8 +1405,17 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
             _comp_index = comps.index(found[0])
             _set_panel_layer(found[0]["layers"].index(found[1]))
         return False
+    prop = None
+    if id and "|" in id:
+        # a property row: <target id>|<key>
+        id, prop = id.split("|", 1)
+        key = key or prop
     if action == "open":
-        (_comp_view["closed"].discard if _flag(value) else _comp_view["closed"].add)(id)
+        found = comp_stack.find(comps, id)
+        if found is not None and found[2] is not None:
+            (_comp_view["opened"].add if _flag(value) else _comp_view["opened"].discard)(id)
+        else:
+            (_comp_view["closed"].discard if _flag(value) else _comp_view["closed"].add)(id)
         return False
     if action == "newcomp":
         _comp_index = compositor.new_comp(comps)
@@ -1415,8 +1453,10 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
             raise ValueError("only a layer has a bar")
         comp_time.set_range(found[1], start, end)
     elif action == "key":
-        _comp_move_keys(target, rest.get("from"), rest.get("to") or to)
+        _comp_move_keys(target, rest.get("from"), rest.get("to") or to, prop)
         return False
+    elif action == "keyhere":
+        _comp_key_here(target, key)
     elif action == "pass":
         if found[1]["kind"] != "pass":
             raise ValueError("only a render pass layer reads a pass")
@@ -1492,9 +1532,34 @@ def _comp_pass_on(name):
     return a[1]
 
 
-def _comp_move_keys(target, frm, to):
+def _comp_key_here(target, key):
+    """◆ of a property row: a key at the current time, or, when there is
+    one, it goes (the last one takes the value's animation with it)."""
+    import operandi
+    comp_time.channel_spec(key)
+    if key not in (target.get("keys") or ()):
+        _comp_key(target, key, True)
+        return
+    holder = _comp_holder_id()
+    name = comp_time.channel(target["id"], key)
+    answer = _comp_query()
+    frame, _, _ = comp_time.read_query(answer, holder)
+    frames = comp_time.channel_keys(answer, holder).get(name, [])
+    here = [f for f in frames if frame is not None and abs(f - float(frame)) < 1e-6]
+    if not here:
+        _key_value(target, key)
+        return
+    if len(frames) == 1:
+        _comp_key(target, key, False)
+        return
+    operandi.run("operandi.key.select", keys="%s:%s@%g" % (holder, name, here[0]), mode="replace")
+    operandi.run("operandi.key.delete")
+
+
+def _comp_move_keys(target, frm, to, only=None):
     """A key dragged in the stack's timeline: the keys of every animated
-    value of the row at frame `frm` go to frame `to`."""
+    value of the row at frame `frm` go to frame `to` (only: one value's,
+    from its property row)."""
     import operandi
     if frm is None or to is None:
         raise ValueError("key: from and to frames")
@@ -1503,7 +1568,7 @@ def _comp_move_keys(target, frm, to):
         return
     frm, to = float(frm), float(to)
     have = comp_time.channel_keys(_comp_query(), holder)
-    names = [comp_time.channel(target["id"], k) for k in target["keys"]]
+    names = [comp_time.channel(target["id"], k) for k in target["keys"] if only in (None, k)]
     keys = ",".join("%s:%s@%g" % (holder, n, frm) for n in names
                     if any(abs(f - frm) < 1e-6 for f in have.get(n, ())))
     if not keys:

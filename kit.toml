@@ -41,6 +41,12 @@ description = "Packs the scene in Octane as an ORBX file at path; animation:true
 args = ["path", "optimize", "animation"]
 
 [[python.command]]
+name = "realtime"
+label = "Real-time"
+description = "Octane's real-time mode for the live view (Octane 2027.1, the lightning button: an AI denoiser and upscaler over few samples): on:true, on:false or on:toggle. An animation render turns it off first. Needs the service 0.8.38."
+args = ["on"]
+
+[[python.command]]
 name = "animation"
 label = "Animation Live"
 description = "on:true samples the time range into Octane, so scrubbing and playing only send the time; on:false stops; on:toggle switches."
@@ -401,6 +407,7 @@ section = "Animation"
 [[panel.button]]
 label = "Apply Colour"
 command = "octane_bridge.color"
+auto = true
 icon = "icons/whitebalance.svg"
 section = "Colour"
 
@@ -655,6 +662,7 @@ section = "Spot"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.light action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Light"
 
@@ -826,6 +834,7 @@ section = "Light Passes"
 [[panel.button]]
 label = "Apply to Selected"
 command = "octane_bridge.lightLink action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Objects"
 
@@ -1239,6 +1248,7 @@ section = "Performance"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:kernel action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Page"
 
@@ -1527,6 +1537,7 @@ section = "Post Processing"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:imager action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Page"
 
@@ -2016,6 +2027,7 @@ section = "Info Passes"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:passes action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Page"
 
@@ -2199,6 +2211,7 @@ section = "Motion Blur"
 [[panel.button]]
 label = "Apply Motion Blur"
 command = "octane_bridge.motionblur"
+auto = true
 icon = "icons/sync.svg"
 section = "Motion Blur"
 
@@ -2274,6 +2287,7 @@ section = "Daylight"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:environment action:apply"
+auto = true
 icon = "icons/sync.svg"
 section = "Page"
 
@@ -2677,6 +2691,12 @@ label = "Animation live: scrubbing and playing only send the time"
 command = "octane_bridge.animation on:toggle"
 icon = "icons/anim.svg"
 on = "anim"
+
+[[view.button]]
+label = "Real-time: Octane's fast AI-denoised mode for the live view"
+command = "octane_bridge.realtime on:toggle"
+icon = "icons/realtime.svg"
+on = "realtime"
 
 [[view.choice]]
 label = "Preview size"

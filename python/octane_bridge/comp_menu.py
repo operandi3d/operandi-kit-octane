@@ -11,6 +11,8 @@ on, opacity, mode, amount (the pin an adjustment's amount goes to),
 pin_<name> (any other Octane pin of comp_schema.py), and a mask's invert,
 feather, expand and type.
 """
+import re
+
 from . import comp_masks, comp_schema, comp_time, compositor
 
 PIN = comp_time.PIN
@@ -165,3 +167,24 @@ def stack_menu(rendered):
             {"separator": True},
             {"label": "New Comp", "action": "newcomp"},
             {"label": "Delete Comp", "action": "deletecomp"}]
+
+
+def property_fields(target):
+    """The values of a layer, effect or mask that can hold keys, as fields
+    for the stack's property rows (After Effects' twirled-open values):
+    the on switch, opacity and every number."""
+    if "src" in target:
+        entries = mask_menu(target)
+    elif re.search(r"e\d+$", target["id"]):
+        entries = effect_menu(target)
+    else:
+        entries = layer_menu(target, ())
+    return [f for f in _flat_fields(entries) if "animated" in f and f["key"] != "on"]
+
+
+def _flat_fields(entries):
+    for e in entries:
+        if "field" in e:
+            yield e["field"]
+        for f in _flat_fields(e.get("items") or ()):
+            yield f

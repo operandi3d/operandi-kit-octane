@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.37"
+SVC.VERSION = "0.8.38"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -4376,6 +4376,15 @@ function OPS.display(op)
   pcall(writeAovList)
 end
 
+-- Octane 2027's real-time mode (the lightning button in Octane's render
+-- view: an AI denoiser and upscaler over few samples) for the live view;
+-- off for final renders, which can't save the render state in it (0.8.38).
+function OPS.realtime(op)
+  local ok, err = pcall(octane.render.setRealTime, op.on == true)
+  S.realtime = ok and op.on == true or false
+  if not ok then journal("realtime: this Octane has no real-time mode (" .. tostring(err) .. ")") end
+end
+
 function OPS.gbuffer(op)
   S.gbufferOn = op.on ~= false
   if S.gbufferOn then
@@ -5193,7 +5202,7 @@ local function saveFrame()
       maxSpp = st.beautyMaxSamplesPerPixel, state = st.renderState,
       width = st.size[1], height = st.size[2], t = t, errors = S.errors,
       paused = octane.render.isPaused(), active = S.started, target = S.activeTarget,
-      offline = S.offline and S.offline.file or nil,
+      offline = S.offline and S.offline.file or nil, realtime = S.realtime or false,
       stats = renderStats(st),
     })
   end
@@ -5208,7 +5217,7 @@ local function writeStatus()
     width = st.size[1], height = st.size[2], t = now(), errors = S.errors,
     paused = octane.render.isPaused(), active = S.started, target = S.activeTarget,
       offline = S.offline and S.offline.file or nil, offlineRewired = S.offlineRewired,
-    boot = _G.__qkLiveBridgeInstance, stats = renderStats(st),
+    boot = _G.__qkLiveBridgeInstance, stats = renderStats(st), realtime = S.realtime or false,
   })
 end
 

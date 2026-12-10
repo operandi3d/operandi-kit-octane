@@ -15,7 +15,7 @@ import os
 
 import copy
 
-from . import comp_masks, comp_menu, compositor
+from . import comp_masks, comp_menu, comp_time, compositor
 
 COLUMNS = [
     {"key": "on", "label": "", "kind": "check", "width": 22},
@@ -32,11 +32,16 @@ NO_MATTE = "None"
 NO_PRECOMP = "A comp can't go into a comp (pre-comps aren't there yet)"
 
 
-def build(comps, index, selected, closed, time, key_frames=None, rendered=()):
+def build(comps, index, selected, closed, time, key_frames=None, rendered=(), channel_frames=None,
+          opened=()):
     """The stack file as a dict. index: the comp shown; selected: the id
     of the chosen row; closed: ids of folded layers; time: {start, end,
     now} in frames; key_frames: {row id: [frames]}; rendered: the names
-    of the passes Octane renders now (ticked in the menus)."""
+    of the passes Octane renders now (ticked in the menus);
+    channel_frames: {channel name: [frames]} (comp_time.channel_keys);
+    opened: ids of effects and masks shown open (they start folded)."""
+    global _view_extra
+    _view_extra = (channel_frames or {}, set(opened))
     out = {"command": "octane_bridge.compStack", "columns": COLUMNS, "rows": [],
            "tabs": [{"id": c["id"], "label": c["name"]} for c in comps],
            "menu": comp_menu.stack_menu(rendered),
@@ -61,6 +66,22 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=()):
     return out
 
 
+_view_extra = ({}, set())
+
+
+def property_rows(target, depth):
+    """A row per value of the target that can hold keys (After Effects'
+    twirled-open values): its id is <target id>|<key>; an animated one
+    stays shown while its parent is folded."""
+    channel_frames = _view_extra[0]
+    rows = []
+    for f in comp_menu.property_fields(target):
+        rows.append({"id": "%s|%s" % (target["id"], f["key"]), "depth": depth, "fixed": True,
+                     "cells": {}, "field": f, "pinned": bool(f.get("animated")),
+                     "keys": channel_frames.get(comp_time.channel(target["id"], f["key"]), [])})
+    return rows
+
+
 def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames, rendered):
     source = layer["kind"] in compositor.SOURCES
     kids = list(layer.get("effects") or ()) + list(layer.get("masks") or ())
@@ -79,18 +100,20 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
            "menu": comp_menu.layer_menu(layer, rendered)}
     if layer["id"] in mattes:
         row["note"] = "matte of " + ", ".join(names.get(i, i) for i in mattes[layer["id"]])
-    if kids:
+    props = property_rows(layer, 1)
+    if kids or props:
         row["open"] = layer["id"] not in closed
     if time:
         start = layer.get("start", time["start"])
         end = layer.get("end", time["end"])
         row["bar"] = [start, end]
-    rows = [row]
+    rows = [row] + props
     for e in layer.get("effects") or ():
         cells = {"on": bool(e.get("on", True)), "name": "fx " + compositor.layer_text(0, e, detail=False)[2:]}
         rows.append({"id": e["id"], "depth": 1, "cells": cells, "fixed": True,
                      "selected": e["id"] == selected, "dim": not e.get("on", True),
                      "keys": key_frames.get(e["id"], []), "menu": comp_menu.effect_menu(e)})
+        _child_props(rows, e)
     for m in layer.get("masks") or ():
         cells = {"on": bool(m.get("on", True)), "name": "mask " + comp_masks.describe(m),
                  "mode": {"value": m["mode"].title(), "choices": [x.title() for x in comp_masks.MASK_MODES]},
@@ -98,7 +121,16 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
         rows.append({"id": m["id"], "depth": 1, "cells": cells, "fixed": True,
                      "selected": m["id"] == selected, "dim": not m.get("on", True),
                      "keys": key_frames.get(m["id"], []), "menu": comp_menu.mask_menu(m)})
+        _child_props(rows, m)
     return rows
+
+
+def _child_props(rows, child):
+    """An effect's or mask's values under its row, folded until opened."""
+    props = property_rows(child, 2)
+    if props:
+        rows[-1]["open"] = child["id"] in _view_extra[1]
+        rows.extend(props)
 
 
 def _keys_of(layer, key_frames, folded):

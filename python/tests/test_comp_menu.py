@@ -99,6 +99,27 @@ class MenuTest(unittest.TestCase):
         self.assertEqual({r["id"]: r for r in folded["rows"]}["c1l2"]["keys"], [5])
 
 
+class PropertyRowTest(unittest.TestCase):
+    def test_values_twirl_open_under_their_layer_with_their_own_keys(self):
+        c = comps()
+        layer = c[0]["layers"][1]
+        layer["keys"] = ["opacity"]
+        s = comp_stack.build(c, 0, None, set(), TIME, {}, [], {"c1l2_opacity": [0.0, 24.0]})
+        rows = {r["id"]: r for r in s["rows"]}
+        op = rows["c1l2|opacity"]
+        self.assertEqual((op["depth"], op["keys"], op["pinned"]), (1, [0.0, 24.0], True))
+        self.assertEqual(op["field"]["label"], "Opacity")
+        self.assertNotIn("c1l2|mode", rows)                       # a mode isn't keyed
+        self.assertIn("c1l2e1|pin_bloom_power", rows)             # the bloom's, under it
+        self.assertEqual(rows["c1l2e1|pin_bloom_power"]["depth"], 2)
+        self.assertFalse(rows["c1l2e1"]["open"])                  # effects start folded
+        self.assertIn("c1l2m1|feather", rows)
+        ids = [r["id"] for r in s["rows"]]
+        self.assertLess(ids.index("c1l2|opacity"), ids.index("c1l2e1"))
+        opened = comp_stack.build(c, 0, None, set(), TIME, opened={"c1l2e1"})
+        self.assertTrue({r["id"]: r for r in opened["rows"]}["c1l2e1"]["open"])
+
+
 class SchemaTest(unittest.TestCase):
     def test_aovs_by_any_name_and_the_switch_that_turns_them_on(self):
         self.assertEqual(comp_schema.aov("Light ID 2")[2], 24)

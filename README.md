@@ -54,7 +54,7 @@ render passes (Depth, normals, diffuse, reflection, refraction, emitters,
 AO, motion vectors, UVs, Cryptomatte and more; material-value outputs
 have no Octane pass). The Octane Render Passes panel turns on more of
 Octane's passes besides them: beauty passes, light passes 1-8, info
-passes, Cryptomatte and render layer passes (Apply; service 0.8.36). The
+passes, Cryptomatte and render layer passes (service 0.8.36). The
 render view's Pass list, or
 `octane_bridge.showPass name:<pass>`, picks the pass it shows. The panel's
 OCIO View ("Display: View" as in Octane's preferences), OCIO Look and LUT
@@ -123,6 +123,20 @@ in a tag of the render camera. `octane_bridge.comp action:types` has
 Octane list the layer nodes and blend modes it has
 (`out/comp_layers.json`); the adjustment layers' and blend modes' names
 are provisional until checked against it. Needs the service 0.8.13.
+
+**Panels apply themselves**: a change in a kit panel (light, light
+linking, kernel, imager, passes, environment, colour, motion blur) goes
+to Octane as soon as you let go of the mouse; there is no Apply button
+(needs an Operandi whose panel buttons take `auto`).
+
+**Real-time** (the lightning button of the Octane Render view): Octane
+2027's real-time mode for the live view, an AI denoiser and upscaler over
+few samples (`octane_bridge.realtime on:toggle`). An animation render
+turns it off first. Needs the service 0.8.38.
+
+**Octane's version**: the kit needs Octane 2027.1 or newer and the
+service script it ships; an older one is named in the render view's
+status line and in the log, with what to do.
 
 **Compositor view** (a view's content arrow, Octane Compositor): the comps
 as a layer stack like After Effects, one tab per comp, top layer first,
@@ -322,7 +336,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
 | `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
-| `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
+| `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg is the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
 | `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |

@@ -35,6 +35,7 @@ class StackTest(unittest.TestCase):
         s = comp_stack.build(comps(), 0, "c1l2", set(), TIME, {"c1l2": [12, 48]})
         self.assertEqual([t["label"] for t in s["tabs"]], ["Grade", "Light Mix"])
         self.assertEqual(s["tab"], "c1")
+        s["rows"] = [r for r in s["rows"] if "|" not in r["id"]]       # property rows: below
         self.assertEqual([r["id"] for r in s["rows"]], ["c1l4", "c1l3", "c1l2", "c1l2e1", "c1l2m1", "c1l1"])
         diffuse = s["rows"][2]
         self.assertTrue(diffuse["selected"] and diffuse["open"])
@@ -48,7 +49,7 @@ class StackTest(unittest.TestCase):
         contrast = s["rows"][0]
         self.assertNotIn("mode", contrast["cells"])          # an adjustment doesn't blend
         closed = comp_stack.build(comps(), 0, None, {"c1l2"}, TIME)
-        self.assertFalse(closed["rows"][2]["open"])
+        self.assertFalse([r for r in closed["rows"] if r["id"] == "c1l2"][0]["open"])
 
     def test_cells_moves_and_solo(self):
         c = comps()
