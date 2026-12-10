@@ -10,6 +10,7 @@ import time
 
 from . import timeline as animation
 from .exchange import Exchange
+from .picking import Picker
 from .sync import Sync
 
 # Longest wait for an acknowledgement before sending anyway (a service that
@@ -83,6 +84,8 @@ class Live:
         self.full = None
         self.next_full = 0.0
         self.snapshot_cost = 0.0
+        # the shapes of the meshes, for the render view's pickers
+        self.picker = Picker()
 
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
@@ -126,6 +129,7 @@ class Live:
         self.snapshot_cost = time.perf_counter() - t0
         snap = self.prepare(snap)
         self.full = snap
+        self.picker.keep(snap)
         self.next_full = now + min(FULL_MAX_WAIT, max(FULL_EVERY, self.snapshot_cost * FULL_SHARE))
         return snap
 

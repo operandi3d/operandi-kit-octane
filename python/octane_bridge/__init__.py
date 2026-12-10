@@ -16,12 +16,40 @@ from .sync import Sync
 __all__ = ["Exchange", "Live", "Sync", "default_dir"]
 
 TICK = 0.1          # seconds between live ticks (the camera follows the view)
+# A live timer whose ticks stopped coming for this long is replaced
+# (Leo, 2026-12-10: after an error Octane stopped following until he
+# reconnected). Again at most every RESTART_AGAIN seconds.
+STALL = 5.0
+RESTART_AGAIN = 30.0
+LOG_NAME = "kit.log"      # in the bridge folder, next to the service's journal
+LOG_MAX = 1 << 20         # bytes; the older half goes to kit.log.1
 
 _kit = None
 _live = None
 _timer = None
 _job = None         # a RenderJob while an animation renders
 _selftest = None    # (gen, sent at) while a self test waits for Octane
+_last_tick = 0.0    # time.time() of the last tick that ran
+_restarted = 0.0    # when the watchdog last replaced the timer
+_watchdog = None    # the watchdog thread while the live link is on
+_timer_lock = __import__("threading").Lock()    # stop() against the watchdog
+
+
+def _log(text):
+    """One line in the bridge folder's kit.log. Must never break the caller."""
+    import os
+    import time
+    try:
+        root = _live.exchange.root if _live is not None else default_dir()
+        path = os.path.join(root, LOG_NAME)
+        if os.path.exists(path) and os.path.getsize(path) > LOG_MAX:
+            os.replace(path, path + ".1")
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+        with open(path, "a", encoding="utf-8") as f:
+            for line in str(text).rstrip().splitlines() or [""]:
+                f.write("%s %s\n" % (stamp, line))
+    except Exception:
+        pass
 
 
 class _Scene:
@@ -102,10 +130,56 @@ def start(kit):
 
 def stop():
     global _timer
-    if _timer is not None:
-        _timer.stop()
-        _timer = None
+    with _timer_lock:
+        timer, _timer = _timer, None
+    if timer is not None:
+        timer.stop()
+        _log("live link off")
     _show_idle()
+
+
+def _start_timer():
+    """The live timer, and the watchdog that replaces it when its ticks
+    stop coming (a job Operandi lost: the timer then waits forever)."""
+    global _timer, _last_tick, _watchdog
+    import operandi
+    import threading
+    import time
+    _last_tick = time.time()
+    _timer = operandi.every(TICK, _tick, "Octane Sync",
+                            kit=_kit.id if _kit else "octane_bridge")
+    if _watchdog is None or not _watchdog.is_alive():
+        _watchdog = threading.Thread(target=_watch, name="octane-kit-watchdog", daemon=True)
+        _watchdog.start()
+
+
+def _watch():
+    import time
+    while _timer is not None:
+        time.sleep(1.0)
+        try:
+            _check_timer(time.time())
+        except Exception:
+            _log("watchdog failed:\n" + _traceback())
+
+
+def _check_timer(now):
+    """Replaces a live timer whose last tick is more than STALL seconds
+    old; returns whether it did. Runs on the watchdog thread: every() and
+    a timer's stop() may be called from any thread."""
+    global _timer, _restarted, _last_tick
+    import operandi
+    with _timer_lock:
+        old = _timer
+        if old is None or now - _last_tick < STALL or now - _restarted < RESTART_AGAIN:
+            return False
+        stalled = now - _last_tick
+        _restarted = _last_tick = now
+        _timer = operandi.every(TICK, _tick, "Octane Sync",
+                                kit=_kit.id if _kit else "octane_bridge")
+    old.stop()      # a tick of it that still comes runs nothing
+    _log("no live tick for %.1f s: the timer was replaced" % stalled)
+    return True
 
 
 def _show_idle():
@@ -133,6 +207,23 @@ def _panel_follow():
 
 
 def _tick():
+    global _last_tick
+    import time
+    _last_tick = time.time()
+    try:
+        _tick_once()
+    except BaseException as e:      # never lose the timer to one tick
+        _log("tick failed:\n" + _traceback())
+        if isinstance(e, KeyboardInterrupt):
+            raise
+
+
+def _traceback():
+    import traceback
+    return traceback.format_exc()
+
+
+def _tick_once():
     global _job
     if _job is not None:
         try:
@@ -157,9 +248,10 @@ def _tick():
         _write_view()
     except Exception as e:          # keep the timer; say what went wrong once
         msg = "Octane: %s" % e
-        if _live.note != msg:
+        if _live is not None and _live.note != msg:
             _live.note = msg
             print(msg)
+            _log(msg + "\n" + _traceback())
             _show_status()
 
 
@@ -176,8 +268,8 @@ def live(on="true"):
             _load_settings(link)
             _since_gen = link.resend() or link.exchange.gen
             _send_comps(link)
-            _timer = operandi.every(TICK, _tick, "Octane Sync",
-                                    kit=_kit.id if _kit else "octane_bridge")
+            _start_timer()
+            _log("live link on")
         print("Octane: live link on, bridge folder %s" % link.exchange.root)
     else:
         stop()
@@ -438,6 +530,36 @@ _clay = "normal"
 _white = [1.0, 1.0, 1.0]     # the white balance last picked
 
 
+_pass_panel = {"names": None, "index": None}   # what the Passes panel last showed
+
+
+def _sync_pass_panel(passes):
+    """The Render Passes panel's Show Pass list: Octane's passes (the ones
+    an LXO turned on too), the shown one chosen; picking another there
+    shows it. Older Operandi builds without panel_choices skip it."""
+    import operandi
+    choices = getattr(operandi, "panel_choices", None)
+    if choices is None:
+        return
+    names = [p["name"] for p in passes]
+    panel = "octane_bridge.passes"
+    if names != _pass_panel["names"]:
+        choices(panel, "shown", names)
+        _pass_panel["names"] = names
+        _pass_panel["index"] = None
+    picked = operandi.panel_get(panel, "shown")
+    if _pass_panel["index"] is not None and picked != _pass_panel["index"] \
+            and isinstance(picked, int) and 0 <= picked < len(names):
+        _pass_panel["index"] = picked
+        if names[picked] != _shown_pass:
+            showPass(names[picked])
+        return
+    shown = names.index(_shown_pass) if _shown_pass in names else 0
+    if shown != _pass_panel["index"]:
+        operandi.panel_set(panel, "shown", shown)
+        _pass_panel["index"] = shown
+
+
 def _write_view():
     """The render view's info file (status plus the kit's state) and its
     Pass list. Must never break the caller."""
@@ -448,6 +570,10 @@ def _write_view():
         root = _live.exchange.root
         passes, _ = _passes(_live)
         viewtools.write_passes(root, passes)
+        try:
+            _sync_pass_panel(passes)
+        except Exception:
+            pass
         status = _live.exchange.status()
         viewtools.write_display(root, viewtools.frame_current(
             status, _timer is not None, _live.exchange.service_alive(), _since_gen), status)
@@ -514,23 +640,56 @@ def pick(mode="object", x=None, y=None):
         link.send({"op": "whitebalance", "rgb": _white})
         print("Octane: white balance %.2f %.2f %.2f" % tuple(_white))
         return
-    snap = link.scene.snapshot()
-    if link.follow:
-        from .live import follow_view
-        follow_view(snap, link.view())
+    snap = _pick_snapshot(link)
     cam = snap.get("camera")
     if not cam or not cam.get("world"):
         raise operandi.CommandError("No camera to pick through")
-    ids = [m["id"] for m in snap.get("meshes") or [] if m.get("visible", True)]
-    from .live import merge_geometry
-    merge_geometry(snap, link.scene.snapshot(geometry=ids) if ids else {})
+    meshes = snap.get("meshes") or []
+    missing = link.picker.missing(meshes)
+    if missing:
+        # shapes the live link hasn't read (it is off): once, on this turn
+        from .live import merge_geometry
+        link.picker.keep(merge_geometry(snap, link.scene.snapshot(geometry=missing)))
     origin, direction = viewtools.camera_ray(cam, snap.get("render") or {}, u, v)
-    hit = viewtools.pick(snap.get("meshes") or [], origin, direction)
+    kit_id = _kit.id if _kit else "octane_bridge"
+
+    def search():
+        # off Operandi's turn: a big scene mustn't stop the app
+        try:
+            hit = link.picker.pick(meshes, origin, direction)
+        except Exception:
+            _log("pick failed:\n" + _traceback())
+            return
+        operandi.post(lambda: _picked(link, mode, cam, origin, direction, hit),
+                      "Octane Pick", kit=kit_id)
+    import threading
+    threading.Thread(target=search, name="octane-kit-pick", daemon=True).start()
+
+
+def _pick_snapshot(link):
+    """The scene as the live link last read it, through the view's eye
+    now; a fresh snapshot when the link hasn't read one."""
+    from .live import follow_view
+    if link.full is not None:
+        snap = dict(link.full, camera=dict(link.full.get("camera") or {}),
+                    render=dict(link.full.get("render") or {}))
+    else:
+        snap = link.scene.snapshot()
+    if link.follow:
+        follow_view(snap, link.view())
+    return snap
+
+
+def _picked(link, mode, cam, origin, direction, hit):
+    """A pick's answer, on Operandi's turn."""
+    import operandi
+    from . import viewtools
     if hit is None:
         print("Octane: nothing there")
         return
     if mode == "focus":
         link.focus = viewtools.focus_depth(cam, origin, direction, hit["depth"])
+        link.refresh()
         print("Octane: focus %.3f m (%s)" % (link.focus, hit["name"]))
         return
     operandi.run("select.item", item=hit["id"])

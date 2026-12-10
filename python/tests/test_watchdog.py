@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Leonard Billeke
+"""The live timer's watchdog and the kit's log file."""
+import os
+import sys
+import tempfile
+import types
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+
+class FakeTimer:
+    def __init__(self):
+        self.stopped = False
+
+    def stop(self):
+        self.stopped = True
+
+
+class WatchdogTest(unittest.TestCase):
+    def setUp(self):
+        self.timers = []
+        fake = types.ModuleType("operandi")
+        fake.CommandError = type("CommandError", (Exception,), {})
+
+        def every(seconds, fn, label="Kit", kit=None):
+            t = FakeTimer()
+            self.timers.append(t)
+            return t
+        fake.every = every
+        self._old = sys.modules.get("operandi")
+        sys.modules["operandi"] = fake
+        import octane_bridge as kit
+        from octane_bridge import Exchange, Live
+        self.kit = kit
+        self.tmp = tempfile.TemporaryDirectory()
+        kit._live = Live(None, Exchange(self.tmp.name))
+        kit._timer = FakeTimer()
+        kit._restarted = 0.0
+
+    def tearDown(self):
+        self.kit._timer = None
+        self.kit._live = None
+        if self._old is None:
+            sys.modules.pop("operandi", None)
+        else:
+            sys.modules["operandi"] = self._old
+        self.tmp.cleanup()
+
+    def log(self):
+        path = os.path.join(self.tmp.name, self.kit.LOG_NAME)
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_a_stalled_timer_is_replaced_once(self):
+        kit = self.kit
+        old = kit._timer
+        kit._last_tick = 1000.0
+        self.assertFalse(kit._check_timer(1000.0 + kit.STALL - 1))
+        self.assertTrue(kit._check_timer(1000.0 + kit.STALL + 1))
+        self.assertTrue(old.stopped)
+        self.assertIs(kit._timer, self.timers[0])
+        self.assertIn("timer was replaced", self.log())
+        # still no tick: not again before RESTART_AGAIN
+        self.assertFalse(kit._check_timer(1000.0 + kit.STALL + 2 * kit.STALL))
+        self.assertTrue(kit._check_timer(1000.0 + kit.STALL + 1 + kit.RESTART_AGAIN))
+        self.assertEqual(len(self.timers), 2)
+
+    def test_no_timer_after_the_link_went_off(self):
+        kit = self.kit
+        kit.stop()
+        kit._last_tick = 0.0
+        self.assertFalse(kit._check_timer(1e9))
+        self.assertEqual(self.timers, [])
+
+    def test_a_failing_tick_keeps_the_timer_and_logs(self):
+        kit = self.kit
+
+        def broken():
+            raise RuntimeError("scene went away")
+        kit._live.tick = broken
+        kit._live.exchange.service_alive = lambda: True
+        kit._tick()
+        kit._tick()     # the same error is logged once
+        self.assertEqual(kit._live.note, "Octane: scene went away")
+        self.assertEqual(self.log().count("Octane: scene went away"), 1)
+        self.assertIn("RuntimeError", self.log())
+        self.assertIsNotNone(kit._timer)
+
+
+if __name__ == "__main__":
+    unittest.main()
