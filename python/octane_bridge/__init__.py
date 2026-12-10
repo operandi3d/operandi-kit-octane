@@ -16,12 +16,40 @@ from .sync import Sync
 __all__ = ["Exchange", "Live", "Sync", "default_dir"]
 
 TICK = 0.1          # seconds between live ticks (the camera follows the view)
+# A live timer whose ticks stopped coming for this long is replaced
+# (Leo, 2026-12-10: after an error Octane stopped following until he
+# reconnected). Again at most every RESTART_AGAIN seconds.
+STALL = 5.0
+RESTART_AGAIN = 30.0
+LOG_NAME = "kit.log"      # in the bridge folder, next to the service's journal
+LOG_MAX = 1 << 20         # bytes; the older half goes to kit.log.1
 
 _kit = None
 _live = None
 _timer = None
 _job = None         # a RenderJob while an animation renders
 _selftest = None    # (gen, sent at) while a self test waits for Octane
+_last_tick = 0.0    # time.time() of the last tick that ran
+_restarted = 0.0    # when the watchdog last replaced the timer
+_watchdog = None    # the watchdog thread while the live link is on
+_timer_lock = __import__("threading").Lock()    # stop() against the watchdog
+
+
+def _log(text):
+    """One line in the bridge folder's kit.log. Must never break the caller."""
+    import os
+    import time
+    try:
+        root = _live.exchange.root if _live is not None else default_dir()
+        path = os.path.join(root, LOG_NAME)
+        if os.path.exists(path) and os.path.getsize(path) > LOG_MAX:
+            os.replace(path, path + ".1")
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+        with open(path, "a", encoding="utf-8") as f:
+            for line in str(text).rstrip().splitlines() or [""]:
+                f.write("%s %s\n" % (stamp, line))
+    except Exception:
+        pass
 
 
 class _Scene:
@@ -102,10 +130,56 @@ def start(kit):
 
 def stop():
     global _timer
-    if _timer is not None:
-        _timer.stop()
-        _timer = None
+    with _timer_lock:
+        timer, _timer = _timer, None
+    if timer is not None:
+        timer.stop()
+        _log("live link off")
     _show_idle()
+
+
+def _start_timer():
+    """The live timer, and the watchdog that replaces it when its ticks
+    stop coming (a job Operandi lost: the timer then waits forever)."""
+    global _timer, _last_tick, _watchdog
+    import operandi
+    import threading
+    import time
+    _last_tick = time.time()
+    _timer = operandi.every(TICK, _tick, "Octane Sync",
+                            kit=_kit.id if _kit else "octane_bridge")
+    if _watchdog is None or not _watchdog.is_alive():
+        _watchdog = threading.Thread(target=_watch, name="octane-kit-watchdog", daemon=True)
+        _watchdog.start()
+
+
+def _watch():
+    import time
+    while _timer is not None:
+        time.sleep(1.0)
+        try:
+            _check_timer(time.time())
+        except Exception:
+            _log("watchdog failed:\n" + _traceback())
+
+
+def _check_timer(now):
+    """Replaces a live timer whose last tick is more than STALL seconds
+    old; returns whether it did. Runs on the watchdog thread: every() and
+    a timer's stop() may be called from any thread."""
+    global _timer, _restarted, _last_tick
+    import operandi
+    with _timer_lock:
+        old = _timer
+        if old is None or now - _last_tick < STALL or now - _restarted < RESTART_AGAIN:
+            return False
+        stalled = now - _last_tick
+        _restarted = _last_tick = now
+        _timer = operandi.every(TICK, _tick, "Octane Sync",
+                                kit=_kit.id if _kit else "octane_bridge")
+    old.stop()      # a tick of it that still comes runs nothing
+    _log("no live tick for %.1f s: the timer was replaced" % stalled)
+    return True
 
 
 def _show_idle():
@@ -133,6 +207,23 @@ def _panel_follow():
 
 
 def _tick():
+    global _last_tick
+    import time
+    _last_tick = time.time()
+    try:
+        _tick_once()
+    except BaseException as e:      # never lose the timer to one tick
+        _log("tick failed:\n" + _traceback())
+        if isinstance(e, KeyboardInterrupt):
+            raise
+
+
+def _traceback():
+    import traceback
+    return traceback.format_exc()
+
+
+def _tick_once():
     global _job
     if _job is not None:
         try:
@@ -157,9 +248,10 @@ def _tick():
         _write_view()
     except Exception as e:          # keep the timer; say what went wrong once
         msg = "Octane: %s" % e
-        if _live.note != msg:
+        if _live is not None and _live.note != msg:
             _live.note = msg
             print(msg)
+            _log(msg + "\n" + _traceback())
             _show_status()
 
 
@@ -176,8 +268,8 @@ def live(on="true"):
             _load_settings(link)
             _since_gen = link.resend() or link.exchange.gen
             _send_comps(link)
-            _timer = operandi.every(TICK, _tick, "Octane Sync",
-                                    kit=_kit.id if _kit else "octane_bridge")
+            _start_timer()
+            _log("live link on")
         print("Octane: live link on, bridge folder %s" % link.exchange.root)
     else:
         stop()
