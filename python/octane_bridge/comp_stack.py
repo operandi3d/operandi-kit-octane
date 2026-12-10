@@ -1,0 +1,181 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Leonard Billeke
+"""The compositor as a layer stack, like After Effects: the file
+Operandi's stack view draws (`stack` in the kit's "compositor" view,
+docs/KITS.md "Stack views") and the changes it sends back
+(octane_bridge.compStack).
+
+Comps are tabs. A row per layer, top first: eye, solo, name, mode,
+opacity, track matte; its effects and masks fold open under it. Right of
+the columns, each layer has its bar in the scene's time range (the frames
+it is on) and the frames of its keys.
+"""
+import json
+import os
+
+from . import comp_masks, comp_time, compositor
+
+COLUMNS = [
+    {"key": "on", "label": "", "kind": "check", "width": 22},
+    {"key": "solo", "label": "S", "kind": "check", "width": 22},
+    {"key": "name", "label": "Layer", "kind": "label", "width": 170},
+    {"key": "mode", "label": "Mode", "kind": "choice", "width": 110},
+    {"key": "opacity", "label": "Opacity", "kind": "number", "width": 66,
+     "min": 0, "max": 100, "suffix": "%", "decimals": 0},
+    {"key": "matte", "label": "Track Matte", "kind": "choice", "width": 120},
+]
+NO_MATTE = "None"
+
+
+def build(comps, index, selected, closed, time, key_frames=None):
+    """The stack file as a dict. index: the comp shown; selected: the id
+    of the chosen row; closed: ids of folded layers; time: {start, end,
+    now} in frames; key_frames: {layer id: [frames]}."""
+    out = {"command": "octane_bridge.compStack", "columns": COLUMNS, "rows": [],
+           "tabs": [{"id": c["id"], "label": c["name"]} for c in comps],
+           "empty": "No comps yet: New Comp starts one."}
+    if time:
+        out["time"] = time
+    if not comps:
+        return out
+    c = comps[max(0, min(len(comps) - 1, index))]
+    out["tab"] = c["id"]
+    layers = c["layers"]
+    if not layers:
+        out["empty"] = "Comp %s has no layers: Add Layer puts one on top." % c["name"]
+    mattes = comp_masks.mattes_of(layers)
+    names = {l["id"]: compositor.layer_text(0, l, detail=False)[2:] for l in layers}
+    for layer in reversed(layers):
+        out["rows"].extend(_layer_rows(layer, layers, names, mattes, selected, closed, time,
+                                       (key_frames or {}).get(layer["id"], [])))
+    return out
+
+
+def _layer_rows(layer, layers, names, mattes, selected, closed, time, keys):
+    source = layer["kind"] in compositor.SOURCES
+    kids = list(layer.get("effects") or ()) + list(layer.get("masks") or ())
+    cells = {"on": bool(layer.get("on", True)), "name": names[layer["id"]]}
+    if source:
+        cells["solo"] = bool(layer.get("solo"))
+        cells["mode"] = {"value": layer.get("blend", "Normal"), "choices": compositor.blend_names()}
+        cells["opacity"] = round(layer.get("opacity", 1.0) * 100.0, 1)
+        m = layer.get("matte")
+        others = [names[l["id"]] for l in layers if l["id"] != layer["id"]]
+        cells["matte"] = {"value": names.get(m["layer"], NO_MATTE) if m else NO_MATTE,
+                          "choices": [NO_MATTE] + others}
+    row = {"id": layer["id"], "depth": 0, "cells": cells, "selected": layer["id"] == selected,
+           "dim": not layer.get("on", True) or layer["id"] in mattes, "keys": keys}
+    if layer["id"] in mattes:
+        row["note"] = "matte of " + ", ".join(names.get(i, i) for i in mattes[layer["id"]])
+    if kids:
+        row["open"] = layer["id"] not in closed
+    if time:
+        start = layer.get("start", time["start"])
+        end = layer.get("end", time["end"])
+        row["bar"] = [start, end]
+    rows = [row]
+    for e in layer.get("effects") or ():
+        cells = {"on": bool(e.get("on", True)), "name": "fx " + compositor.layer_text(0, e, detail=False)[2:]}
+        rows.append({"id": e["id"], "depth": 1, "cells": cells, "fixed": True,
+                     "selected": e["id"] == selected, "dim": not e.get("on", True)})
+    for m in layer.get("masks") or ():
+        cells = {"on": bool(m.get("on", True)), "name": "mask " + comp_masks.describe(m),
+                 "mode": {"value": m["mode"].title(), "choices": [x.title() for x in comp_masks.MASK_MODES]},
+                 "opacity": round(m.get("opacity", 1.0) * 100.0, 1)}
+        rows.append({"id": m["id"], "depth": 1, "cells": cells, "fixed": True,
+                     "selected": m["id"] == selected, "dim": not m.get("on", True)})
+    return rows
+
+
+def find(comps, row_id):
+    """(comp, layer, child or None) for a row id; None when it's gone."""
+    for c in comps:
+        for layer in c["layers"]:
+            if layer["id"] == row_id:
+                return c, layer, None
+            for child in list(layer.get("effects") or ()) + list(layer.get("masks") or ()):
+                if child["id"] == row_id:
+                    return c, layer, child
+    return None
+
+
+def set_value(comps, row_id, key, value):
+    """A cell changed in the stack. Returns the layer (for keys)."""
+    found = find(comps, row_id)
+    if found is None:
+        raise ValueError("no row %s" % row_id)
+    _, layer, child = found
+    target = child if child is not None else layer
+    if key in ("on", "solo"):
+        target[key] = str(value).lower() in ("1", "true", "on", "yes")
+    elif key == "opacity":
+        target["opacity"] = max(0.0, min(1.0, float(value) / 100.0))
+    elif key == "mode" and child is None:
+        compositor.update_layer(layer, blend=value)
+    elif key == "mode":
+        comp_masks.update_mask(child, mode=value)
+    elif key == "matte" and child is None:
+        layers = found[0]["layers"]
+        names = {compositor.layer_text(0, l, detail=False)[2:]: i for i, l in enumerate(layers)}
+        i = layers.index(layer)
+        comp_masks.set_matte(layers, i, None if value == NO_MATTE else names.get(value), "alpha")
+    else:
+        raise ValueError("%s can't be set here" % key)
+    return layer
+
+
+def move(comps, row_id, to, place):
+    """A layer dragged onto another layer's row: above or below it in the
+    stack (top first, so above = a higher index)."""
+    a, b = find(comps, row_id), find(comps, to)
+    if a is None or b is None or a[2] is not None or a[0] is not b[0]:
+        return False
+    layers = a[0]["layers"]
+    layers.remove(a[1])
+    i = layers.index(b[1]) + (1 if place == "above" else 0)
+    layers.insert(i, a[1])
+    return True
+
+
+def solo_applied(comps):
+    """Comps as Octane gets them: with a solo layer in a comp, the layers
+    that blend and aren't solo are off."""
+    out = []
+    for c in comps:
+        solo = any(l.get("solo") for l in c["layers"] if l["kind"] in compositor.SOURCES)
+        if not solo:
+            out.append(c)
+            continue
+        c = dict(c, layers=[dict(l) for l in c["layers"]])
+        for l in c["layers"]:
+            if l["kind"] in compositor.SOURCES and not l.get("solo"):
+                l["on"] = False
+        out.append(c)
+    return out
+
+
+def write(folder, stack):
+    """ui/comp_stack.json, only when it changed; True when written."""
+    path = os.path.join(folder, "comp_stack.json")
+    text = json.dumps(stack, sort_keys=True)
+    try:
+        with open(path) as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    return True
+
+
+def time_of(info):
+    """The scene's range and current frame from the snapshot's time."""
+    fps = float(info.get("fps") or 24.0)
+    start = int(round(float(info.get("start", 0.0)) * fps))
+    end = int(round(float(info.get("end", 0.0)) * fps))
+    now = int(round(float(info.get("current") or 0.0) * fps))
+    return {"start": start, "end": max(end, start + 1), "now": now}

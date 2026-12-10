@@ -253,6 +253,8 @@ def _tick_once():
         _live.tick()
         if _comps and comp_time.timed(_comps):
             _send_comps(_live, quiet=True)
+        if _comps is not None:
+            _write_comp_stack()
         _write_view()
     except Exception as e:          # keep the timer; say what went wrong once
         msg = "Octane: %s" % e
@@ -1186,7 +1188,8 @@ def _send_comps(link, quiet=False):
     """The comps as they are at the current time (comp_time.py): keyed
     values and layer ranges applied. Sends only what changed since the
     last send; quiet leaves out the note on missing passes."""
-    comps = _load_comps()
+    from . import comp_stack
+    comps = comp_stack.solo_applied(_load_comps())
     passes, _ = _passes(link)
     if comp_time.timed(comps):
         frame, now = _comp_now()
@@ -1285,11 +1288,75 @@ def _load_layer_types():
         pass
 
 
+_comp_view = {"selected": None, "closed": set()}
+
+
+def _write_comp_stack():
+    """ui/comp_stack.json for the Compositor view (comp_stack.py)."""
+    from . import comp_stack, viewtools
+    try:
+        info = (_need_live().scene.snapshot() or {}).get("time") or {}
+    except Exception:
+        info = {}
+    stack = comp_stack.build(_comps or [], _comp_index, _comp_view["selected"], _comp_view["closed"],
+                             comp_stack.time_of(info))
+    comp_stack.write(viewtools.ui_dir(_need_live().exchange.root), stack)
+
+
+def compStack(action=None, id=None, key=None, value=None, to=None, place=None,
+              start=None, end=None, **rest):
+    """What the Compositor view's stack sends (comp_stack.py): tab, select,
+    open, set (a cell), move (a layer onto another's row), range (a bar
+    dragged), key (a key dragged)."""
+    global _comp_index
+    import operandi
+    from . import comp_stack
+    comps = _load_comps()
+    try:
+        if action == "tab":
+            ids = [c["id"] for c in comps]
+            if id in ids:
+                _comp_index = ids.index(id)
+        elif action == "select":
+            _comp_view["selected"] = id
+            found = comp_stack.find(comps, id)
+            if found is not None:
+                _comp_index = comps.index(found[0])
+                _set_panel_layer(found[0]["layers"].index(found[1]))
+        elif action == "open":
+            (_comp_view["closed"].discard if _flag(value) else _comp_view["closed"].add)(id)
+        elif action == "set":
+            layer = comp_stack.set_value(comps, id, key, value)
+            if key in ("opacity", "on"):
+                _key_changed(layer, {key: layer[key]})
+        elif action == "move":
+            comp_stack.move(comps, id, to, place)
+        elif action == "range":
+            found = comp_stack.find(comps, id)
+            if found is None or found[2] is not None:
+                raise ValueError("only a layer has a bar")
+            comp_time.set_range(found[1], start, end)
+        elif action == "key":
+            raise ValueError("moving keys here comes later: move them in the Dope Sheet (Graph)")
+        else:
+            raise ValueError("compStack action: tab, select, open, set, move, range or key")
+    except ValueError as e:
+        raise operandi.CommandError(str(e))
+    if action in ("set", "move", "range"):
+        _changed()
+    else:
+        _comp_status()
+
+
 def _comp_status():
     import operandi
     panel_set = getattr(operandi, "panel_set", None)
     if panel_set is None:
         return
+    try:
+        _write_comp_stack()
+    except Exception:
+        pass
     try:
         panel_set("octane_bridge.comp", "status", "\n".join(compositor.describe(_comps or [], _comp_index)))
         panel_set("octane_bridge.comp", "comp", _comp_index + 1)
