@@ -234,6 +234,16 @@ class CryptomatteTest(unittest.TestCase):
         self.assertIn("◈ Table (mesh)", rows["c1l3"]["note"])
         self.assertIn("clearmattes", [e.get("action") for e in comp_menu.layer_menu(layer, ())])
 
+    def test_a_solo_matte_layer_shows_itself(self):
+        c = comps()                                          # c1l3 is c1l2's matte
+        def shown(cs):
+            op, _ = compositor.comps_op(comp_stack.solo_applied(cs), [{"name": "Beauty", "id": 0},
+                                                                      {"name": "Diffuse", "id": 4}])
+            return {e["id"]: e["on"] for e in op["comps"][0]["layers"]}
+        self.assertFalse(shown(c)["c1l3"])                   # hidden, as in AE
+        c[0]["layers"][2]["solo"] = True
+        self.assertTrue(shown(c)["c1l3"])                    # solo: look at the matte
+
     def test_the_pick_whip_sets_the_track_matte_and_keeps_its_mode(self):
         c = comps()                                          # c1l2 uses c1l3 as a luma matte
         comp_stack.whip(c, "c1l2", "matte", "c1l1")

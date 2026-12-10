@@ -277,7 +277,10 @@ def track_mattes(elems, layers):
                        "affectOcclusionOnly": False}, "children": [src]}
         e["children"] = [tm] + (e.get("children") or [])
         hide.add(m["layer"])
-    for i in hide:
+    solo = {layer["id"] for layer in layers if layer.get("solo")}
+    for i in hide - solo:
+        # a solo matte layer shows itself: how to look at a matte, as AE's
+        # solo does
         by_id[i]["on"] = False
     return hide
 

@@ -1566,6 +1566,13 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         _comp_view["selected"] = matte["id"]
     elif action == "whip":
         comp_stack.whip(comps, id, key, to)
+    elif action == "cryptopass":
+        # Octane's Cryptomatte pass in the render view: every name in its
+        # own colour, as AE's Cryptomatte shows them
+        if not comp_masks.is_crypto(target):
+            raise ValueError("only a Cryptomatte layer or mask has a pass")
+        _need_live().send({"op": "display", "id": comp_masks.crypto_type(target)})
+        return False
     elif action == "clearmattes":
         if not comp_masks.is_crypto(target):
             raise ValueError("only a Cryptomatte layer or mask has mattes")
