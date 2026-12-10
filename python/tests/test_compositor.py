@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from octane_bridge import compositor  # noqa: E402
+from octane_bridge import comp_time, compositor  # noqa: E402
 
 PASSES = [{"id": 0, "name": "Beauty"}, {"id": 3, "name": "Diffuse"}, {"id": 7, "name": "Reflection"}]
 
@@ -107,6 +107,9 @@ class CompCommandsTest(unittest.TestCase):
         kit._live = Live(None, Exchange(self.tmp.name))
         kit._comps = None
         kit._comp_index = 0
+        kit._comp_sent[0] = None
+        kit._comp_holder[0] = None
+        kit._comp_panel["names"] = None
         with open(os.path.join(kit._live.exchange.out, "aovs.json"), "w") as f:
             json.dump({"passes": PASSES, "display": 0}, f)
 
@@ -158,6 +161,121 @@ class CompCommandsTest(unittest.TestCase):
             self.kit.compLayer("add")
         self.kit.comp("types")
         self.assertEqual(self.sent()[-1], {"op": "complayertypes"})
+
+
+class CompTimeTest(unittest.TestCase):
+    def comps(self):
+        comps = []
+        compositor.new_comp(comps, "Main")
+        compositor.new_layer(comps[0], "pass", "Diffuse", opacity=1.0)
+        compositor.new_layer(comps[0], "brightness", amount=0.5)
+        return comps
+
+    def test_keys_and_ranges_at_a_frame(self):
+        comps = self.comps()
+        a, b = comps[0]["layers"]
+        a["keys"] = ["opacity"]
+        comp_time.set_range(b, "10", "20")
+        self.assertTrue(comp_time.timed(comps))
+        at = comp_time.at_time(comps, 5, {"c1l1_opacity": 0.25})
+        self.assertEqual(at[0]["layers"][0]["opacity"], 0.25)
+        self.assertFalse(at[0]["layers"][1]["on"])          # before its range
+        self.assertTrue(comp_time.at_time(comps, 15, {})[0]["layers"][1]["on"])
+        self.assertEqual(comps[0]["layers"][0]["opacity"], 1.0)   # the stored comps stay
+        comp_time.set_range(b, "", None)
+        self.assertEqual((b.get("start"), b["end"]), (None, 20.0))
+        self.assertIn("[..20]", compositor.layer_text(1, b))
+        self.assertNotIn("[", compositor.comps_op(comps, PASSES)[0]["comps"][0]["layers"][1]["name"])
+
+    def test_the_anim_query_answer(self):
+        answer = {"frame": 12, "channels": [
+            {"channel": "7:c1l1_opacity", "now": 0.4, "values": {"0": 0.0, "24": 1.0}},
+            {"channel": "8:pos.X", "now": 3.0, "values": {}}]}
+        frame, now, at = comp_time.read_query(answer, 7)
+        self.assertEqual((frame, now), (12, {"c1l1_opacity": 0.4}))
+        self.assertEqual(comp_time.values_at(at, 24), {"c1l1_opacity": 1.0})
+        self.assertEqual(comp_time.read_query(None, 7), (None, {}, {}))
+
+
+class CompKeysTest(CompCommandsTest):
+    """Keys on a layer's values: user channels on the Octane Compositor
+    item, read back at the current time."""
+
+    def setUp(self):
+        super().setUp()
+        fake = sys.modules["operandi"]
+        self.lines = []
+        self.items = [{"id": 1, "name": "Camera", "selected": False}]
+        self.tags = {}
+        self.now = {}
+        self.frame = 0
+
+        def run(command, check=True, **args):
+            self.lines.append((command, args))
+            if command == "item.create":
+                self.items.append({"id": 9, "name": "Octane Compositor", "selected": True})
+            return True
+
+        def items(tag=None, value=None):
+            if tag is None:
+                return list(self.items)
+            return [i for i in self.items if (i["id"], tag) in self.tags]
+
+        def query(command, **args):
+            self.assertEqual(command, "operandi.anim.query")
+            chans = [{"channel": "%s:%s" % (args["item"], k), "now": v, "values": {}}
+                     for k, v in self.now.items()]
+            return {"frame": self.frame, "channels": chans}
+
+        fake.run = run
+        fake.panel_choices = lambda panel, key, names: None
+        fake.items = items
+        fake.query = query
+        fake.set_tag = lambda item, kind, value: self.tags.__setitem__((item, kind), value)
+        fake.set_key = lambda item, *names: self.lines.append(("key", {"item": item, "names": names}))
+
+    def test_a_keyed_value_follows_operandi_time(self):
+        kit = self.kit
+        kit.comp("new")
+        kit.compLayer("key", layer="1", value="0")
+        added = [a for c, a in self.lines if c == "operandi.rig.userChannelAdd"]
+        self.assertEqual(added, [{"item": 9, "name": "c1l1_opacity", "type": "float",
+                                  "default": 1.0, "min": 0.0, "max": 1.0}])
+        self.assertIn(("key", {"item": 9, "names": ("c1l1_opacity",)}), self.lines)
+        self.assertEqual(kit._comps[0]["layers"][0]["keys"], ["opacity"])
+        # time moves: the tick sends the comps with the value now
+        self.now = {"c1l1_opacity": 0.3}
+        kit._send_comps(kit._live, quiet=True)
+        last = [o for o in self.sent() if o["op"] == "comps"][-1]
+        self.assertEqual(last["comps"][0]["layers"][0]["opacity"], 0.3)
+        count = len(self.sent())
+        kit._send_comps(kit._live, quiet=True)            # nothing changed: nothing sent
+        self.assertEqual(len(self.sent()), count)
+        # a change in the panel keys it at the current time
+        kit.compLayer("update", layer="1", opacity="80")
+        self.assertIn(("operandi.rig.userChannelSet", {"item": 9, "name": "c1l1_opacity", "value": 0.8}),
+                      self.lines)
+        # removing the keys keeps the value now
+        kit.compLayer("unkey", layer="1", value="opacity")
+        self.assertNotIn("keys", kit._comps[0]["layers"][0])
+        self.assertEqual(kit._comps[0]["layers"][0]["opacity"], 0.3)
+        self.assertIn(("operandi.rig.userChannelRemove", {"item": 9, "name": "c1l1_opacity"}),
+                      [(c, a) for c, a in self.lines])
+
+    def test_a_layer_range_and_the_pass_drop_down(self):
+        kit = self.kit
+        kit._sync_comp_panel(PASSES)
+        kit.comp("new")
+        kit.compLayer("add", kind="0", renderPass="2")     # the drop-down's index
+        self.assertEqual(kit._comps[0]["layers"][1]["pass"], "Reflection")
+        kit.compLayer("range", layer="2", start="10", end="")
+        self.frame = 4
+        kit._send_comps(kit._live, quiet=True)
+        last = [o for o in self.sent() if o["op"] == "comps"][-1]
+        self.assertFalse(last["comps"][0]["layers"][1]["on"])
+        kit.comp("timeline")
+        self.assertIn(("select.item", {"item": 9}), self.lines)
+        self.assertIn(("layout.window", {"hash": "graphEditor"}), self.lines)
 
 
 if __name__ == "__main__":

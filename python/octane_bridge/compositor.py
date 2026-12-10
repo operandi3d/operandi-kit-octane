@@ -112,7 +112,7 @@ def describe(comps, comp_index=None):
     return lines
 
 
-def layer_text(i, layer):
+def layer_text(i, layer, detail=True):
     label = dict((k[0], k[1]) for k in KINDS)[layer["kind"]]
     if layer["kind"] == "pass":
         text = "%d %s, %s %d%%" % (i + 1, layer["pass"], layer["blend"], round(layer["opacity"] * 100))
@@ -120,7 +120,11 @@ def layer_text(i, layer):
         text = "%d %s" % (i + 1, label)
     else:
         text = "%d %s %g" % (i + 1, label, layer["amount"])
-    return text + ("" if layer.get("on", True) else " (off)")
+    text += "" if layer.get("on", True) else " (off)"
+    if not detail:
+        return text
+    from .comp_time import keys_text, range_text
+    return text + range_text(layer) + keys_text(layer)
 
 
 def _pass_id(passes, name):
@@ -141,7 +145,7 @@ def comps_op(comps, passes):
         layers = []
         for layer in c["layers"]:
             kind = _kind(layer["kind"])
-            e = {"id": layer["id"], "name": layer_text(0, layer)[2:], "nt": kind[2],
+            e = {"id": layer["id"], "name": layer_text(0, layer, detail=False)[2:], "nt": kind[2],
                  "on": layer.get("on", True), "pins": {}}
             if layer["kind"] == "pass":
                 pid = _pass_id(passes, layer["pass"])

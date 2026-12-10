@@ -171,14 +171,14 @@ description = "Checks in Octane that what the live link sent arrived: objects an
 [[python.command]]
 name = "comp"
 label = "Comp"
-description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes); comp is its number."
+description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes), timeline (selects the Octane Compositor item that holds the keys and opens the graph editor); comp is its number."
 args = ["action", "name", "comp"]
 
 [[python.command]]
 name = "compLayer"
 label = "Comp Layer"
-description = "A comp's layer: action:add (on top), update, remove, up, down; layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue; renderPass by name; blend; opacity in percent; amount for adjustments."
-args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "amount", "on"]
+description = "A comp's layer: action:add (on top), update, remove, up, down, key (keys value: opacity, amount or on, at the current time), unkey (removes that value's keys), range (start and end frames; empty for open); layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue; renderPass by name; blend; opacity in percent; amount for adjustments."
+args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "amount", "on", "value", "start", "end"]
 
 [[python.command]]
 name = "settings"
@@ -187,6 +187,13 @@ description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive
 args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "denoise", "post", "cutoff", "bloom", "glare", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "importance", "castPhotons", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "order", "maxTonemapInterval", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsampleOnCompletion", "minUpsampling", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "cryptoSeed", "infoMaxSamples", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
+
+# The compositor's keys (comp_time.py): user channels on this item, so
+# Operandi's timeline, dope sheet and graph editor show and edit them.
+[[item]]
+name = "compositor"
+label = "Octane Compositor"
+size = [0.05, 0.05, 0.05]
 
 [[menu]]
 path = "Octane/Start Octane"
@@ -1480,8 +1487,9 @@ section = "Layer"
 [[panel.field]]
 key = "renderPass"
 label = "Pass"
-kind = "text"
-default = "Beauty"
+kind = "choice"
+# Octane's passes (out/aovs.json), filled in by the kit (panel_choices)
+choices = ["Beauty"]
 section = "Layer"
 
 [[panel.field]]
@@ -1552,6 +1560,51 @@ label = "Layer Down"
 command = "octane_bridge.compLayer action:down"
 icon = "icons/pause.svg"
 section = "Layer"
+
+[[panel.field]]
+key = "value"
+label = "Value"
+kind = "choice"
+choices = ["opacity", "amount", "on"]
+section = "Timeline"
+
+[[panel.field]]
+key = "start"
+label = "From Frame"
+kind = "text"
+default = ""
+section = "Timeline"
+
+[[panel.field]]
+key = "end"
+label = "To Frame"
+kind = "text"
+default = ""
+section = "Timeline"
+
+[[panel.button]]
+label = "Key Value Now"
+command = "octane_bridge.compLayer action:key"
+icon = "icons/export.svg"
+section = "Timeline"
+
+[[panel.button]]
+label = "Remove Value's Keys"
+command = "octane_bridge.compLayer action:unkey"
+icon = "icons/plug_off.svg"
+section = "Timeline"
+
+[[panel.button]]
+label = "Set Layer Range"
+command = "octane_bridge.compLayer action:range"
+icon = "icons/sync.svg"
+section = "Timeline"
+
+[[panel.button]]
+label = "Show Keys (Graph Editor)"
+command = "octane_bridge.comp action:timeline"
+icon = "icons/fit.svg"
+section = "Timeline"
 
 [[view]]
 id = "render"

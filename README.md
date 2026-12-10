@@ -101,6 +101,19 @@ in a tag of the render camera. `octane_bridge.comp action:types` has
 Octane list the layer nodes and blend modes it has
 (`out/comp_layers.json`); the adjustment layers' and blend modes' names
 are provisional until checked against it. Needs the service 0.8.13.
+
+**Compositor over time.** A layer's opacity, amount and on/off can hold
+keys: pick the value in the panel's Timeline section and press Key Value
+Now. The keys are ordinary Operandi keys on user channels of an "Octane
+Compositor" item the kit adds to the scene (`c1l2_opacity` is comp 1,
+layer 2), so Operandi's timeline, dope sheet and graph editor show, move
+and undo them and they save with the scene; Show Keys selects that item
+and opens the graph editor. Changing a keyed value in the panel keys it
+at the current time; Remove Value's Keys drops them and keeps the value
+of the moment. From Frame / To Frame (Set Layer Range) give a layer its
+bar: outside it the layer is off. The live link sends the comps again as
+the time changes, and an animation render sends them for every frame.
+The Pass drop-down lists Octane's passes.
 Geometry is only read again for meshes whose revision changed. The picture
 is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
 the Octane Render view shows it (see below).
@@ -221,7 +234,8 @@ picker had no imager to work on).
 | `python/octane_bridge/textures.py` | finding image files (`path_map.json`), what's missing |
 | `python/octane_bridge/checkup.py` | the self test's report |
 | `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes, status line and the files it reads |
-| `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, environment) and where they are kept |
+| `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, passes, environment) and where they are kept |
+| `python/octane_bridge/comp_time.py` | the compositor over time: keyed layer values on user channels, layer ranges |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
 | `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset) |
@@ -325,10 +339,11 @@ channels (node graph, OSL projection XML).
   procedural textures instead (`shader_osl`).
 - **Shader Tree stacks** (a prototype in qkLiveBridge, off by default) and
   frames with their own time (made for another Modo kit).
-- **The compositor's own window** (timeline, masks, track mattes,
-  offline compositing): the comps are built and shown through the panel
-  and the render view; a layer editor of its own needs more from kit
-  views than they have.
+- **The compositor's own window** (masks, track mattes, offline
+  compositing, and a timeline drawn in the compositor itself): the comps
+  are built through the panel and their keys live in Operandi's own
+  timeline and graph editor (above); a drawn layer editor needs kit
+  widgets (Operandi's API 4), which kits can't declare yet.
 
 ## Needs Operandi
 

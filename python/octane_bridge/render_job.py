@@ -41,8 +41,13 @@ def format_of(path):
 
 
 class RenderJob:
-    def __init__(self, live, pattern, start=None, end=None, step=1, samples=None, fmt=None):
+    def __init__(self, live, pattern, start=None, end=None, step=1, samples=None, fmt=None,
+                 per_frame=None):
         self.live = live
+        # per_frame(frames) -> {frame: [ops]}: what else changes per frame
+        # (the compositor's keys), asked once when the job starts
+        self.per_frame = per_frame
+        self.frame_extra = {}
         self.pattern = pattern
         snap = live.scene.snapshot()
         self.info = snap.get("time") or {}
@@ -79,6 +84,8 @@ class RenderJob:
         snap = self.live.scene.snapshot()
         if snap.get("camera"):
             out.append(ops.camera_op(snap["camera"], snap.get("render", {})))
+        if self.per_frame is not None:
+            self.frame_extra = self.per_frame([int(round(t * self.fps)) for t in self.times]) or {}
         anim, _ = timeline.sample(self.live.scene, self.times, self.live.exchange, camera="always")
         if timeline.is_animated(anim):
             out.append({"op": "animate", "file": timeline.write(self.live.exchange, anim, "render.json")})
@@ -89,9 +96,10 @@ class RenderJob:
         frame = int(round(t * self.fps))
         path = frame_path(self.pattern, frame)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        return [{"op": "time", "t": t},
-                {"op": "saveimage", "when": "done", "id": "job-%d" % frame,
-                 "path": path, "fmt": self.fmt}]
+        return list(self.frame_extra.get(frame, ())) + [
+            {"op": "time", "t": t},
+            {"op": "saveimage", "when": "done", "id": "job-%d" % frame,
+             "path": path, "fmt": self.fmt}]
 
     def _saved(self):
         try:
@@ -118,7 +126,7 @@ class RenderJob:
             self.waiting_since = time.time()
             return True
         saved = self._saved()
-        want = self.frame_ops()[1]["id"]
+        want = self.frame_ops()[-1]["id"]
         if saved and saved.get("id") == want:
             if not saved.get("ok"):
                 return self.stop("Octane couldn't save %s: %s" % (saved.get("path"), saved.get("error")))
