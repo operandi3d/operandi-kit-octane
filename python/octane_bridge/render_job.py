@@ -36,14 +36,43 @@ def frame_path(pattern, frame):
     return pattern[:i] + str(int(frame)).zfill(len(run)) + pattern[i + len(run):]
 
 
+def pass_folder(pattern, name):
+    """The folder of one render pass beside the frames."""
+    safe = re.sub(r"[^\w\- ]", "_", str(name)).strip() or "pass"
+    return os.path.join(os.path.dirname(os.path.abspath(os.path.expanduser(pattern))), "passes", safe)
+
+
+def sort_passes(saved, names):
+    """Moves the pass files of one saved frame (service 0.8.37:
+    saved.json passFiles) into passes/<pass name>/, named like the
+    frame. Returns the new paths."""
+    out = []
+    frame = saved.get("path") or ""
+    for f in saved.get("passFiles") or ():
+        src = f.get("path")
+        if not src or not os.path.isfile(src):
+            continue
+        name = names.get(f.get("id")) or names.get(str(f.get("id"))) or str(f.get("id"))
+        folder = pass_folder(frame, name)
+        os.makedirs(folder, exist_ok=True)
+        dst = os.path.join(folder, os.path.basename(frame))
+        os.replace(src, dst)
+        out.append(dst)
+    return out
+
+
 def format_of(path):
     return FORMATS.get(os.path.splitext(path)[1].lower())
 
 
 class RenderJob:
     def __init__(self, live, pattern, start=None, end=None, step=1, samples=None, fmt=None,
-                 per_frame=None):
+                 per_frame=None, pass_names=None):
         self.live = live
+        # pass_names {pass id: name}: also every render pass, one folder
+        # per pass beside the frames (passes/<name>/<frame file>), as
+        # After Effects imports image sequences
+        self.pass_names = pass_names
         # per_frame(frames) -> {frame: [ops]}: what else changes per frame
         # (the compositor's keys), asked once when the job starts
         self.per_frame = per_frame
@@ -98,8 +127,9 @@ class RenderJob:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         return list(self.frame_extra.get(frame, ())) + [
             {"op": "time", "t": t},
-            {"op": "saveimage", "when": "done", "id": "job-%d" % frame,
-             "path": path, "fmt": self.fmt}]
+            dict({"op": "saveimage", "when": "done", "id": "job-%d" % frame,
+                  "path": path, "fmt": self.fmt},
+                 **({"layers": "DiscreteFiles"} if self.pass_names is not None else {}))]
 
     def _saved(self):
         try:
@@ -131,6 +161,8 @@ class RenderJob:
             if not saved.get("ok"):
                 return self.stop("Octane couldn't save %s: %s" % (saved.get("path"), saved.get("error")))
             self.saved.append(saved.get("path"))
+            if self.pass_names is not None:
+                sort_passes(saved, self.pass_names)
             self.index += 1
             if self.index >= len(self.times):
                 return self.stop(None)

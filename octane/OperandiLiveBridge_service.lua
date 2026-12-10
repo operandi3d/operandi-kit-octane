@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.36"
+SVC.VERSION = "0.8.37"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -4984,6 +4984,7 @@ local function doSave(op)
   local saved = ok and res
   if not saved then logError("save image: " .. tostring(res)) end
   local base = op.path:gsub("%.[^%./\\]+$", "")
+  local discrete = nil
   if saved and op.layers == "DiscreteFiles" and not S.offline then
     -- "Multi-Layer Discrete Files": one file per render pass beside the image,
     -- <name>_<pass>.<ext> (the beauty is the image itself)
@@ -4996,7 +4997,16 @@ local function doSave(op)
     end
     if #ex > 0 then
       local okP, errP = pcall(octane.render.saveRenderPasses3, dir, ex, fmt, {})
-      if not okP or errP == false then logError("render passes: " .. tostring(errP)) end
+      if not okP or errP == false then logError("render passes: " .. tostring(errP))
+      else
+        -- 0.8.37: which file holds which pass (the kit sorts them into
+        -- one folder per pass, for After Effects)
+        discrete = {}
+        local ext = op.path:match("(%.[^%./\\]+)$") or ""
+        for _, e in ipairs(ex) do
+          discrete[#discrete + 1] = { id = e.renderPassId, path = dir .. "/" .. e.exportName .. ext }
+        end
+      end
     end
   end
   if saved and op.deep then
@@ -5018,7 +5028,7 @@ local function doSave(op)
   end
   writeAtomic(OUT .. "/saved.json", octane.json.encode{
     id = op.id, path = op.path, ok = saved and true or false, error = (not ok) and tostring(res) or nil,
-    multiExr = multi,
+    multiExr = multi, passFiles = discrete,
     spp = st.beautySamplesPerPixel, maxSpp = st.beautyMaxSamplesPerPixel, time = os.time() })
 end
 

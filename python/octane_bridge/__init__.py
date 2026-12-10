@@ -535,13 +535,15 @@ def color(view=None, look=None, lut=None, strength="1", config=None):
     print("Octane: OCIO view %s, look %s, LUT %s" % (view or "(none)", look or "(none)", path or "(none)"))
 
 
-def renderAnimation(path=None, start=None, end=None, step="1", samples=None):
+def renderAnimation(path=None, start=None, end=None, step="1", samples=None, passes=None):
     """Renders frames start..end (seconds; the scene's range when left out)
     in Octane to files at path: a run of # takes the frame number
     (renders/shot.####.exr), else _#### goes before the extension; the
     extension picks the format (png, exr, tif, jpg); without path the
     panel's Animation Files. samples: per frame (the render's own when
-    left out). The live link pauses meanwhile."""
+    left out). passes:true also saves every render pass, in a folder per
+    pass beside the frames (passes/<pass>/), for After Effects. The live
+    link pauses meanwhile."""
     global _job
     import operandi
     from .render_job import RenderJob, format_of, frame_path
@@ -557,11 +559,45 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None):
     as_float = lambda v: None if v in (None, "") else float(v)
     _job = RenderJob(link, path, as_float(start), as_float(end), int(step or 1),
                      int(samples) if samples else None,
-                     per_frame=lambda frames: _comps_by_frame(link, frames))
+                     per_frame=lambda frames: _comps_by_frame(link, frames),
+                     pass_names=_pass_names(link) if _flag(passes or False) else None)
     if _timer is None:
         live("true")
     print("Octane: rendering %d frames to %s" % (len(_job.times), frame_path(path, 0)))
     _show_status()
+
+
+def _comps_for_ae(comps, path, start, end, step):
+    """comp action:ae: the description the After Effects Export kit reads
+    (comp_ae.py)."""
+    import operandi
+    from . import comp_ae, timeline
+    if not comps:
+        raise operandi.CommandError("No comps yet: comp action:new starts one")
+    link = _need_live()
+    pattern = _panel_text("renderPath") or "~/Documents/Octane Renders/frame.####.png"
+    snap = link.scene.snapshot() or {}
+    info = snap.get("time") or {}
+    fps = float(info.get("fps") or 24.0)
+    as_float = lambda v: None if v in (None, "") else float(v)
+    frames = [int(round(t * fps)) for t in timeline.frame_times(info, as_float(start), as_float(end),
+                                                                   int(step or 1))]
+    values_at = None
+    if comp_time.timed(comps):
+        if _comp_holder[0] is None:
+            _comp_holder_id()
+        _, _, at = comp_time.read_query(_comp_query(frames), _comp_holder[0])
+        values_at = lambda f: comp_time.values_at(at, f)
+    render = dict(snap.get("render") or {}, fps=fps)
+    out = comp_ae.write(path or comp_ae.default_path(pattern),
+                        comp_ae.describe(comps, render, pattern, frames, values_at))
+    print("Octane: comps for After Effects in %s (render with passes:true for their footage)" % out)
+
+
+def _pass_names(link):
+    """{pass id: name} from Octane's pass list."""
+    passes, _ = _passes(link)
+    return {p.get("id"): p.get("name") for p in passes if p.get("id") is not None}
 
 
 # -- the render batch (batch_queue.py, octane/OperandiBatch.lua; panel "batch") ------
@@ -1286,10 +1322,12 @@ def _choice(value, names):
         return value if value in names else None
 
 
-def comp(action="show", name=None, comp=None):
+def comp(action="show", name=None, comp=None, path=None, start=None, end=None, step="1"):
     """The comps: new (name), delete, show (in the render view), on, off,
-    list, types (Octane writes the layer nodes it has); comp is its number
-    (1 = the first)."""
+    list, types (Octane writes the layer nodes it has), ae (writes the
+    comps for After Effects to path, by default <frames>.comps.json beside
+    the panel's Animation Files, for frames start..end in seconds); comp
+    is its number (1 = the first)."""
     global _comp_index
     import os
     import operandi
@@ -1304,6 +1342,9 @@ def comp(action="show", name=None, comp=None):
         # Octane lists its output AOV layer nodes and blend modes.
         _need_live().send({"op": "complayertypes"})
         print("Octane: writes the layer kinds it has to %s" % os.path.join(_need_live().exchange.out, "comp_layers.json"))
+        return
+    if action == "ae":
+        _comps_for_ae(comps, path, start, end, step)
         return
     if not comps:
         if action == "list":

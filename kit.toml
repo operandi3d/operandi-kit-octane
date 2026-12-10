@@ -115,8 +115,8 @@ args = ["action", "job"]
 [[python.command]]
 name = "renderAnimation"
 label = "Render Animation"
-description = "Renders frames start..end (seconds) in Octane to files at path (# for the frame number; png, exr, tif or jpg), samples per frame."
-args = ["path", "start", "end", "step", "samples"]
+description = "Renders frames start..end (seconds) in Octane to files at path (# for the frame number; png, exr, tif or jpg), samples per frame. passes:true also saves every render pass, a folder per pass beside the frames (passes/<pass>/), for After Effects (service 0.8.37)."
+args = ["path", "start", "end", "step", "samples", "passes"]
 
 [[python.command]]
 name = "stopRender"
@@ -171,8 +171,8 @@ description = "Checks in Octane that what the live link sent arrived: objects an
 [[python.command]]
 name = "comp"
 label = "Comp"
-description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes), timeline (selects the Octane Compositor item that holds the keys and opens the graph editor); comp is its number."
-args = ["action", "name", "comp"]
+description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes), timeline (selects the Octane Compositor item that holds the keys and opens the graph editor), ae (writes the comps for the After Effects Export kit to path, by default <frames>.comps.json beside the Animation Files, for frames start..end in seconds); comp is its number."
+args = ["action", "name", "comp", "path", "start", "end", "step"]
 
 [[python.command]]
 name = "panel"
