@@ -31,7 +31,7 @@ class LightSettingsTest(unittest.TestCase):
     def test_an_area_light_becomes_octanes_quad_light(self):
         e = ops.light_entry({"id": 4, "kind": "area", "world": WORLD, "width": 2.0, "height": 1.0})
         self.assertEqual(e["kind"], "QUAD")
-        light_settings.apply(e, "area", {"octaneLight": True, "cameraVisible": True, "lightPassId": 3,
+        light_settings.apply(e, "area", {"analyticLight": False, "cameraVisible": True, "lightPassId": 3,
                                          "surfaceBrightness": True})
         self.assertEqual(e["kind"], "QUADLIGHT")
         self.assertTrue(e["layer"]["camera_visibility"])
@@ -49,14 +49,24 @@ class LightSettingsTest(unittest.TestCase):
         self.assertIs(e["spot"]["enableBarnDoors"], True)
         self.assertIs(e["emission"]["castShadows"], False, "Operandi's own where unset")
 
+    def test_each_kind_shows_its_own_settings(self):
+        self.assertIn("analyticLight", light_settings.hidden("directional"))
+        self.assertNotIn("toonLight", light_settings.hidden("directional"))
+        self.assertNotIn("analyticLight", light_settings.hidden("area"))
+        self.assertIn("barnDoors", light_settings.hidden("area"))
+        self.assertEqual([k for k in light_settings.hidden("spot") if k.startswith("barn")], [])
+        self.assertNotIn("lightPassId", light_settings.hidden("spot"))
+
     def test_apply_keeps_only_what_was_set(self):
-        vals = light_settings.parse({"octaneLight": "true", "castShadows": "true", "lightPassId": "2",
+        vals = light_settings.parse({"analyticLight": "false", "castShadows": "true", "lightPassId": "2",
                                      "other": "x"})
-        self.assertEqual(light_settings.keep({}, vals), {"octaneLight": True, "lightPassId": 2})
+        self.assertEqual(light_settings.keep({}, vals), {"analyticLight": False, "lightPassId": 2})
         self.assertEqual(light_settings.keep({"castShadows": False}, {"castShadows": True}),
                          {"castShadows": True})
-        self.assertEqual(light_settings.decode(light_settings.encode({"octaneLight": True, "x": 1})),
-                         {"octaneLight": True})
+        self.assertEqual(light_settings.decode(light_settings.encode({"analyticLight": False, "x": 1})),
+                         {"analyticLight": False})
+        # kept by kit 0.5.7, before the switch was "Analytic Light"
+        self.assertEqual(light_settings.decode('{"octaneLight": true}'), {"analyticLight": False})
         with self.assertRaises(ValueError):
             light_settings.parse({"lightPassId": "many"})
 
@@ -93,17 +103,17 @@ class LightCommandTest(unittest.TestCase):
 
     def test_apply_keeps_the_values_in_the_light_and_sends_them(self):
         kit = self.kit
-        kit.light("apply", octaneLight="true", castShadows="true", cameraVisible="false")
-        self.assertEqual(light_settings.decode(self.tags[(4, "octaneLight")]), {"octaneLight": True})
-        self.assertEqual(kit._live.sync.light_values, {"4": {"octaneLight": True}})
-        self.assertIn("Octane Quad / Sphere Light on", self.panel["status"])
+        kit.light("apply", analyticLight="false", castShadows="true", cameraVisible="false")
+        self.assertEqual(light_settings.decode(self.tags[(4, "octaneLight")]), {"analyticLight": False})
+        self.assertEqual(kit._live.sync.light_values, {"4": {"analyticLight": False}})
+        self.assertIn("Octane Quad / Sphere Light) off", self.panel["status"])
         out = []
         kit._live.sync._lights_op({"lights": kit._live.full["lights"]}, out)
         self.assertEqual(out[0]["items"][0]["kind"], "QUADLIGHT")
         # a new live link reads the tags back
         kit._live.sync.light_values = {}
         kit._load_light_values(kit._live)
-        self.assertEqual(kit._live.sync.light_values, {"4": {"octaneLight": True}})
+        self.assertEqual(kit._live.sync.light_values, {"4": {"analyticLight": False}})
         kit.light("reset")
         self.assertEqual(self.tags[(4, "octaneLight")], "")
         self.assertEqual(kit._live.sync.light_values, {})

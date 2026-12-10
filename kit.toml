@@ -183,8 +183,8 @@ args = ["name"]
 [[python.command]]
 name = "light"
 label = "Octane Light"
-description = "Octane's settings of the selected Operandi light (Octane quad or sphere light, toon light, visibility, emission, analytic spread, spot barn doors): action:apply keeps the panel's values in the light and sends them, reset goes back to Operandi's own, open shows the panel."
-args = ["action", "octaneLight", "toonLight", "cameraVisible", "shadowVisible", "generalVisibility", "visibleOnSpecular", "visibleOnScattering", "transparentEmission", "useInPostVolume", "surfaceBrightness", "castShadows", "doubleSided", "keepInstancePower", "lightPassId", "samplingRate", "spreadAngle", "spreadHardness", "normalize", "falloffRadius", "throwDistance", "barnDoors", "barnDoorsSize"]
+description = "Octane's settings of the selected Operandi light (analytic or Octane quad / sphere light, toon light, visibility, emission, analytic spread, spot barn doors): action:apply keeps the panel's values in the light and sends them, reset goes back to Operandi's own, open shows the panel."
+args = ["action", "analyticLight", "toonLight", "cameraVisible", "shadowVisible", "generalVisibility", "visibleOnSpecular", "visibleOnScattering", "transparentEmission", "useInPostVolume", "surfaceBrightness", "castShadows", "doubleSided", "keepInstancePower", "lightPassId", "samplingRate", "spreadAngle", "spreadHardness", "normalize", "falloffRadius", "throwDistance", "barnDoors", "barnDoorsSize"]
 
 [[python.command]]
 name = "lightLink"
@@ -487,10 +487,10 @@ label = "Octane Light"
 status = "Select a light to see its Octane settings."
 
 [[panel.field]]
-key = "octaneLight"
-label = "Octane Quad / Sphere Light"
+key = "analyticLight"
+label = "Analytic Light (off: Octane Quad / Sphere Light)"
 kind = "check"
-default = false
+default = true
 section = "Type"
 
 [[panel.field]]

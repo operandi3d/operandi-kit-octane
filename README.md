@@ -155,9 +155,10 @@ the Octane Render view shows it (see below).
 ## Octane Light
 
 Octane > Octane Light (or the light button in the view) opens a panel for
-the selected light: Octane Light (an area light becomes Octane's Quad
-Light, a point light its Sphere Light, a spot or sun its analytic one),
-Toon Light, the visibility switches (camera, shadow, general, specular,
+the selected light, only what its kind has (needs an Operandi with
+`operandi.panel_hide`): Analytic Light (on by default; off, an area light
+becomes Octane's Quad Light and a point light its Sphere Light), Toon
+Light (point, directional), the visibility switches (camera, shadow, general, specular,
 scattering, transparent emission, post volume), surface brightness, cast
 shadows, double sided, light pass ID, sampling rate, the analytic spread,
 normalize and falloff, and the spot's throw distance and barn doors.

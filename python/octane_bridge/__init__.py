@@ -1502,6 +1502,10 @@ def _sync_light_panel():
         return
     kept = _light_tag(light)
     vals.update(kept)
+    hide = getattr(operandi, "panel_hide", None)
+    if hide is not None:
+        # only what the light's kind has (an Operandi without panel_hide shows all)
+        hide(panel, light_settings.hidden((_light_ids().get(light) or {}).get("kind")))
     for key, value in vals.items():
         operandi.panel_set(panel, key, value)
     operandi.panel_set(panel, "status", "%s: %s" % (name or "Light", light_settings.describe(kept)))

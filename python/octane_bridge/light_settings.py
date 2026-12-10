@@ -21,7 +21,7 @@ TAG = "octaneLight"
 
 # (key, label, kind, default, plug-in channel or None, section)
 FIELDS = (
-    ("octaneLight", "Octane Quad / Sphere Light", "check", False, "oc_octaneLight", "Type"),
+    ("analyticLight", "Analytic Light (off: Octane Quad / Sphere Light)", "check", True, None, "Type"),
     ("toonLight", "Toon Light (point, directional)", "check", False, "oc_toonLight", "Type"),
     ("cameraVisible", "Visible to Camera", "check", False, None, "Visibility"),
     ("shadowVisible", "Visible in Shadows", "check", False, None, "Visibility"),
@@ -46,6 +46,31 @@ FIELDS = (
     ("barnDoorsSize", "Barn Doors Size", "number", 1.0, "oc_barnDoorsSize", "Spot"),
 )
 KEYS = tuple(f[0] for f in FIELDS)
+
+# The Operandi light kinds a field means something for (Octane's own light
+# for each: analytic quad, disk, sphere and tube lights, the directional
+# light, the volume spot); a field not listed is every kind's. The panel
+# hides the rest for the selected light (operandi.panel_hide).
+_AREA, _POINT = ("area",), ("point", "photometric")
+FOR_KINDS = {
+    "analyticLight": _AREA + _POINT,
+    "toonLight": _POINT + ("directional",),
+    "surfaceBrightness": _AREA + _POINT + ("cylinder",),
+    "doubleSided": _AREA,
+    "useInPostVolume": _AREA + _POINT + ("cylinder", "directional"),
+    "spreadAngle": _AREA,
+    "spreadHardness": _AREA,
+    "normalize": _AREA + _POINT + ("cylinder",),
+    "falloffRadius": _AREA + _POINT + ("cylinder",),
+    "throwDistance": ("spot",),
+    "barnDoors": ("spot",),
+    "barnDoorsSize": ("spot",),
+}
+
+
+def hidden(kind):
+    """The panel's keys that mean nothing for a light of `kind`."""
+    return [k for k in KEYS if k in FOR_KINDS and kind not in FOR_KINDS[k]]
 
 # Operandi's light kinds as the plug-in's record kinds where apply_light
 # tells them apart (a toon point light); the rest are passed as Operandi's,
@@ -103,7 +128,10 @@ def decode(text):
         return {}
     if not isinstance(doc, dict):
         return {}
-    return {k: v for k, v in doc.items() if k in KEYS}
+    out = {k: v for k, v in doc.items() if k in KEYS}
+    if doc.get("octaneLight") and "analyticLight" not in out:
+        out["analyticLight"] = False      # kept by kit 0.5.7: "Octane Quad / Sphere Light"
+    return out
 
 
 def _channels(values):
@@ -112,7 +140,9 @@ def _channels(values):
         if chan and key in values:
             v = values[key]
             ch[chan] = (1 if v else 0) if kind == "check" else v
-    if values.get("octaneLight"):
+    if values.get("analyticLight") is False:
+        # Octane's quad or sphere light (a mesh emitter) for the analytic one
+        ch["oc_octaneLight"] = 1
         ch["oc_analyticLight"] = 0
     return ch
 
