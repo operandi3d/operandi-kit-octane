@@ -104,8 +104,9 @@ class Live:
         self.next_full = 0.0
         self.snapshot_cost = 0.0
         # Send Moves at Once: between full snapshots, every tick asks where
-        # the camera, lights and meshes are and sends what moved
-        self.instant = False
+        # the camera, lights and meshes are and sends what moved (on unless
+        # turned off: moves should reach Octane while the mouse drags)
+        self.instant = True
         # the shapes of the meshes, for the render view's pickers
         self.picker = Picker()
 

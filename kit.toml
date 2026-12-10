@@ -452,6 +452,11 @@ command = "octane_bridge.launch"
 icon = "icons/live.svg"
 
 [[panel.button]]
+label = "Open Octane without a Window"
+command = "octane_bridge.launch headless:true"
+icon = "icons/live.svg"
+
+[[panel.button]]
 label = "Not now"
 command = "octane_bridge.askLaunch answer:no"
 icon = "icons/plug_off.svg"

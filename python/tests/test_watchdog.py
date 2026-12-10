@@ -104,6 +104,22 @@ class WatchdogTest(unittest.TestCase):
         kit.askLaunch()
         self.assertEqual(self.ran, [])
 
+    def test_an_octane_without_the_service_gets_the_script_menu_hint(self):
+        from octane_bridge import octane_app
+        kit = self.kit
+        status = {}
+        sys.modules["operandi"].panel_set = lambda panel, key, value: status.__setitem__(key, value)
+        kit._live.exchange.service_alive = lambda: False
+        old = octane_app.running
+        octane_app.running = lambda: True
+        try:
+            kit.launch()
+        finally:
+            octane_app.running = old
+        # the question stays open and says what to do, nothing is started
+        self.assertEqual(status["status"], kit.ASK_RUNNING)
+        self.assertEqual(self.ran, [("layout.window", {"hash": "kit.octane_bridge.askLaunch"})])
+
 
 if __name__ == "__main__":
     unittest.main()

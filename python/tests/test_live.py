@@ -85,6 +85,7 @@ class LiveTests(unittest.TestCase):
             calls.append(a or k)
             return real(*a, **k)
         self.scene.snapshot = counted
+        self.live.instant = False       # Send Moves at Once (on by default) asks every tick
         self.live.tick()
         self.assertEqual(len(calls), 2, "the snapshot and the new mesh's geometry")
         self.ack()
@@ -239,6 +240,8 @@ class MovesTests(unittest.TestCase):
             return json.load(f)["ops"]
 
     def test_a_move_goes_out_before_the_next_full_snapshot(self):
+        self.assertTrue(self.live.instant, "on by default")
+        self.live.instant = False
         self.live.tick()
         self.ack()
         self.z = 2.0                    # the cube moved

@@ -797,21 +797,46 @@ def askLaunch(answer="ask"):
         except Exception:
             pass
         return
+    from . import octane_app
     link = _need_live()
     if link.exchange.service_alive():
         return
+    _ask_status(ASK_RUNNING if octane_app.running() else ASK_OPEN)
     try:
         operandi.run("layout.window", hash=hash_)
     except Exception:       # an Operandi without kit windows: say it instead
         print("Octane: Octane Standalone isn't running; Kits > Octane > Launch opens it")
 
 
+# The question's text: Octane not running, or running without the service
+# (which can't be started from outside: Octane's Script menu does it).
+ASK_OPEN = "Octane Standalone isn't running. Open it now? The scene goes over once it is ready."
+ASK_RUNNING = ("Octane Standalone is running, but without the bridge. In Octane, choose "
+               "Script > OperandiLiveBridge_start; the scene goes over at once.")
+
+
+def _ask_status(text):
+    import operandi
+    panel_set = getattr(operandi, "panel_set", None)
+    if panel_set is not None:
+        try:
+            panel_set("octane_bridge.askLaunch", "status", text)
+        except Exception:
+            pass
+
+
 def launch(headless="false"):
     """Starts Octane Standalone with the bridge service (headless:true
     without its window). The panel's Octane Program names the program when
-    it isn't found."""
+    it isn't found. An Octane that runs without the service can't be
+    reached: the question then says to start it from Octane's Script menu."""
     from . import octane_app
     link = _need_live()
+    if not link.exchange.service_alive() and octane_app.running():
+        _ask_status(ASK_RUNNING)
+        askLaunch()
+        print("Octane: " + ASK_RUNNING)
+        return
     askLaunch("no")
     print("Octane: " + octane_app.launch(link.exchange, _flag(headless), _panel_text("octaneApp")))
 
