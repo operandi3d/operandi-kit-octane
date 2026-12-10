@@ -40,6 +40,25 @@ def merge_geometry(snap, extra):
     return snap
 
 
+def merge_transforms(full, moves):
+    """`full` with the camera, lights and mesh matrices of a transforms
+    snapshot (operandi.scene_snapshot(transforms=True))."""
+    snap = dict(full)
+    if moves.get("camera"):
+        snap["camera"] = moves["camera"]
+    if "lights" in moves and "lights" in full:
+        snap["lights"] = moves["lights"]
+    by_id = {m["id"]: m for m in moves.get("meshes") or []}
+    meshes = []
+    for m in full.get("meshes") or []:
+        t = by_id.get(m["id"])
+        if t is not None:
+            m = dict(m, world=t.get("world", m.get("world")), visible=t.get("visible", m.get("visible", True)))
+        meshes.append(m)
+    snap["meshes"] = meshes
+    return snap
+
+
 def follow_view(snap, view):
     """`snap` with the 3D view's eye as its camera (operandi.view_camera):
     Octane renders what the viewport shows, at the render's width and the
@@ -84,6 +103,9 @@ class Live:
         self.full = None
         self.next_full = 0.0
         self.snapshot_cost = 0.0
+        # Send Moves at Once: between full snapshots, every tick asks where
+        # the camera, lights and meshes are and sends what moved
+        self.instant = False
         # the shapes of the meshes, for the render view's pickers
         self.picker = Picker()
 
@@ -133,6 +155,17 @@ class Live:
         self.next_full = now + min(FULL_MAX_WAIT, max(FULL_EVERY, self.snapshot_cost * FULL_SHARE))
         return snap
 
+    def moves(self):
+        """The transforms snapshot (kept in moves_read), or None when the
+        scene object can't give one (an Operandi before transforms=)."""
+        try:
+            self.moves_read = self.scene.snapshot(transforms=True)
+        except TypeError:
+            self.instant = False
+            self.note = "Send Moves at Once needs a newer Operandi"
+            self.moves_read = None
+        return self.moves_read
+
     def refresh(self):
         """Read the whole scene at the next tick (a command changed it)."""
         self.next_full = 0.0
@@ -155,6 +188,11 @@ class Live:
             now = time.time()
             if self.full is None or now >= self.next_full:
                 gen = self.sync.push(self.full_snapshot(now))
+            elif self.instant and self.moves() is not None:
+                snap = self.prepare(merge_transforms(self.full, self.moves_read))
+                snap["render"] = dict(self.full.get("render") or {})
+                self.full = snap
+                gen = self.exchange.send(self.sync.collect_moves(snap))
             else:
                 # between full snapshots: the view's camera only
                 snap = self.prepare(dict(self.full, camera=copy.deepcopy(self.full.get("camera")),

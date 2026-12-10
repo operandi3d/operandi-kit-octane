@@ -95,6 +95,12 @@ description = "Asks whether to open Octane Standalone when it isn't running (the
 args = ["answer"]
 
 [[python.command]]
+name = "moves"
+label = "Send Moves at Once"
+description = "on:true sends moves of the camera, lights and meshes every tick (0.1 s) without reading the whole scene; off: with the next full snapshot; toggle switches."
+args = ["on"]
+
+[[python.command]]
 name = "addToBatch"
 label = "Add to Batch"
 description = "Puts the scene as it is now in the render batch: Octane packs it and a second Octane without a window renders the jobs one after another while the live link goes on. animation:true renders start..end (seconds; the scene's range when left out), else the current frame; path: the files (# takes the frame number)."
@@ -1105,6 +1111,12 @@ on = "paused"
 label = "Sync: send the whole scene again"
 command = "octane_bridge.sync"
 icon = "icons/sync.svg"
+
+[[view.button]]
+label = "Send moves at once: lights, camera and objects follow every tick"
+command = "octane_bridge.moves on:toggle"
+icon = "icons/camera.svg"
+on = "instant"
 
 [[view.button]]
 label = "Animation live: scrubbing and playing only send the time"

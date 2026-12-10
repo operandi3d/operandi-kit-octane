@@ -57,8 +57,11 @@ def _log(text):
 class _Scene:
     """The scene as the live link reads it, through the operandi module."""
 
-    def snapshot(self, geometry=None, time=None, lxo=False):
+    def snapshot(self, geometry=None, time=None, lxo=False, transforms=False):
         import operandi
+        if transforms:
+            # TypeError from an Operandi without it: Live turns Send Moves off
+            return operandi.scene_snapshot(transforms=True)
         if lxo:
             # records an LXO import kept (an Operandi before them: no lxo=)
             try:
@@ -277,6 +280,17 @@ def live(on="true"):
     else:
         stop()
         print("Octane: live link off")
+    _show_status()
+    _write_view()
+
+
+def moves(on="toggle"):
+    """Send Moves at Once: on, every tick (0.1 s) asks Operandi only where
+    the camera, the lights and the meshes are and sends what moved, between
+    the full snapshots; off, moves wait for the next full snapshot."""
+    link = _need_live()
+    link.instant = (not link.instant) if str(on).lower() == "toggle" else _flag(on)
+    print("Octane: moves are sent %s" % ("at once" if link.instant else "with the scene"))
     _show_status()
     _write_view()
 
@@ -881,7 +895,8 @@ def _write_view():
             status, _timer is not None, _live.exchange.service_alive(), _since_gen), status)
         viewtools.write_view(root, status, {
             "live": _timer is not None, "anim": bool(_live.anim_live),
-            "follow": bool(_live.follow), "scale": viewtools.scale_label(_live.sync.scale),
+            "follow": bool(_live.follow), "instant": bool(_live.instant),
+            "scale": viewtools.scale_label(_live.sync.scale),
             "pass": _shown_pass, "clay": _clay,
             "kernel": _live.sync.kernel or "pathtracing"})
     except Exception:

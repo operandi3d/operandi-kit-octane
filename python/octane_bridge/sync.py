@@ -200,6 +200,40 @@ class Sync:
             if self._changed("nodepins " + node, [op, after]):
                 out.append(op)
 
+    def _lights_op(self, snap, out):
+        if "lights" not in snap:    # an Operandi that doesn't list its lights
+            return
+        pl = self.plugin
+        sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
+        op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
+        if pl is not None:
+            # the plug-in's light settings over Operandi's
+            kept = pl.lights_by_item()
+            op["items"] = [e for e in op["items"]
+                           if e["id"] not in {str(k) for k in kept}
+                           or plugin.apply_light(pl, e, kept[int(e["id"])])]
+        if self._changed("lights", op):
+            out.append(op)
+            self.expect["lights"] = [e["id"] for e in op["items"]]
+
+    def collect_moves(self, snap):
+        """Only what moved: the camera, the lights and the matrices of the
+        meshes Octane has (Send Moves at Once, between full snapshots)."""
+        out = self.collect_view(snap)
+        self._lights_op(snap, out)
+        moved = []
+        for m in snap.get("meshes") or []:
+            mid = str(m["id"])
+            if mid not in self.xforms or not m.get("world"):
+                continue
+            matrix = ops.octane_matrix(m["world"])
+            if self.xforms[mid] != matrix:
+                moved.append({"id": mid, "matrix": matrix})
+                self.xforms[mid] = matrix
+        if moved:
+            out.append({"op": "xform", "items": moved})
+        return out
+
     def collect(self, snap):
         """The ops that bring Octane to `snap`; [] when nothing changed."""
         out = []
@@ -254,18 +288,7 @@ class Sync:
             self.aov_values = op["values"]
             if self._changed("aovs", op):
                 out.append(op)
-        if "lights" in snap:        # an Operandi that lists its lights
-            sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
-            op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
-            if pl is not None:
-                # the plug-in's light settings over Operandi's
-                kept = pl.lights_by_item()
-                op["items"] = [e for e in op["items"]
-                               if e["id"] not in {str(k) for k in kept}
-                               or plugin.apply_light(pl, e, kept[int(e["id"])])]
-            if self._changed("lights", op):
-                out.append(op)
-                self.expect["lights"] = [e["id"] for e in op["items"]]
+        self._lights_op(snap, out)
 
         items = []
         vis = {}

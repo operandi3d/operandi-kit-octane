@@ -203,3 +203,61 @@ class RegionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MovesTests(unittest.TestCase):
+    """Send Moves at Once: between full snapshots the transforms query."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.ex = Exchange(self.tmp.name)
+        self.scene = FakeScene()
+        self.z = 0.0
+        real = self.scene.snapshot
+        test = self
+
+        def snapshot(geometry=None, transforms=False):
+            if transforms:
+                world = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, test.z, 1]]
+                return {"camera": CAM, "lights": [], "meshes": [{"id": 7, "visible": True, "world": world}]}
+            return real(geometry)
+        self.scene.snapshot = snapshot
+        self.live = Live(self.scene, self.ex, follow=False)
+        open(os.path.join(self.ex.out, "heartbeat"), "w").close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ack(self):
+        with open(os.path.join(self.ex.out, "status.json"), "w") as f:
+            f.write('{"gen": %d}' % self.ex.gen)
+
+    def last_ops(self):
+        import json
+        name = sorted(os.listdir(self.ex.inbox))[-1]
+        with open(os.path.join(self.ex.inbox, name)) as f:
+            return json.load(f)["ops"]
+
+    def test_a_move_goes_out_before_the_next_full_snapshot(self):
+        self.live.tick()
+        self.ack()
+        self.z = 2.0                    # the cube moved
+        self.assertIsNone(self.live.tick(), "off: it waits for the full snapshot")
+        self.live.instant = True
+        self.assertIsNotNone(self.live.tick())
+        ops = self.last_ops()
+        self.assertEqual([o["op"] for o in ops], ["xform"])
+        self.assertEqual(ops[0]["items"][0]["id"], "7")
+        self.ack()
+        self.assertIsNone(self.live.tick(), "nothing moved since")
+
+    def test_an_operandi_without_the_query_turns_it_off(self):
+        def old(geometry=None):
+            return FakeScene.snapshot(self.scene, geometry)
+        self.live.tick()
+        self.ack()
+        self.scene.snapshot = old
+        self.live.instant = True
+        self.live.tick()
+        self.assertFalse(self.live.instant)
+        self.assertIn("newer Operandi", self.live.note)
