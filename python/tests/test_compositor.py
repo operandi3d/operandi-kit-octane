@@ -74,8 +74,30 @@ class CompositorTest(unittest.TestCase):
                                      lambda i, k, v: tags.__setitem__((i, k), v))
             store.save(5, comps)
             self.assertEqual(store.load(5), comps)
-            self.assertEqual(store.load(None), comps)       # the file
+            self.assertEqual(store.load(None), comps)       # the file, with no scene
             self.assertEqual(compositor.Store(os.path.join(d, "x")).load(None), [])
+            self.assertEqual(store.load(6), [])             # another scene: none of these
+
+    def test_another_scene_brings_its_own_comps(self):
+        import octane_bridge as ob
+        tags = {}
+        with tempfile.TemporaryDirectory() as d:
+            store = compositor.Store(d, lambda i, k: tags.get((i, k), ""),
+                                     lambda i, k, v: tags.__setitem__((i, k), v))
+            camera = [5]
+            saved = (ob._store, ob._render_camera, ob._comps, ob._comps_kept[0], ob._comp_index)
+            ob._store, ob._render_camera = (lambda: store), (lambda: camera[0])
+            try:
+                ob._comps, ob._comps_kept[0] = None, None
+                store.save(5, self.comp())
+                self.assertEqual(len(ob._load_comps()), 1)
+                ob._comp_index = 0
+                tags.clear()                                    # a new, empty scene
+                self.assertEqual(ob._load_comps(), [])
+                ob._load_comps().append({"id": "c1", "name": "x", "layers": []})
+                self.assertEqual(len(ob._load_comps()), 1)      # in memory until saved
+            finally:
+                (ob._store, ob._render_camera, ob._comps, ob._comps_kept[0], ob._comp_index) = saved
 
     def test_new_ids_follow_the_highest(self):
         comps = self.comp()

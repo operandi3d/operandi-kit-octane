@@ -399,11 +399,20 @@ class Store:
         self.tag_get = tag_get
         self.tag_set = tag_set
 
+    def text(self, camera):
+        """The scene's comps as kept (the render camera's tag), or None
+        when there is no scene to ask (no camera, no tags)."""
+        if camera is None or self.tag_get is None:
+            return None
+        return self.tag_get(camera, TAG) or ""
+
     def load(self, camera):
-        if camera is not None and self.tag_get is not None:
-            comps = decode(self.tag_get(camera, TAG))
-            if comps:
-                return comps
+        """The scene's comps: an empty scene has none (Leo, 2026-12-11:
+        a new scene showed comps of earlier sessions). The file is read
+        only without a scene to ask."""
+        text = self.text(camera)
+        if text is not None:
+            return decode(text)
         try:
             with open(self.path) as f:
                 return decode(f.read())

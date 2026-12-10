@@ -2624,16 +2624,20 @@ label = "New Comp"
 command = "octane_bridge.compStack action:newcomp"
 
 [[view.button]]
-label = "Duplicate"
+label = "Delete Comp"
+command = "octane_bridge.compStack action:deletecomp"
+
+[[view.button]]
+label = "Show Comp in Render View"
+command = "octane_bridge.comp action:show"
+
+[[view.button]]
+label = "Duplicate Layer"
 command = "octane_bridge.compStack action:duplicate"
 
 [[view.button]]
-label = "Delete"
+label = "Delete Layer"
 command = "octane_bridge.compStack action:delete"
-
-[[view.button]]
-label = "Show in Render View"
-command = "octane_bridge.comp action:show"
 
 [[view.button]]
 label = "Graph Editor"

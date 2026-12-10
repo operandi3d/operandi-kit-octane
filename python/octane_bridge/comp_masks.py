@@ -101,7 +101,7 @@ def pick(mask, name, how="replace"):
 # don't match the objects, the geometry node names (2008) do
 MATERIAL_TYPES = (2001, 2002, 2006)
 GEOMETRY = 2008
-NOTHING_PICKED = "nothing picked yet: Pick Matte above the render, then click"
+NOTHING_PICKED = "nothing picked: Pick Cryptomatte matte above the render"
 
 
 def is_crypto(target):

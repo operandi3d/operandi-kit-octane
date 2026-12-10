@@ -1254,15 +1254,26 @@ def _store():
 
 def _render_camera():
     try:
-        return ((_need_live().scene.snapshot() or {}).get("camera") or {}).get("id")
+        link = _need_live()
+        snap = link.full if link.full is not None else link.scene.snapshot()
+        return ((snap or {}).get("camera") or {}).get("id")
     except Exception:
         return None
 
 
+_comps_kept = [None]   # the scene's comps text as last read or saved
+
+
 def _load_comps():
-    global _comps
-    if _comps is None:
-        _comps = _store().load(_render_camera())
+    """The comps of the scene that is open: read again whenever its tag
+    changed (another scene, an undo), else the ones in memory."""
+    global _comps, _comp_index
+    store = _store()
+    text = store.text(_render_camera())
+    if _comps is None or (text is not None and text != _comps_kept[0]):
+        _comps = store.load(_render_camera()) if text is None else compositor.decode(text)
+        _comps_kept[0] = text
+        _comp_index = min(_comp_index, max(0, len(_comps) - 1))
     return _comps
 
 
@@ -1699,7 +1710,9 @@ def _comp_status():
 
 
 def _changed():
-    _store().save(_render_camera(), _comps)
+    store, camera = _store(), _render_camera()
+    store.save(camera, _comps)
+    _comps_kept[0] = store.text(camera)
     _send_comps(_need_live())
     _comp_status()
 
