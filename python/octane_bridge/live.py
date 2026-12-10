@@ -59,6 +59,22 @@ def merge_transforms(full, moves):
     return snap
 
 
+def through_view(snap, view):
+    """`snap` with the render camera where a view looking through it has
+    been navigated to: Operandi moves the camera item only when the
+    gesture ends, the view's eye moves at once. Only the placement; the
+    lens stays the camera's. A view through another camera (its id in
+    "camera") leaves the render camera alone."""
+    cam = snap.get("camera")
+    if not cam or not view or not view.get("through") or not view.get("world"):
+        return snap
+    looked = view.get("camera")
+    if looked is not None and cam.get("id") is not None and str(looked) != str(cam.get("id")):
+        return snap
+    snap["camera"] = dict(cam, world=view["world"])
+    return snap
+
+
 def follow_view(snap, view):
     """`snap` with the 3D view's eye as its camera (operandi.view_camera):
     Octane renders what the viewport shows, at the render's width and the
@@ -126,6 +142,8 @@ class Live:
         Octane hasn't got yet."""
         if self.follow:
             follow_view(snap, self.view())
+        else:
+            through_view(snap, self.view())
         if self.focus is not None and snap.get("camera"):
             snap["camera"] = dict(snap["camera"], focus_distance=self.focus)
         if self.sync.wants_plugin(snap):

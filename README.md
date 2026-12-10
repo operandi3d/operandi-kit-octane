@@ -18,7 +18,9 @@ Licences: `LICENSE` (MIT) and `DEPENDENCIES.md`.
 on, start the service in Octane, then `octane_bridge.live on:true`. Every
 0.1 s the live link reads `operandi.scene_snapshot()` (render camera,
 materials, environment, meshes with their revision) and sends what changed.
-Octane renders through the scene's render camera. With
+Octane renders through the scene's render camera; navigating in Camera
+view through it reaches Octane while you move (the view's eye stands in
+for the camera until Operandi moves it on release). With
 `octane_bridge.camera source:view` (the panel's "Camera Follows 3D View")
 it follows the 3D view (`operandi.view_camera()`) while you navigate, at
 the render's width and the view's aspect.
