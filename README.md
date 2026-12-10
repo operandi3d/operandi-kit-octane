@@ -209,6 +209,10 @@ picker had no imager to work on).
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
 | `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
+| `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
+| `python/octane_bridge/batch_queue.py` | the render batch's queue, jobs and states (`batch/` in the bridge folder) |
+| `python/octane_bridge/ocio.py` | an OCIO config's views and looks for the panel's drop-downs |
+| `python/octane_bridge/picking.py` | the pickers' kept shapes and the search off Operandi's turn |
 | `python/octane_bridge/exchange.py` | the bridge folder: batches, status, heartbeat, mesh files |
 | `python/octane_bridge/objfile.py` | meshes as content-named OBJ files |
 | `python/octane_bridge/ops.py` | camera, film, material, environment ops from a snapshot |

@@ -95,6 +95,18 @@ description = "Asks whether to open Octane Standalone when it isn't running (the
 args = ["answer"]
 
 [[python.command]]
+name = "addToBatch"
+label = "Add to Batch"
+description = "Puts the scene as it is now in the render batch: Octane packs it and a second Octane without a window renders the jobs one after another while the live link goes on. animation:true renders start..end (seconds; the scene's range when left out), else the current frame; path: the files (# takes the frame number)."
+args = ["name", "path", "animation", "start", "end", "step", "samples"]
+
+[[python.command]]
+name = "batch"
+label = "Render Batch"
+description = "The render batch: action open, up, down, remove, stop, again, pause, resume, clear (finished jobs off the list), startOctane or quitOctane; job: the job's number in the list (the panel's when left out)."
+args = ["action", "job"]
+
+[[python.command]]
 name = "renderAnimation"
 label = "Render Animation"
 description = "Renders frames start..end (seconds) in Octane to files at path (# for the frame number; png, exr, tif or jpg), samples per frame."
@@ -181,6 +193,15 @@ command = "octane_bridge.launch headless:true"
 [[menu]]
 path = "Octane/Quit Octane (Without Window)"
 command = "octane_bridge.quitOctane"
+
+[[menu]]
+path = "Octane/Add to Batch"
+separator_before = true
+command = "octane_bridge.addToBatch"
+
+[[menu]]
+path = "Octane/Render Batch…"
+command = "octane_bridge.batch action:open"
 
 [[menu]]
 path = "Octane/Live Link On"
@@ -730,6 +751,108 @@ label = "Octane Defaults"
 command = "octane_bridge.settings page:passes action:reset"
 icon = "icons/plug_off.svg"
 section = "Page"
+
+[[panel]]
+id = "batch"
+label = "Octane Batch"
+status = "Batch Octane: not running"
+sections = ["Jobs", "Add", "Batch Octane"]
+
+[[panel.field]]
+key = "selected"
+label = "Job"
+kind = "choice"
+# the jobs in order, set while the kit runs
+choices = ["(empty)"]
+default = 0
+section = "Jobs"
+
+[[panel.button]]
+label = "Up"
+command = "octane_bridge.batch action:up"
+section = "Jobs"
+
+[[panel.button]]
+label = "Down"
+command = "octane_bridge.batch action:down"
+section = "Jobs"
+
+[[panel.button]]
+label = "Stop"
+command = "octane_bridge.batch action:stop"
+section = "Jobs"
+
+[[panel.button]]
+label = "Render Again"
+command = "octane_bridge.batch action:again"
+section = "Jobs"
+
+[[panel.button]]
+label = "Remove"
+command = "octane_bridge.batch action:remove"
+section = "Jobs"
+
+[[panel.button]]
+label = "Clear Finished"
+command = "octane_bridge.batch action:clear"
+section = "Jobs"
+
+[[panel.field]]
+key = "name"
+label = "Job Name (empty: the file's)"
+kind = "text"
+default = ""
+section = "Add"
+
+[[panel.field]]
+key = "path"
+label = "Batch Files"
+kind = "file"
+extensions = ["png", "exr", "tif", "tiff"]
+save = true
+default = "~/Documents/Octane Renders/batch.####.png"
+section = "Add"
+
+[[panel.field]]
+key = "animation"
+label = "Animation (else the current frame)"
+kind = "check"
+default = false
+section = "Add"
+
+[[panel.field]]
+key = "samples"
+label = "Samples (empty: render's)"
+kind = "text"
+default = ""
+section = "Add"
+
+[[panel.button]]
+label = "Add to Batch"
+command = "octane_bridge.addToBatch"
+icon = "icons/render_anim.svg"
+section = "Add"
+
+[[panel.button]]
+label = "Pause"
+command = "octane_bridge.batch action:pause"
+icon = "icons/pause.svg"
+section = "Batch Octane"
+
+[[panel.button]]
+label = "Resume"
+command = "octane_bridge.batch action:resume"
+section = "Batch Octane"
+
+[[panel.button]]
+label = "Start Batch Octane"
+command = "octane_bridge.batch action:startOctane"
+section = "Batch Octane"
+
+[[panel.button]]
+label = "Quit Batch Octane"
+command = "octane_bridge.batch action:quitOctane"
+section = "Batch Octane"
 
 [[panel]]
 id = "animation"

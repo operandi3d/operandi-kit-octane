@@ -8,6 +8,8 @@ name here, on Operandi's turn. The live link is a timer (operandi.every)
 that reads operandi.scene_snapshot() and writes batches to the bridge
 folder the Octane service reads (PROTOCOL.md).
 """
+import os
+
 from . import compositor, ocio
 from .exchange import Exchange, default_dir
 from .live import Live
@@ -540,6 +542,196 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None):
     _show_status()
 
 
+# -- the render batch (batch_queue.py, octane/OperandiBatch.lua; panel "batch") ------
+
+BATCH_RESTART = 30.0     # seconds between attempts to start the batch Octane
+_batch_state = {"started": 0.0, "lines": None, "names": None}
+
+
+def _batch():
+    from .batch_queue import Batch
+    return Batch(_need_live().exchange.root)
+
+
+def addToBatch(name=None, path=None, animation="false", start=None, end=None, step="1",
+               samples=None):
+    """Puts the scene as it is now in the render batch: Octane packs it
+    (an ORBX in the job's folder) and a second Octane without a window
+    renders the jobs one after another while this one stays live.
+    animation:true renders the frames start..end (seconds; the scene's
+    range when left out), else the current frame. path: the files (a run
+    of # takes the frame number); without it the panel's Batch Files."""
+    import operandi
+    from . import timeline as anim_mod
+    from .render_job import format_of, frame_path
+    link = _need_live()
+    if not link.exchange.service_alive():
+        askLaunch()
+        raise operandi.CommandError("Octane isn't running: it packs the scene for the batch")
+    path = path or _panel_text_of("batch", "path") or "~/Documents/Octane Renders/batch.####.png"
+    path = os.path.abspath(os.path.expanduser(path))
+    fmt = format_of(frame_path(path, 0))
+    if fmt is None:
+        raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
+    snap = link.scene.snapshot()
+    info = snap.get("time") or {}
+    fps = float(info.get("fps") or 24.0)
+    animated = _flag(animation)
+    as_float = lambda v: None if v in (None, "") else float(v)
+    if animated:
+        times = anim_mod.frame_times(info, as_float(start), as_float(end), int(step or 1))
+    else:
+        times = [float(info.get("current") or 0.0)]
+    frames = [int(round(t * fps)) for t in times]
+    render = snap.get("render") or {}
+    n = int(samples) if samples else int(render.get("samples") or 0) or 1000
+    name = name or _panel_text_of("batch", "name") or os.path.basename(path)
+    if not animated:
+        times = []          # a still: the scene as packed, no time set
+    batch = _batch()
+    job_id, orbx = batch.add(name, path, fmt, n, times, frames)
+    export(orbx, optimize="true", animation="true" if animated else "false")
+    _batch_state["lines"] = None
+    print("Octane: %s added to the batch (%d frame%s)" % (name, len(frames), "" if len(frames) == 1 else "s"))
+    _sync_batch_panel(force=True)
+
+
+def batch(action="open", job=None):
+    """The render batch: action open (its window), up, down, remove, stop,
+    again (render a finished job again), pause, resume, clear (finished
+    jobs off the list), startOctane, quitOctane. job: the job's number in
+    the list, or the panel's."""
+    import operandi
+    b = _batch()
+    jobs = b.jobs()
+    if action == "open":
+        operandi.run("layout.window", hash="kit.octane_bridge.batch")
+        _sync_batch_panel(force=True)
+        return
+    if action in ("pause", "resume"):
+        b.pause(action == "pause")
+    elif action == "clear":
+        b.clear_finished()
+    elif action == "startOctane":
+        print("Octane: " + _start_batch_octane(b, force=True))
+    elif action == "quitOctane":
+        b.quit_worker()
+        print("Octane: asked the batch Octane to quit")
+    elif action in ("up", "down", "remove", "stop", "again"):
+        if not jobs:
+            raise operandi.CommandError("The batch is empty")
+        index = _batch_index(job, len(jobs))
+        job_id = jobs[index][0]
+        if action == "up":
+            b.move(job_id, -1)
+        elif action == "down":
+            b.move(job_id, 1)
+        elif action == "remove":
+            b.remove(job_id)
+        elif action == "stop":
+            b.stop(job_id)
+        else:
+            b.again(job_id)
+        if action in ("up", "down"):
+            _batch_select(index + (-1 if action == "up" else 1))
+    else:
+        raise operandi.CommandError(
+            "action: open, up, down, remove, stop, again, pause, resume, clear, startOctane or quitOctane")
+    _sync_batch_panel(force=True)
+
+
+def _batch_index(job, count):
+    """The job meant: its number (1-based) given, or the panel's choice."""
+    import operandi
+    if job not in (None, ""):
+        try:
+            i = int(job) - 1
+        except ValueError:
+            raise operandi.CommandError("job: the job's number in the list")
+    else:
+        try:
+            i = int(operandi.panel_get("octane_bridge.batch", "selected"))
+        except Exception:
+            i = 0
+    if not 0 <= i < count:
+        raise operandi.CommandError("job: 1 to %d" % count)
+    return i
+
+
+def _batch_select(index):
+    import operandi
+    try:
+        operandi.panel_set("octane_bridge.batch", "selected", max(0, index))
+    except Exception:
+        pass
+
+
+def _panel_text_of(panel, key):
+    import operandi
+    panel_get = getattr(operandi, "panel_get", None)
+    if panel_get is None:
+        return ""
+    try:
+        value = panel_get("octane_bridge." + panel, key)
+    except Exception:
+        return ""
+    return value if isinstance(value, str) else ""
+
+
+def _start_batch_octane(b, force=False):
+    """Starts the batch Octane when jobs wait and none runs (at most every
+    BATCH_RESTART seconds unless forced)."""
+    import time
+    from . import octane_app
+    if b.worker_alive():
+        return "the batch Octane runs"
+    now = time.time()
+    if not force and now - _batch_state["started"] < BATCH_RESTART:
+        return "the batch Octane is starting"
+    _batch_state["started"] = now
+    msg = octane_app.launch_batch(b.dir, _panel_text("octaneApp"))
+    _log("batch: " + msg)
+    return msg
+
+
+def _sync_batch_panel(force=False):
+    """Marks packed jobs ready, starts the batch Octane when one waits,
+    and shows the list in the Batch panel."""
+    import json
+    import operandi
+    if _live is None:
+        return
+    b = _batch()
+    jobs = b.jobs()
+    if not jobs and not force:
+        return
+    try:
+        with open(os.path.join(_live.exchange.out, "export.json")) as f:
+            b.mark_ready(json.load(f))
+    except (OSError, ValueError):
+        pass
+    if not b.queue()["paused"] and any(st.get("state") == "waiting" for _i, _j, st in b.jobs()):
+        _start_batch_octane(b)
+    lines = b.lines() or ["No jobs: Add to Batch puts the scene in."]
+    head = "Batch Octane: %s%s" % ("running" if b.worker_alive() else "not running",
+                                   ", paused" if b.queue()["paused"] else "")
+    text = "\n".join([head] + lines)
+    if text != _batch_state["lines"]:
+        _batch_state["lines"] = text
+        try:
+            operandi.panel_set("octane_bridge.batch", "status", text)
+        except Exception:
+            pass
+    names = b.names() or ["(empty)"]
+    choices = getattr(operandi, "panel_choices", None)
+    if choices is not None and names != _batch_state["names"]:
+        _batch_state["names"] = names
+        try:
+            choices("octane_bridge.batch", "selected", names)
+        except Exception:
+            pass
+
+
 def stopRender():
     """Stops the animation render after the frame Octane is on."""
     global _job
@@ -679,7 +871,7 @@ def _write_view():
             # the panels' drop-downs: a few queries, not on every tick
             _panels_due[0] = time.time() + PANELS_EVERY
             for sync_panel in (lambda: _sync_pass_panel(passes), _sync_ocio_panel,
-                               _sync_kernel_panel):
+                               _sync_kernel_panel, _sync_batch_panel):
                 try:
                     sync_panel()
                 except Exception:

@@ -57,8 +57,17 @@ def find_app(configured=""):
     return apps[0]
 
 
+BATCH_SCRIPT = "OperandiBatch.lua"
+
+
+def _is_octane(line):
+    import re
+    return re.search(r"(\.app/Contents/MacOS/octane|/octane)( |$)", line) is not None
+
+
 def running():
-    """Whether an Octane Standalone process runs (macOS and Linux)."""
+    """Whether an Octane Standalone process runs (macOS and Linux), not
+    counting the batch Octane (OperandiBatch.lua)."""
     if sys.platform.startswith("win"):
         try:
             out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq octane.exe"], capture_output=True,
@@ -67,11 +76,33 @@ def running():
         except Exception:
             return False
     try:
-        out = subprocess.run(["pgrep", "-f", r"(\.app/Contents/MacOS/octane|/octane)( |$)"],
-                             capture_output=True, text=True, timeout=3).stdout
-        return bool(out.strip())
+        out = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True, timeout=3).stdout
     except Exception:
         return False
+    return any(_is_octane(line) and BATCH_SCRIPT not in line for line in out.splitlines())
+
+
+def launch_batch(batch_dir, configured=""):
+    """Starts a second Octane without a window that renders the batch
+    (octane/OperandiBatch.lua). Returns a line for the user."""
+    app = find_app(configured)
+    script = os.path.join(KIT_ROOT, "octane", BATCH_SCRIPT)
+    if not app:
+        return "Octane not found; give its program in the panel's Octane Program"
+    if not os.path.isfile(script):
+        return "octane/%s is missing from the kit" % BATCH_SCRIPT
+    os.makedirs(batch_dir, exist_ok=True)
+    try:
+        os.remove(os.path.join(batch_dir, "quit"))
+    except OSError:
+        pass
+    exe = _mac_exe(app) if app.endswith(".app") else app
+    log = open(os.path.join(batch_dir, "octane.log"), "ab")
+    kwargs = {"stdout": log, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL}
+    if not sys.platform.startswith("win"):
+        kwargs["start_new_session"] = True
+    subprocess.Popen([exe, "--no-gui", "--script", script, "-a", "headless"], **kwargs)
+    return "Starting the batch Octane (no window) ..."
 
 
 def command(app, script, headless):
