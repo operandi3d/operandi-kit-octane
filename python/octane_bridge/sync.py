@@ -16,7 +16,7 @@ switch (`visibility` op), and an animation keys it.
 """
 import json
 
-from . import materials, objfile, ops, pages, plugin, textures
+from . import light_settings, materials, objfile, ops, pages, plugin, textures
 
 
 def _sig(value):
@@ -31,6 +31,7 @@ class Sync:
         self.kernel = None        # Octane's kernel type (ops.KERNELS), None: path tracing
         self.node_values = {}     # the settings pages' values (pages.py), page -> {key: value}
         self.sparse_seen = set()  # SPARSE fields sent once (pages.node_ops)
+        self.light_values = {}    # the Octane Light panel's values by light id (light_settings.py)
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -215,6 +216,12 @@ class Sync:
             op["items"] = [e for e in op["items"]
                            if e["id"] not in {str(k) for k in kept}
                            or plugin.apply_light(pl, e, kept[int(e["id"])])]
+        if self.light_values:
+            kinds = {str(l.get("id")): l.get("kind") for l in snap["lights"]}
+            for e in op["items"]:
+                vals = self.light_values.get(e["id"])
+                if vals:
+                    light_settings.apply(e, kinds.get(e["id"]), vals)
         if self._changed("lights", op):
             out.append(op)
             self.expect["lights"] = [e["id"] for e in op["items"]]
@@ -375,10 +382,10 @@ class Sync:
     def forget(self):
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
-        pl, key = self.plugin, self.plugin_key
+        pl, key, lights = self.plugin, self.plugin_key, self.light_values
         self.__init__(self.exchange, self.scale, self.max_samples)
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
-        self.plugin, self.plugin_key = pl, key
+        self.plugin, self.plugin_key, self.light_values = pl, key, lights
 
 
 def _object_id_passes(values):

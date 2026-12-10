@@ -141,9 +141,24 @@ the Octane Render view shows it (see below).
 | `octane_bridge.clay value:normal\|clay\|color` | Octane's clay mode |
 | `octane_bridge.kernel type:pathtracing\|directlighting\|photontracing\|pmc\|info samples:<n>` | Octane's kernel and its sample limit (also the render view's Kernel list) |
 | `octane_bridge.saveImage path: when:now\|done fmt:` | saves Octane's picture (the panel's Image File when no path) |
+| `octane_bridge.light action:apply\|reset\|open <setting>:<value>` | Octane's settings of the selected light (see Octane Light) |
 | `octane_bridge.selftest` | checks in Octane that what the live link sent arrived; the answer comes as lines and in the status |
 | `octane_bridge.status` | service, link state, picture path |
-| `octane_bridge.panel name:<panel>` | opens a kit panel (live, kernel, imager, passes, environment, animation, batch, comp) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
+| `octane_bridge.panel name:<panel>` | opens a kit panel (live, light, kernel, imager, passes, environment, animation, batch, comp) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
+
+## Octane Light
+
+Octane > Octane Light (or the light button in the view) opens a panel for
+the selected light: Octane Light (an area light becomes Octane's Quad
+Light, a point light its Sphere Light, a spot or sun its analytic one),
+Toon Light, the visibility switches (camera, shadow, general, specular,
+scattering, transparent emission, post volume), surface brightness, cast
+shadows, double sided, light pass ID, sampling rate, the analytic spread,
+normalize and falloff, and the spot's throw distance and barn doors.
+Apply keeps the values in the light (tag `octaneLight`, saved with the
+scene) and sends them; only what differs from Octane's default is kept,
+so the rest follows Operandi's own light. "Operandi's Values" takes them
+off again.
 
 ## Textures
 

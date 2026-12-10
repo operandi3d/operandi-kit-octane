@@ -177,8 +177,14 @@ args = ["action", "name", "comp"]
 [[python.command]]
 name = "panel"
 label = "Octane Panel"
-description = "Opens one of the kit's panels as a floating popover near the pointer (pin it with the circle; a pinned one stays when another opens): name live, kernel, imager, passes, environment, animation, batch or comp. Again closes it."
+description = "Opens one of the kit's panels as a floating popover near the pointer (pin it with the circle; a pinned one stays when another opens): name live, kernel, imager, passes, environment, animation, batch, comp or light. Again closes it."
 args = ["name"]
+
+[[python.command]]
+name = "light"
+label = "Octane Light"
+description = "Octane's settings of the selected Operandi light (Octane quad or sphere light, toon light, visibility, emission, analytic spread, spot barn doors): action:apply keeps the panel's values in the light and sends them, reset goes back to Operandi's own, open shows the panel."
+args = ["action", "octaneLight", "toonLight", "cameraVisible", "shadowVisible", "generalVisibility", "visibleOnSpecular", "visibleOnScattering", "transparentEmission", "useInPostVolume", "surfaceBrightness", "castShadows", "doubleSided", "keepInstancePower", "lightPassId", "samplingRate", "spreadAngle", "spreadHardness", "normalize", "falloffRadius", "throwDistance", "barnDoors", "barnDoorsSize"]
 
 [[python.command]]
 name = "compLayer"
@@ -288,6 +294,10 @@ separator_before = true
 [[menu]]
 path = "Octane/Compositor"
 command = "octane_bridge.panel name:comp"
+
+[[menu]]
+path = "Octane/Octane Light"
+command = "octane_bridge.light action:open"
 
 [[panel]]
 id = "live"
@@ -460,6 +470,177 @@ icon = "icons/live.svg"
 label = "Not now"
 command = "octane_bridge.askLaunch answer:no"
 icon = "icons/plug_off.svg"
+
+[[panel]]
+id = "light"
+label = "Octane Light"
+status = "Select a light to see its Octane settings."
+
+[[panel.field]]
+key = "octaneLight"
+label = "Octane Quad / Sphere Light"
+kind = "check"
+default = false
+section = "Type"
+
+[[panel.field]]
+key = "toonLight"
+label = "Toon Light (point, directional)"
+kind = "check"
+default = false
+section = "Type"
+
+[[panel.field]]
+key = "cameraVisible"
+label = "Visible to Camera"
+kind = "check"
+default = false
+section = "Visibility"
+
+[[panel.field]]
+key = "shadowVisible"
+label = "Visible in Shadows"
+kind = "check"
+default = false
+section = "Visibility"
+
+[[panel.field]]
+key = "generalVisibility"
+label = "General Visibility"
+kind = "number"
+default = 1.0
+section = "Visibility"
+
+[[panel.field]]
+key = "visibleOnSpecular"
+label = "Visible on Specular"
+kind = "check"
+default = true
+section = "Visibility"
+
+[[panel.field]]
+key = "visibleOnScattering"
+label = "Visible on Scattering Volumes"
+kind = "check"
+default = true
+section = "Visibility"
+
+[[panel.field]]
+key = "transparentEmission"
+label = "Transparent Emission"
+kind = "check"
+default = true
+section = "Visibility"
+
+[[panel.field]]
+key = "useInPostVolume"
+label = "Use in Post Volume"
+kind = "check"
+default = true
+section = "Visibility"
+
+[[panel.field]]
+key = "surfaceBrightness"
+label = "Surface Brightness"
+kind = "check"
+default = false
+section = "Emission"
+
+[[panel.field]]
+key = "castShadows"
+label = "Cast Shadows"
+kind = "check"
+default = true
+section = "Emission"
+
+[[panel.field]]
+key = "doubleSided"
+label = "Double Sided"
+kind = "check"
+default = false
+section = "Emission"
+
+[[panel.field]]
+key = "keepInstancePower"
+label = "Keep Instance Power"
+kind = "check"
+default = false
+section = "Emission"
+
+[[panel.field]]
+key = "lightPassId"
+label = "Light Pass ID"
+kind = "count"
+default = 1
+section = "Emission"
+
+[[panel.field]]
+key = "samplingRate"
+label = "Sampling Rate"
+kind = "number"
+default = 1.0
+section = "Emission"
+
+[[panel.field]]
+key = "spreadAngle"
+label = "Spread Angle"
+kind = "number"
+default = 90.0
+section = "Analytic"
+
+[[panel.field]]
+key = "spreadHardness"
+label = "Spread Hardness"
+kind = "number"
+default = 0.0
+section = "Analytic"
+
+[[panel.field]]
+key = "normalize"
+label = "Normalize Power"
+kind = "check"
+default = true
+section = "Analytic"
+
+[[panel.field]]
+key = "falloffRadius"
+label = "Falloff Radius"
+kind = "number"
+default = 0.0
+section = "Analytic"
+
+[[panel.field]]
+key = "throwDistance"
+label = "Throw Distance"
+kind = "number"
+default = 1.0
+section = "Spot"
+
+[[panel.field]]
+key = "barnDoors"
+label = "Barn Doors"
+kind = "check"
+default = false
+section = "Spot"
+
+[[panel.field]]
+key = "barnDoorsSize"
+label = "Barn Doors Size"
+kind = "number"
+default = 1.0
+section = "Spot"
+
+[[panel.button]]
+label = "Apply"
+command = "octane_bridge.light action:apply"
+icon = "icons/sync.svg"
+section = "Light"
+
+[[panel.button]]
+label = "Operandi's Values"
+command = "octane_bridge.light action:reset"
+icon = "icons/plug_off.svg"
+section = "Light"
 
 [[panel]]
 id = "kernel"
@@ -1756,6 +1937,11 @@ icon = "icons/render_anim.svg"
 label = "Environment settings"
 command = "octane_bridge.settings page:environment action:open"
 icon = "icons/environment.svg"
+
+[[view.button]]
+label = "Octane settings of the selected light"
+command = "octane_bridge.light action:open"
+icon = "icons/light.svg"
 
 [[view.button]]
 label = "Export ORBX"

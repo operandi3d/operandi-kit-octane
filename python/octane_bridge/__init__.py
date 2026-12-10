@@ -10,7 +10,7 @@ folder the Octane service reads (PROTOCOL.md).
 """
 import os
 
-from . import comp_time, compositor, ocio
+from . import comp_time, compositor, light_settings, ocio
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -277,6 +277,7 @@ def live(on="true"):
             _since_gen = link.resend() or link.exchange.gen
             _comp_sent[0] = None
             _send_comps(link)
+            _load_light_values(link)
             _start_timer()
             _log("live link on")
             askLaunch()
@@ -764,7 +765,7 @@ def stopRender():
     _show_status()
 
 
-PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp")
+PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light")
 
 
 def panel(name="live"):
@@ -939,7 +940,7 @@ def _write_view():
             _panels_due[0] = time.time() + PANELS_EVERY
             for sync_panel in (lambda: _sync_pass_panel(passes), _sync_ocio_panel,
                                _sync_kernel_panel, _sync_batch_panel,
-                               lambda: _sync_comp_panel(passes)):
+                               lambda: _sync_comp_panel(passes), _sync_light_panel):
                 try:
                     sync_panel()
                 except Exception:
@@ -1395,6 +1396,101 @@ def _sync_comp_panel(passes):
     if names != _comp_panel["names"]:
         choices("octane_bridge.comp", "renderPass", names)
         _comp_panel["names"] = names
+
+
+# -- Octane's settings of Operandi's lights (light_settings.py; panel "light") ---
+
+_light_panel = {"id": None}      # the light the panel shows
+
+
+def _light_ids():
+    full = _live.full if _live is not None else None
+    return {str(l.get("id")): l for l in (full or {}).get("lights") or []}
+
+
+def _selected_light():
+    """(id, name) of the first selected light, or (None, None)."""
+    import operandi
+    lights = _light_ids()
+    for item in operandi.items():
+        if item.get("selected") and str(item.get("id")) in lights:
+            return str(item["id"]), item.get("name", "")
+    return None, None
+
+
+def _light_tag(item):
+    import operandi
+    try:
+        return light_settings.decode(operandi.tag(int(item), light_settings.TAG))
+    except Exception:
+        return {}
+
+
+def _load_light_values(link):
+    """Every light's kept values (their octaneLight tags) for the sync."""
+    import operandi
+    try:
+        tagged = operandi.items(tag=light_settings.TAG)
+    except Exception:
+        return
+    link.sync.light_values = {str(i["id"]): v for i in tagged for v in [_light_tag(i["id"])] if v}
+
+
+def _sync_light_panel():
+    """The Octane Light panel follows the selection: the selected light's
+    values (its own where set, else the defaults)."""
+    import operandi
+    if getattr(operandi, "panel_set", None) is None:
+        return
+    light, name = _selected_light()
+    if light == _light_panel["id"]:
+        return
+    _light_panel["id"] = light
+    panel = "octane_bridge.light"
+    vals = light_settings.defaults()
+    if light is None:
+        operandi.panel_set(panel, "status", "Select a light to see its Octane settings.")
+        return
+    kept = _light_tag(light)
+    vals.update(kept)
+    for key, value in vals.items():
+        operandi.panel_set(panel, key, value)
+    operandi.panel_set(panel, "status", "%s: %s" % (name or "Light", light_settings.describe(kept)))
+
+
+def light(action="apply", **values):
+    """Octane's settings of the selected Operandi light: action:apply keeps
+    the panel's values in the light (tag octaneLight) and sends them,
+    reset goes back to Operandi's own, open shows the panel."""
+    import operandi
+    if action == "open":
+        _open_panel("light")
+        _light_panel["id"] = None
+        _sync_light_panel()
+        return
+    link = _need_live()
+    item, name = _selected_light()
+    if item is None:
+        raise operandi.CommandError("Select a light first (the live link must have seen it)")
+    if action == "reset":
+        kept = {}
+    elif action == "apply":
+        try:
+            vals = light_settings.parse(values)
+        except ValueError as e:
+            raise operandi.CommandError("%s: a number (or true/false)" % e)
+        kept = light_settings.keep(_light_tag(item), vals)
+    else:
+        raise operandi.CommandError("action: apply, reset or open")
+    operandi.set_tag(int(item), light_settings.TAG, light_settings.encode(kept))
+    if kept:
+        link.sync.light_values[item] = kept
+    else:
+        link.sync.light_values.pop(item, None)
+    link.refresh()
+    _light_panel["id"] = None
+    _sync_light_panel()
+    print("Octane light %s: %s" % (name or item, light_settings.describe(kept)))
 
 
 def _set_panel_layer(index):
