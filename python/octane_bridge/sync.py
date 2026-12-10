@@ -100,6 +100,25 @@ class Sync:
             self.by_revision[shape] = (key, rel)
         return key, rel
 
+    def _scatters_same(self, snap):
+        """Whether the scatters are as last sent, by their revisions and
+        source files (an Operandi with revisions): then their matrices
+        aren't converted and hashed again."""
+        scatters = snap.get("scatters") or []
+        if not scatters or not all("revision" in sc for sc in scatters):
+            self._scatter_revs = None
+            return False
+        meshes = {m["id"]: m for m in snap.get("meshes") or []}
+        try:
+            revs = tuple((sc["id"], sc["revision"], self._mesh_file(meshes[sc["source"]])[0]
+                          if sc.get("source") in meshes else None) for sc in scatters)
+        except ValueError:
+            return False
+        if revs == getattr(self, "_scatter_revs", None) and "scatters" in self.sent:
+            return True
+        self._scatter_revs = revs
+        return False
+
     def _changed(self, name, op):
         s = _sig(op)
         if self.sent.get(name) == s:
@@ -356,7 +375,7 @@ class Sync:
                 out.append({"op": "xform", "items": moved})
                 for o in moved:
                     self.xforms[o["id"]] = o["matrix"]
-        if "scatters" in snap:      # an Operandi that sends Replicators
+        if "scatters" in snap and not self._scatters_same(snap):
             meshes = {m["id"]: m for m in snap.get("meshes") or []}
             scatters = []
             for sc in snap["scatters"]:

@@ -40,6 +40,55 @@ def merge_geometry(snap, extra):
     return snap
 
 
+class ScatterRows:
+    """The copies' matrices of Instancer scatters, read only when a
+    scatter's revision changed (a liquid with 200,000 copies made every
+    snapshot 18 MB). An Operandi whose scatters have a `revision` takes
+    snapshot(matrices="none" or ids); an older one sends all rows."""
+
+    def __init__(self):
+        self.supported = None       # unknown until a snapshot shows revisions
+        self.rows = {}              # scatter id: (revision, matrices)
+
+    def read(self, scene):
+        """A snapshot with every scatter's matrices, asked for sparingly."""
+        if self.supported:
+            try:
+                snap = scene.snapshot(matrices="none")
+            except TypeError:
+                self.supported = False
+                snap = scene.snapshot()
+        else:
+            snap = scene.snapshot()
+        scatters = snap.get("scatters") or []
+        if self.supported is None and scatters:
+            self.supported = all("revision" in sc for sc in scatters)
+        need = []
+        for sc in scatters:
+            rev = sc.get("revision")
+            if "matrices" in sc:
+                if rev is not None:
+                    self.rows[sc["id"]] = (rev, sc["matrices"])
+                continue
+            kept = self.rows.get(sc["id"])
+            if kept is not None and kept[0] == rev:
+                sc["matrices"] = kept[1]
+            else:
+                need.append(sc)
+        if need:
+            extra = scene.snapshot(matrices=[sc["id"] for sc in need])
+            by_id = {x["id"]: x for x in extra.get("scatters") or [] if "matrices" in x}
+            for sc in need:
+                got = by_id.get(sc["id"])
+                sc["matrices"] = got["matrices"] if got else []
+                sc["revision"] = got.get("revision", sc.get("revision")) if got else sc.get("revision")
+                self.rows[sc["id"]] = (sc["revision"], sc["matrices"])
+        live = {sc["id"] for sc in scatters}
+        for sid in [k for k in self.rows if k not in live]:
+            del self.rows[sid]
+        return snap
+
+
 def merge_transforms(full, moves):
     """`full` with the camera, lights and mesh matrices of a transforms
     snapshot (operandi.scene_snapshot(transforms=True))."""
@@ -125,6 +174,8 @@ class Live:
         self.instant = True
         # the shapes of the meshes, for the render view's pickers
         self.picker = Picker()
+        # Instancer copies' matrices, read again only when they changed
+        self.scatter_rows = ScatterRows()
 
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
@@ -166,7 +217,7 @@ class Live:
         slower the scene is to read, the longer the wait."""
         now = time.time() if now is None else now
         t0 = time.perf_counter()
-        snap = self.scene.snapshot()
+        snap = self.scatter_rows.read(self.scene)
         self.snapshot_cost = time.perf_counter() - t0
         snap = self.prepare(snap)
         self.full = snap

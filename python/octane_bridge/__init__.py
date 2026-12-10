@@ -57,8 +57,11 @@ def _log(text):
 class _Scene:
     """The scene as the live link reads it, through the operandi module."""
 
-    def snapshot(self, geometry=None, time=None, lxo=False, transforms=False):
+    def snapshot(self, geometry=None, time=None, lxo=False, transforms=False, matrices=None):
         import operandi
+        if matrices is not None:
+            # TypeError from an Operandi without matrices=: Live asks for all
+            return operandi.scene_snapshot(geometry, matrices=matrices)
         if transforms:
             # TypeError from an Operandi without it: Live turns Send Moves off
             return operandi.scene_snapshot(transforms=True)

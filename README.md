@@ -153,7 +153,11 @@ of the moment. From Frame / To Frame (Set Layer Range) give a layer its
 bar: outside it the layer is off. The live link sends the comps again as
 the time changes, and an animation render sends them for every frame.
 The Pass drop-down lists Octane's passes.
-Geometry is only read again for meshes whose revision changed. The picture
+Geometry is only read again for meshes whose revision changed, and an
+Instancer's copies (scatters) only when their revision changed: with an
+Operandi that gives scatters a `revision`, the live link reads the scene
+with `matrices:none` and asks for the rows of changed scatters alone.
+The picture
 is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
 the Octane Render view shows it (see below).
 
