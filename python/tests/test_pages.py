@@ -181,7 +181,9 @@ class SettingsCommandTest(unittest.TestCase):
 
     def test_open_shows_the_panel(self):
         self.kit.settings("kernel", "open")
-        self.assertEqual(self.ran, [("layout.window", {"hash": "kit.octane_bridge.kernel"})])
+        # a floating popover (pinnable), as Operandi's own panels open
+        self.assertEqual(self.ran, [("operandi.panel.popover",
+                                     {"check": False, "panel": "kit.octane_bridge.kernel"})])
         self.assertEqual(self.panel[("octane_bridge.kernel", "diffuseDepth")], 8)
 
     def test_bad_values_are_refused(self):

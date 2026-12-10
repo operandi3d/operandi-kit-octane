@@ -141,6 +141,7 @@ the Octane Render view shows it (see below).
 | `octane_bridge.saveImage path: when:now\|done fmt:` | saves Octane's picture (the panel's Image File when no path) |
 | `octane_bridge.selftest` | checks in Octane that what the live link sent arrived; the answer comes as lines and in the status |
 | `octane_bridge.status` | service, link state, picture path |
+| `octane_bridge.panel name:<panel>` | opens a kit panel (live, kernel, imager, passes, environment, animation, batch, comp) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
 
 ## Textures
 

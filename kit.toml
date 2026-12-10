@@ -175,6 +175,12 @@ description = "The compositor's comps: action:new (name), delete, show (in the r
 args = ["action", "name", "comp"]
 
 [[python.command]]
+name = "panel"
+label = "Octane Panel"
+description = "Opens one of the kit's panels as a floating popover near the pointer (pin it with the circle; a pinned one stays when another opens): name live, kernel, imager, passes, environment, animation, batch or comp. Again closes it."
+args = ["name"]
+
+[[python.command]]
 name = "compLayer"
 label = "Comp Layer"
 description = "A comp's layer: action:add (on top), update, remove, up, down, key (keys value: opacity, amount or on, at the current time), unkey (removes that value's keys), range (start and end frames; empty for open); layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue; renderPass by name; blend; opacity in percent; amount for adjustments."
@@ -276,12 +282,12 @@ separator_before = true
 
 [[menu]]
 path = "Octane/Octane Panel"
-command = "layout.window hash:kit.octane_bridge.live"
+command = "octane_bridge.panel name:live"
 separator_before = true
 
 [[menu]]
 path = "Octane/Compositor"
-command = "layout.window hash:kit.octane_bridge.comp"
+command = "octane_bridge.panel name:comp"
 
 [[panel]]
 id = "live"

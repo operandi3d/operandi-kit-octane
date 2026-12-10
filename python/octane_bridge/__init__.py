@@ -625,7 +625,7 @@ def batch(action="open", job=None):
     b = _batch()
     jobs = b.jobs()
     if action == "open":
-        operandi.run("layout.window", hash="kit.octane_bridge.batch")
+        _open_panel("batch")
         _sync_batch_panel(force=True)
         return
     if action in ("pause", "resume"):
@@ -762,6 +762,28 @@ def stopRender():
     print("Octane: " + _job.note)
     _job = None
     _show_status()
+
+
+PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp")
+
+
+def panel(name="live"):
+    """Opens one of the kit's panels as a floating popover near the
+    pointer (pin it with the circle in its title strip; a pinned one
+    stays when another opens); again closes it."""
+    import operandi
+    if name not in PANELS:
+        raise operandi.CommandError("name: " + ", ".join(PANELS))
+    _open_panel(name)
+
+
+def _open_panel(name):
+    """A popover (operandi.panel.popover), else the panel's own window in
+    an Operandi without kit popovers."""
+    import operandi
+    hash_ = "kit.octane_bridge." + name
+    if operandi.run("operandi.panel.popover", check=False, panel=hash_) is False:
+        operandi.run("layout.window", hash=hash_)
 
 
 def askLaunch(answer="ask"):
@@ -1212,7 +1234,8 @@ def comp(action="show", name=None, comp=None):
         # the keys live on the Octane Compositor item: select it, show them
         holder = _comp_holder_id(create=True)
         operandi.run("select.item", item=holder)
-        operandi.run("layout.window", hash="graphEditor")
+        if operandi.run("operandi.panel.popover", check=False, panel="graphEditor") is False:
+            operandi.run("layout.window", hash="graphEditor")
         print("Octane: the comps' keys are on the Octane Compositor item (timeline, graph editor)")
     else:
         raise operandi.CommandError("comp action: new, delete, show, on, off, list or timeline")
@@ -1500,14 +1523,14 @@ def settings(page="kernel", action="apply", **values):
     from . import pages as cfg
     if page == "animation" and action == "open":
         # a panel of commands (render animation, motion blur), no values kept
-        operandi.run("layout.window", hash="kit.octane_bridge.animation")
+        _open_panel("animation")
         return
     if page not in cfg.PAGES:
         raise operandi.CommandError("page: " + ", ".join(cfg.PAGES + ("animation",)))
     link = _need_live()
     _load_settings(link)
     if action == "open":
-        operandi.run("layout.window", hash="kit.octane_bridge." + page)
+        _open_panel(page)
         _settings_panel(page)
         return
     if action == "reset":

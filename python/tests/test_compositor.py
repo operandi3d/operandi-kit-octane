@@ -275,7 +275,7 @@ class CompKeysTest(CompCommandsTest):
         self.assertFalse(last["comps"][0]["layers"][1]["on"])
         kit.comp("timeline")
         self.assertIn(("select.item", {"item": 9}), self.lines)
-        self.assertIn(("layout.window", {"hash": "graphEditor"}), self.lines)
+        self.assertIn(("operandi.panel.popover", {"panel": "graphEditor"}), self.lines)
 
 
 if __name__ == "__main__":
