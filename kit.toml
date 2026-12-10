@@ -86,7 +86,7 @@ args = ["mode", "x", "y"]
 name = "color"
 label = "Colour Management"
 description = "OCIO view (Display: View), look and a LUT file over Octane's picture; without arguments the panel's values."
-args = ["view", "look", "lut", "strength"]
+args = ["view", "look", "lut", "strength", "config"]
 
 [[python.command]]
 name = "renderAnimation"
@@ -336,42 +336,59 @@ section = "Live"
 [[panel.field]]
 key = "octaneApp"
 label = "Octane Program"
-kind = "text"
+kind = "file"
+extensions = ["app", "exe"]
 default = ""
 section = "Octane"
 
 [[panel.field]]
 key = "imagePath"
 label = "Image File"
-kind = "text"
+kind = "file"
+extensions = ["png", "exr", "tif", "tiff"]
+save = true
 default = "~/Documents/Octane Renders/still.png"
 section = "Render"
 
 [[panel.field]]
 key = "renderPath"
 label = "Animation Files"
-kind = "text"
+kind = "file"
+extensions = ["png", "exr", "tif", "tiff"]
+save = true
 default = "~/Documents/Octane Renders/frame.####.png"
 section = "Animation"
 
 [[panel.field]]
+key = "ocioConfig"
+label = "OCIO Config"
+kind = "file"
+extensions = ["ocio"]
+default = ""
+section = "Colour"
+
+[[panel.field]]
 key = "ocioView"
 label = "OCIO View"
-kind = "text"
-default = ""
+kind = "choice"
+# the config's views, set while the kit runs (ocio.py)
+choices = ["(none)"]
+default = 0
 section = "Colour"
 
 [[panel.field]]
 key = "ocioLook"
 label = "OCIO Look"
-kind = "text"
-default = ""
+kind = "choice"
+choices = ["(none)", "(view look)"]
+default = 0
 section = "Colour"
 
 [[panel.field]]
 key = "lut"
 label = "LUT File"
-kind = "text"
+kind = "file"
+extensions = ["cube", "csp", "3dl", "spi1d", "spi3d", "lut"]
 default = ""
 section = "Colour"
 
@@ -692,7 +709,9 @@ status = "Renders frames in Octane; motion blur for the live render and the fram
 [[panel.field]]
 key = "path"
 label = "Animation Files"
-kind = "text"
+kind = "file"
+extensions = ["png", "exr", "tif", "tiff"]
+save = true
 default = "~/Documents/Octane Renders/frame.####.png"
 section = "Output"
 

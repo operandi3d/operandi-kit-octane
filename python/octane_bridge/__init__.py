@@ -8,7 +8,7 @@ name here, on Operandi's turn. The live link is a timer (operandi.every)
 that reads operandi.scene_snapshot() and writes batches to the bridge
 folder the Octane service reads (PROTOCOL.md).
 """
-from . import compositor
+from . import compositor, ocio
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -436,16 +436,71 @@ def _panel_text(key):
     return value if isinstance(value, str) else ""
 
 
-def color(view=None, look=None, lut=None, strength="1"):
+_ocio = {"config": None, "views": [ocio.NONE], "looks": [ocio.NONE, ocio.VIEW_LOOK]}
+
+
+def _panel_choice(key, names):
+    """A choice of the live panel as its name (older builds: text)."""
+    import operandi
+    panel_get = getattr(operandi, "panel_get", None)
+    if panel_get is None:
+        return ""
+    try:
+        value = panel_get("octane_bridge.live", key)
+    except Exception:
+        return ""
+    if isinstance(value, bool):
+        return ""
+    if isinstance(value, int):
+        return names[value] if 0 <= value < len(names) else ""
+    return value if isinstance(value, str) else ""
+
+
+def _sync_ocio_panel():
+    """The OCIO View and Look drop-downs: the views and looks of the OCIO
+    Config file the panel names, read again when it changes."""
+    import os
+    import operandi
+    choices = getattr(operandi, "panel_choices", None)
+    if choices is None:
+        return
+    config = os.path.expanduser(_panel_text("ocioConfig").strip())
+    if config == _ocio["config"]:
+        return
+    info = ocio.read(config) if config else {}
+    _ocio.update(config=config, views=ocio.view_choices(info), looks=ocio.look_choices(info))
+    choices("octane_bridge.live", "ocioView", _ocio["views"])
+    choices("octane_bridge.live", "ocioLook", _ocio["looks"])
+
+
+def color(view=None, look=None, lut=None, strength="1", config=None):
     """Octane's colour management: an OCIO view ("Display: View", as in
     Octane's preferences), a look, and a LUT file over the picture (empty:
-    none). Without arguments the panel's values."""
+    none); config: an OCIO config file Octane takes as its own (its
+    preference, so other projects get it too). Without arguments the
+    panel's values."""
     import os
     link = _need_live()
-    view = _panel_text("ocioView") if view is None else view
-    look = _panel_text("ocioLook") if look is None else look
+    if config is None and view is None:
+        try:
+            _sync_ocio_panel()
+        except Exception:
+            pass
+        config = _panel_text("ocioConfig")
+    view = _panel_choice("ocioView", _ocio["views"]) if view is None else view
+    look = _panel_choice("ocioLook", _ocio["looks"]) if look is None else look
     lut = _panel_text("lut") if lut is None else lut
-    ops_ = [{"op": "ocio", "view": view, "look": look}]
+    view = "" if view == ocio.NONE else view
+    look = "" if look == ocio.NONE else look
+    op = {"op": "ocio", "view": view, "look": look}
+    config = os.path.abspath(os.path.expanduser(config)) if config else ""
+    if config:
+        if os.path.isfile(config):
+            op["config"] = config
+            op["use_config"] = True
+        else:
+            print("Octane: no OCIO config at %s" % config)
+    ops_ = [op]
     path = os.path.abspath(os.path.expanduser(lut)) if lut else ""
     if path and not os.path.isfile(path):
         print("Octane: no LUT file at %s" % path)
@@ -572,6 +627,7 @@ def _write_view():
         viewtools.write_passes(root, passes)
         try:
             _sync_pass_panel(passes)
+            _sync_ocio_panel()
         except Exception:
             pass
         status = _live.exchange.status()

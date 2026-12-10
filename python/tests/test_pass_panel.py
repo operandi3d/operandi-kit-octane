@@ -21,7 +21,7 @@ class PassPanelTest(unittest.TestCase):
         fake.CommandError = type("CommandError", (Exception,), {})
         fake.panel_set = lambda panel, key, value: self.panel.__setitem__(key, value)
         fake.panel_get = lambda panel, key=None: self.panel.get(key)
-        fake.panel_choices = lambda panel, key, names: self.lists.append(list(names))
+        fake.panel_choices = lambda panel, key, names: key == "shown" and self.lists.append(list(names))
         self._old = sys.modules.get("operandi")
         sys.modules["operandi"] = fake
         import octane_bridge as kit

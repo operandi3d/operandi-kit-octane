@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.32"
+SVC.VERSION = "0.8.33"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2539,6 +2539,23 @@ function OPS.ocio(op)
   local im = find(PFX .. "Imager")
   if not im then return end
   local view = op.view or ""
+  -- 0.8.33: a config the kit names (its OCIO Config field) becomes Octane's
+  -- own: the preference, so Standalone's settings needn't be opened.
+  if op.use_config and op.config and op.config ~= "" then
+    if readFile(op.config) then
+      local prefs = octane.project.getPreferences()
+      local _, cur = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+      local _, on = pcall(prefs.getAttribute, prefs, "ocioUseConfigOverride")
+      if cur ~= op.config or not on then
+        pcall(prefs.setAttribute, prefs, "ocioConfigOverrideFilename", op.config, false)
+        pcall(prefs.setAttribute, prefs, "ocioUseConfigOverride", true, false)
+        pcall(prefs.evaluate, prefs)
+        journal("OCIO: Octane's config is now " .. op.config)
+      end
+    else
+      logError("OCIO: the config " .. op.config .. " can't be read; Octane's stays")
+    end
+  end
   -- An OCIO view without a config loaded in Octane makes Octane stop at an
   -- error dialog and render nothing: leave the imager's own colour then.
   if view ~= "" and not view:lower():match("^none") then
@@ -2597,7 +2614,7 @@ function OPS.ocio(op)
   local pr = octane.project.getPreferences()
   local okU, use = pcall(pr.getAttribute, pr, "ocioUseConfigOverride")
   local okF, file = pcall(pr.getAttribute, pr, "ocioConfigOverrideFilename")
-  if op.config and op.config ~= "" and not (okU and use and okF and file == op.config) and vname ~= "" then
+  if not op.use_config and op.config and op.config ~= "" and not (okU and use and okF and file == op.config) and vname ~= "" then
     logError("OCIO: Octane uses another config than Modo (Preferences > Color management): " .. op.config)
   end
 end
