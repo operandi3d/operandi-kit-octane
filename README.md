@@ -100,9 +100,24 @@ Needs the service 0.8.12.
 **Compositor** (Kits > Octane > Compositor): comps made of layers over
 Octane's render passes, built in Octane as output AOVs, so changing a
 layer composites again without rendering again. A layer is a render pass
-(by its name in Octane's pass list, with a blend mode and opacity), the
-camera's imager and post processing, or an adjustment of everything below
-(brightness, contrast, saturation, hue). Layer 1 is the bottom. Show Comp
+(by its name in Octane's pass list), a light mixer, a solid colour, an
+image or a Cryptomatte matte, each with a blend mode and opacity; or an
+adjustment of everything below: every output AOV layer Octane 2027 has
+(colour, bloom, glare, lens flare, vignette, chromatic aberration, blur,
+sharpen, denoise, map range, clamp, the display transforms AgX, ACES,
+Smooth and Basic, and the camera's imager and post processing). Layer 1
+is the bottom.
+
+As in After Effects, a layer that blends can carry **effects** that change
+only it (Effects and Matte: Add Effect adds the Kind chosen above), a
+**track matte** (another layer of the comp, by alpha or luma, inverted or
+not; the matte layer is hidden) and **masks** (Masks section): Cryptomatte
+by material or object names, rectangle and ellipse as a box from 0 to 1,
+each with mode add, subtract, intersect or difference, inverted, feather,
+expand and opacity. `octane_bridge.compMask action:pick pickName:<name>
+how:add` picks like a click in AE. Any Octane pin of a layer or effect can
+be set by name (Octane Pin, Pin Value); once `comp action:types` has run,
+the kit checks the names and offers Octane's own blend modes as well. Show Comp
 puts a comp in the Octane Render view. The comps are kept with the scene,
 in a tag of the render camera. `octane_bridge.comp action:types` has
 Octane list the layer nodes and blend modes it has
@@ -279,6 +294,8 @@ picker had no imager to work on).
 | `python/octane_bridge/checkup.py` | the self test's report |
 | `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes, status line and the files it reads |
 | `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, passes, environment) and where they are kept |
+| `python/octane_bridge/compositor.py` | the comps: layer kinds, effects, pins, the service's `comps` op |
+| `python/octane_bridge/comp_masks.py` | masks (Cryptomatte, rectangle, ellipse, drawn as PNG) and track mattes |
 | `python/octane_bridge/comp_time.py` | the compositor over time: keyed layer values on user channels, layer ranges |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
@@ -383,11 +400,12 @@ channels (node graph, OSL projection XML).
   procedural textures instead (`shader_osl`).
 - **Shader Tree stacks** (a prototype in qkLiveBridge, off by default) and
   frames with their own time (made for another Modo kit).
-- **The compositor's own window** (masks, track mattes, offline
-  compositing, and a timeline drawn in the compositor itself): the comps
-  are built through the panel and their keys live in Operandi's own
-  timeline and graph editor (above); a drawn layer editor needs kit
-  widgets (Operandi's API 4), which kits can't declare yet.
+- **The compositor's own window** (a layer stack like After Effects,
+  mask handles in the render view, offline compositing, path masks): the
+  comps are built through the panel and their keys live in Operandi's own
+  timeline and graph editor (above). The stack view and handles need
+  additions to Operandi's kit API (below). Keys on masks and effects, and masks or track mattes on
+  adjustment layers, are not there yet.
 
 ## Needs Operandi
 

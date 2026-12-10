@@ -195,8 +195,14 @@ args = ["action", "sun", "environment", "pass1", "pass2", "pass3", "pass4", "pas
 [[python.command]]
 name = "compLayer"
 label = "Comp Layer"
-description = "A comp's layer: action:add (on top), update, remove, up, down, key (keys value: opacity, amount or on, at the current time), unkey (removes that value's keys), range (start and end frames; empty for open); layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue; renderPass by name; blend; opacity in percent; amount for adjustments."
-args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "amount", "on", "value", "start", "end"]
+description = "A comp's layer: action:add (on top), update, remove, up, down, key (keys value: opacity, amount or on, at the current time), unkey (removes that value's keys), range (start and end frames; empty for open), pin (sets Octane pin `pin` of the layer to pinValue; empty pinValue for Octane's default), effect (adds an effect of `kind` inside the layer, changing only it), uneffect (removes effect number `effect`), matte (layer number `matte` becomes the track matte, 0 releases it; matteMode alpha, alpha inverted, luma, luma inverted); layer 1 is the bottom. kind: pass, imager, brightness, contrast, saturation, hue, lightmixer, solid, image, cryptomatte, whitebalance, gamma, response, invert, opacity, bloom, glare, flare, vignette, aberration, highlights, blur, sharpen, hotpixels, denoise, expand, maprange, clamp, dither, agx, aces, smooth, basic; renderPass by name; blend by name (Octane's modes once comp action:types listed them); opacity in percent; amount for adjustments; file for an image layer."
+args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "amount", "on", "value", "start", "end", "pin", "file", "effect", "matte", "matteMode", "pinValue"]
+
+[[python.command]]
+name = "compMask"
+label = "Comp Mask"
+description = "A comp layer's masks, as in After Effects: action:add (source crypto, rect or ellipse), update, remove, pick (the Cryptomatte name pickName: how replace, add or remove). maskMode add, subtract, intersect or difference; invert; feather and expand in pixels; maskOpacity in percent; cryptoType material or object; mattes comma separated; box left top right bottom from 0 to 1 (top left is 0 0). layer and mask are numbers, 1 the first."
+args = ["action", "comp", "layer", "mask", "source", "maskMode", "invert", "feather", "expand", "maskOpacity", "cryptoType", "mattes", "box", "maskOn", "pickName", "how"]
 
 [[python.command]]
 name = "settings"
@@ -2299,7 +2305,7 @@ section = "Layer"
 key = "kind"
 label = "Kind"
 kind = "choice"
-choices = ["Render Pass", "Imager and Post", "Brightness", "Contrast", "Saturation", "Hue"]
+choices = ["Render Pass", "Imager and Post", "Brightness", "Contrast", "Saturation", "Hue", "Light Mixer", "Solid Colour", "Image", "Cryptomatte Matte", "White Balance", "Gamma", "Camera Response Curve", "Invert", "Opacity", "Bloom", "Glare", "Lens Flare", "Vignette", "Chromatic Aberration", "Boost Highlights", "Blur", "Sharpen", "Remove Hot Pixels", "Denoise (OIDN)", "Expand / Contract", "Map Range", "Clamp", "Dither", "Display: AgX", "Display: ACES", "Display: Smooth", "Display: Basic"]
 section = "Layer"
 
 [[panel.field]]
@@ -2378,6 +2384,163 @@ label = "Layer Down"
 command = "octane_bridge.compLayer action:down"
 icon = "icons/pause.svg"
 section = "Layer"
+
+# Effects inside a layer, Octane pins by name, track mattes (comp_masks.py)
+
+[[panel.field]]
+key = "effect"
+label = "Effect"
+kind = "count"
+min = 1
+max = 99
+default = 1
+section = "Effects and Matte"
+
+[[panel.field]]
+key = "pin"
+label = "Octane Pin"
+kind = "text"
+default = ""
+section = "Effects and Matte"
+
+[[panel.field]]
+key = "pinValue"
+label = "Pin Value"
+kind = "text"
+default = ""
+section = "Effects and Matte"
+
+[[panel.field]]
+key = "matte"
+label = "Track Matte Layer"
+kind = "count"
+min = 0
+max = 99
+default = 0
+section = "Effects and Matte"
+
+[[panel.field]]
+key = "matteMode"
+label = "Matte"
+kind = "choice"
+choices = ["Alpha", "Alpha Inverted", "Luma", "Luma Inverted"]
+section = "Effects and Matte"
+
+[[panel.button]]
+label = "Add Effect (Kind) to Layer"
+command = "octane_bridge.compLayer action:effect"
+icon = "icons/export.svg"
+section = "Effects and Matte"
+
+[[panel.button]]
+label = "Remove Effect"
+command = "octane_bridge.compLayer action:uneffect"
+icon = "icons/plug_off.svg"
+section = "Effects and Matte"
+
+[[panel.button]]
+label = "Set Pin"
+command = "octane_bridge.compLayer action:pin"
+icon = "icons/sync.svg"
+section = "Effects and Matte"
+
+[[panel.button]]
+label = "Set Track Matte"
+command = "octane_bridge.compLayer action:matte"
+icon = "icons/sync.svg"
+section = "Effects and Matte"
+
+# Masks of the chosen layer, as in After Effects (comp_masks.py)
+
+[[panel.field]]
+key = "mask"
+label = "Mask"
+kind = "count"
+min = 1
+max = 99
+default = 1
+section = "Masks"
+
+[[panel.field]]
+key = "source"
+label = "Source"
+kind = "choice"
+choices = ["Cryptomatte", "Rectangle", "Ellipse"]
+section = "Masks"
+
+[[panel.field]]
+key = "maskMode"
+label = "Mode"
+kind = "choice"
+choices = ["Add", "Subtract", "Intersect", "Difference"]
+section = "Masks"
+
+[[panel.field]]
+key = "invert"
+label = "Inverted"
+kind = "check"
+default = false
+section = "Masks"
+
+[[panel.field]]
+key = "feather"
+label = "Feather (px)"
+kind = "number"
+default = 0.0
+section = "Masks"
+
+[[panel.field]]
+key = "expand"
+label = "Expand (px)"
+kind = "number"
+default = 0.0
+section = "Masks"
+
+[[panel.field]]
+key = "maskOpacity"
+label = "Mask Opacity"
+kind = "percent"
+default = 100.0
+section = "Masks"
+
+[[panel.field]]
+key = "cryptoType"
+label = "Cryptomatte"
+kind = "choice"
+choices = ["material", "object"]
+section = "Masks"
+
+[[panel.field]]
+key = "mattes"
+label = "Picked Names"
+kind = "text"
+default = ""
+section = "Masks"
+
+[[panel.field]]
+key = "box"
+label = "Box (left top right bottom)"
+kind = "text"
+default = "0.25 0.25 0.75 0.75"
+section = "Masks"
+
+[[panel.button]]
+label = "Add Mask"
+command = "octane_bridge.compMask action:add"
+icon = "icons/export.svg"
+section = "Masks"
+
+[[panel.button]]
+label = "Update Mask"
+command = "octane_bridge.compMask action:update"
+icon = "icons/sync.svg"
+section = "Masks"
+
+[[panel.button]]
+label = "Remove Mask"
+command = "octane_bridge.compMask action:remove"
+icon = "icons/plug_off.svg"
+section = "Masks"
 
 [[panel.field]]
 key = "value"

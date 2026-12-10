@@ -156,6 +156,33 @@ class CompCommandsTest(unittest.TestCase):
         # kept in the bridge folder (no render camera here)
         self.assertTrue(os.path.isfile(os.path.join(kit._live.exchange.root, "comps.json")))
 
+    def test_effects_masks_and_track_mattes_from_the_panel(self):
+        kit = self.kit
+        kit.comp("new", comp="1")
+        kit.compLayer("add", comp="1", kind="0", renderPass="Reflection", blend="1", opacity="100.0")
+        kit.compLayer("add", comp="1", kind=str(compositor.KIND_NAMES.index("cryptomatte")))
+        kit.compLayer("effect", comp="1", layer="2", kind=str(compositor.KIND_NAMES.index("bloom")))
+        kit.compLayer("pin", comp="1", layer="3", pin="cryptomatteMattes", pinValue="Car")
+        kit.compLayer("matte", comp="1", layer="2", matte="3", matteMode="2")
+        kit.compMask("add", comp="1", layer="2", source="0", maskMode="1", cryptoType="1",
+                     mattes="Wheel, Rim", maskOpacity="100.0", box="0.25 0.25 0.75 0.75")
+        kit.compMask("add", comp="1", layer="2", source="2", maskMode="0", box="0.1 0.1 0.9 0.9")
+        kit.compMask("pick", comp="1", layer="2", mask="1", pickName="Tyre", how="1")
+        last = [o for o in self.sent() if o["op"] == "comps"][-1]
+        elems = last["comps"][0]["layers"]
+        self.assertFalse(elems[2]["on"])                      # the matte layer
+        kids = [c["nt"].replace("NT_OUTPUT_AOV_LAYER_", "") for c in elems[1]["children"]]
+        self.assertEqual(kids, ["MASK_WITH_LAYERS", "MASK_WITH_LAYERS", "ADD_BLOOM"])
+        self.assertEqual(elems[1]["children"][0]["pins"]["maskChannel"], 8)     # luma
+        masks = elems[1]["children"][1]["children"]
+        self.assertEqual(masks[0]["pins"], {"cryptomatteType": 2008, "cryptomatteMattes": "Wheel\nRim\nTyre"})
+        self.assertTrue(os.path.isfile(masks[1]["texFile"]))
+        with self.assertRaises(Exception):
+            kit.compMask("pick", comp="1", layer="2", mask="2", pickName="Tyre")
+        kit.compMask("remove", comp="1", layer="2", mask="2")
+        kit.compLayer("uneffect", comp="1", layer="2", effect="1")
+        self.assertIn("mask Cryptomatte Wheel, Rim, Tyre (subtract)", self.panel["status"])
+
     def test_without_comps_layers_are_refused(self):
         with self.assertRaises(Exception):
             self.kit.compLayer("add")

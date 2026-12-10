@@ -10,7 +10,7 @@ folder the Octane service reads (PROTOCOL.md).
 """
 import os
 
-from . import comp_time, compositor, light_link, light_settings, ocio
+from . import comp_masks, comp_time, compositor, light_link, light_settings, ocio
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -1155,7 +1155,7 @@ def _send_comps(link, quiet=False):
     if comp_time.timed(comps):
         frame, now = _comp_now()
         comps = comp_time.at_time(comps, frame, now)
-    op, missing = compositor.comps_op(comps, passes)
+    op, missing = compositor.comps_op(comps, passes, *_mask_target())
     import json
     text = json.dumps(op, sort_keys=True)
     if text != _comp_sent[0]:
@@ -1223,8 +1223,30 @@ def _comps_by_frame(link, frames):
         return {}
     passes, _ = _passes(link)
     _, _, at = comp_time.read_query(_comp_query(frames), _comp_holder[0])
-    return {f: [compositor.comps_op(comp_time.at_time(comps, f, comp_time.values_at(at, f)), passes)[0]]
+    folder, size = _mask_target()
+    return {f: [compositor.comps_op(comp_time.at_time(comps, f, comp_time.values_at(at, f)), passes,
+                                    folder, size)[0]]
             for f in frames}
+
+
+def _mask_target():
+    """(folder, render size) for masks drawn as shapes."""
+    import os
+    folder = os.path.join(_need_live().exchange.root, "masks")
+    try:
+        render = (_need_live().scene.snapshot() or {}).get("render") or {}
+    except Exception:
+        render = {}
+    return folder, (int(render.get("width", 1920)), int(render.get("height", 1080)))
+
+
+def _load_layer_types():
+    """Octane's blend modes and pins, when it listed them (comp action:types)."""
+    import os
+    try:
+        compositor.load_types(os.path.join(_need_live().exchange.out, "comp_layers.json"))
+    except Exception:
+        pass
 
 
 def _comp_status():
@@ -1317,13 +1339,18 @@ def comp(action="show", name=None, comp=None):
 
 
 def compLayer(action="add", comp=None, layer=None, kind=None, renderPass=None,
-              blend=None, opacity=None, amount=None, on=None, value=None, start=None, end=None):
+              blend=None, opacity=None, amount=None, on=None, value=None, start=None, end=None,
+              pin=None, file=None, effect=None, matte=None, matteMode=None, pinValue=None):
     """A layer of a comp: add (on top), update, remove, up, down, key
     (keys `value` at the current time: opacity, amount or on), unkey
     (removes that value's keys, keeping the value now), range (start and
-    end frames, empty for open). layer is its number (1 = the bottom);
-    kind, blend, renderPass: a name or the panel's index; opacity in
-    percent."""
+    end frames, empty for open), pin (an Octane pin of the layer by name:
+    pinValue, empty for Octane's default), effect (adds an effect of `kind`
+    inside the layer: it changes only this layer), uneffect (removes
+    effect number `effect`), matte (layer number `matte` becomes the
+    track matte, 0 releases it; matteMode alpha, alpha inverted, luma or
+    luma inverted). layer is its number (1 = the bottom); kind, blend,
+    renderPass: a name or the panel's index; opacity in percent."""
     global _comp_index
     import operandi
     comps = _load_comps()
@@ -1331,13 +1358,14 @@ def compLayer(action="add", comp=None, layer=None, kind=None, renderPass=None,
         raise operandi.CommandError("No comps yet: comp action:new starts one")
     _comp_index = _index(comp, len(comps), _comp_index)
     c = comps[_comp_index]
+    _load_layer_types()
     kind = _choice(kind, compositor.KIND_NAMES)
-    blend = _choice(blend, compositor.BLENDS)
+    blend = compositor.blend_name(blend) if blend not in (None, "") else None
     renderPass = _comp_pass_name(renderPass)
     values = {"kind": kind, "pass": renderPass or None, "blend": blend,
               "opacity": None if opacity in (None, "") else float(opacity) / 100.0,
               "amount": None if amount in (None, "") else float(amount),
-              "on": None if on in (None, "") else _flag(on)}
+              "on": None if on in (None, "") else _flag(on), "file": file}
     layers = c["layers"]
     if action == "add":
         at = compositor.new_layer(c, kind or "pass", values["pass"] or "Beauty",
@@ -1359,8 +1387,89 @@ def compLayer(action="add", comp=None, layer=None, kind=None, renderPass=None,
             _comp_unkey_all(layers.pop(i))
         elif action in ("up", "down"):
             _set_panel_layer(compositor.move_layer(c, i, 1 if action == "up" else -1))
+        elif action in ("pin", "effect", "uneffect", "matte"):
+            _layer_extra(action, layers, i, kind, pin, pinValue, effect, matte,
+                         _choice(matteMode, comp_masks.MATTE_MODES), amount)
         else:
-            raise operandi.CommandError("compLayer action: add, update, remove, up, down, key, unkey or range")
+            raise operandi.CommandError("compLayer action: add, update, remove, up, down, key, unkey, "
+                                        "range, pin, effect, uneffect or matte")
+    _changed()
+
+
+def _layer_extra(action, layers, i, kind, pin, value, effect, matte, mode, amount):
+    """compLayer's pin, effect, uneffect and matte (compositor.py,
+    comp_masks.py)."""
+    import operandi
+    from . import comp_masks
+    try:
+        if action == "pin":
+            if not pin:
+                raise ValueError("pin: the name of one of the layer's Octane pins")
+            compositor.set_pin(layers[i], pin, value)
+        elif action == "effect":
+            compositor.add_effect(layers[i], kind or "brightness", amount)
+        elif action == "uneffect":
+            fx = layers[i].get("effects") or []
+            if not fx:
+                raise ValueError("the layer has no effects")
+            fx.pop(_index(effect, len(fx), len(fx) - 1))
+        else:
+            n = int(float(matte or 0))
+            comp_masks.set_matte(layers, i, None if n <= 0 else n - 1, mode or "alpha")
+    except ValueError as e:
+        raise operandi.CommandError(str(e))
+
+
+def compMask(action="add", comp=None, layer=None, mask=None, source=None, maskMode=None,
+             invert=None, feather=None, expand=None, maskOpacity=None, cryptoType=None,
+             mattes=None, box=None, maskOn=None, pickName=None, how=None):
+    """A layer's masks, as in After Effects: add (source crypto, rect or
+    ellipse), update, remove, pick (a Cryptomatte name: how replace, add or
+    remove). maskMode add, subtract, intersect or difference; feather and
+    expand in pixels; maskOpacity in percent; cryptoType material or
+    object; mattes: names, comma separated; box: left top
+    right bottom, 0..1 from the top left. layer and mask are numbers
+    (1 = the first)."""
+    global _comp_index
+    import operandi
+    from . import comp_masks
+    comps = _load_comps()
+    if not comps:
+        raise operandi.CommandError("No comps yet: comp action:new starts one")
+    _comp_index = _index(comp, len(comps), _comp_index)
+    layers = comps[_comp_index]["layers"]
+    if not layers:
+        raise operandi.CommandError("Comp %s has no layers" % comps[_comp_index]["name"])
+    target = layers[_index(layer, len(layers), len(layers) - 1)]
+    values = {"mode": _choice(maskMode, comp_masks.MASK_MODES),
+              "invert": None if invert in (None, "") else _flag(invert),
+              "feather": feather, "expand": expand,
+              "opacity": None if maskOpacity in (None, "") else float(maskOpacity) / 100.0,
+              "type": _choice(cryptoType, sorted(comp_masks.CRYPTO_TYPES)), "mattes": mattes, "box": box,
+              "on": None if maskOn in (None, "") else _flag(maskOn)}
+    source = _choice(source, comp_masks.MASK_SOURCES)
+    try:
+        if action == "add":
+            comp_masks.new_mask(target, source or "crypto", **values)
+        else:
+            masks = target.get("masks") or []
+            if not masks:
+                raise ValueError("the layer has no masks: compMask action:add makes one")
+            m = masks[_index(mask, len(masks), len(masks) - 1)]
+            if action == "update":
+                comp_masks.update_mask(m, **values)
+            elif action == "pick":
+                if m["src"] != "crypto" or not pickName:
+                    raise ValueError("pick: a Cryptomatte mask and the picked name")
+                comp_masks.pick(m, pickName, _choice(how, ("replace", "add", "remove")) or "replace")
+            elif action == "remove":
+                masks.remove(m)
+                if not masks:
+                    target.pop("masks", None)
+            else:
+                raise ValueError("compMask action: add, update, remove or pick")
+    except ValueError as e:
+        raise operandi.CommandError(str(e))
     _changed()
 
 
