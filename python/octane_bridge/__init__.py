@@ -1244,6 +1244,7 @@ def _send_comps(link, quiet=False):
 
 _comp_sent = [None]       # the comps op as last sent (json), so a tick sends only changes
 _comp_holder = [None]     # the Octane Compositor item's id, once found
+HOLDER_NAME = "Octane Compositor"
 
 
 def _comp_holder_id(create=False):
@@ -1259,9 +1260,16 @@ def _comp_holder_id(create=False):
     if not create:
         return None
     before = {i["id"] for i in operandi.items()}
-    operandi.run("item.create", type=comp_time.HOLDER_KIND)
-    new = [i["id"] for i in operandi.items() if i["id"] not in before]
+    answer = operandi.run("item.create", type=comp_time.HOLDER_KIND)
+    after = operandi.items()
+    new = [i["id"] for i in after if i["id"] not in before]
     if not new:
+        # item.create selects the new item alone
+        new = [i["id"] for i in after if i.get("selected") and i.get("kind") == "kit"
+               and i.get("name") == HOLDER_NAME and not i.get("tags")]
+    if not new:
+        _log("holder: item.create answered %r; items before %s, after %s"
+             % (answer, sorted(before), [(i["id"], i.get("name")) for i in after]))
         raise operandi.CommandError("Couldn't add the Octane Compositor item")
     operandi.set_tag(new[0], comp_time.HOLDER_TAG, "comps")
     _comp_holder[0] = new[0]
@@ -1325,7 +1333,7 @@ def _load_layer_types():
         pass
 
 
-_comp_view = {"selected": None, "closed": set(), "opened": set()}
+_comp_view = {"selected": None, "closed": set(), "opened": set(), "hidden": set()}
 
 
 def _write_comp_stack():
@@ -1355,7 +1363,7 @@ def _write_comp_stack():
     stack = comp_stack.build(comps, _comp_index, _comp_view["selected"], _comp_view["closed"],
                              comp_stack.time_of(info), key_frames,
                              [p["name"] for p in passes if not p.get("comp")], channel_frames,
-                             _comp_view["opened"])
+                             _comp_view["opened"], _comp_view["hidden"])
     comp_stack.write(viewtools.ui_dir(link.exchange.root), stack)
 
 
@@ -1416,6 +1424,7 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
             (_comp_view["opened"].add if _flag(value) else _comp_view["opened"].discard)(id)
         else:
             (_comp_view["closed"].discard if _flag(value) else _comp_view["closed"].add)(id)
+            _comp_view["hidden"].discard(id)
         return False
     if action == "newcomp":
         _comp_index = compositor.new_comp(comps)
@@ -1431,6 +1440,9 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
     if action in ("add", "drop"):
         _comp_add(comps, value, id or None, place)
         return True
+    if action == "reveal":
+        _comp_reveal(comps)
+        return False
     if not id:
         # a view button (Duplicate, Delete): the chosen row
         id = _comp_view["selected"]
@@ -1477,6 +1489,24 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         raise ValueError("compStack action: tab, select, open, set, animate, move, range, key, "
                          "drop, add, pass, effect, mask, duplicate, delete, newcomp or deletecomp")
     return True
+
+
+def _comp_reveal(comps):
+    """U, as in After Effects: the chosen layer (or every layer of the comp
+    shown) folds to its values with keys; pressed again, they go too."""
+    from . import comp_stack
+    found = comp_stack.find(comps, _comp_view["selected"]) if _comp_view["selected"] else None
+    if found is not None:
+        layers = [found[1]]
+    elif comps:
+        layers = comps[max(0, min(len(comps) - 1, _comp_index))]["layers"]
+    else:
+        layers = []
+    shown = [l for l in layers if l["id"] not in _comp_view["closed"]
+             or (l["id"] not in _comp_view["hidden"] and comp_stack.has_keys(l))]
+    for l in layers:
+        _comp_view["closed"].add(l["id"])
+        (_comp_view["hidden"].add if shown else _comp_view["hidden"].discard)(l["id"])
 
 
 def _comp_add(comps, value, target, place):

@@ -151,7 +151,9 @@ or mask for all its settings (from qkLiveBridge's comp schema, with
 Octane's defaults and ranges) and its commands: add an effect or a mask,
 change the pass, duplicate, delete. Each number and the on switch has a
 stopwatch: click it to key the value now, click again to remove its keys;
-a value that has keys is keyed again when it changes. Drag a layer's
+a value that has keys is keyed again when it changes. Press U over the
+stack to show only the values with keys of the chosen layer (or of every
+layer), and U again to fold them away, as in After Effects. Drag a layer's
 name to restack it, its bar's ends or middle to change its frames, and a
 key to move it. Needs the stack view of Operandi's kit API (PR #1030).
 

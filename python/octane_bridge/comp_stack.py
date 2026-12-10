@@ -33,15 +33,16 @@ NO_PRECOMP = "A comp can't go into a comp (pre-comps aren't there yet)"
 
 
 def build(comps, index, selected, closed, time, key_frames=None, rendered=(), channel_frames=None,
-          opened=()):
+          opened=(), hidden=()):
     """The stack file as a dict. index: the comp shown; selected: the id
     of the chosen row; closed: ids of folded layers; time: {start, end,
     now} in frames; key_frames: {row id: [frames]}; rendered: the names
     of the passes Octane renders now (ticked in the menus);
     channel_frames: {channel name: [frames]} (comp_time.channel_keys);
-    opened: ids of effects and masks shown open (they start folded)."""
+    opened: ids of effects and masks shown open (they start folded);
+    hidden: folded layers whose values with keys are hidden too (U)."""
     global _view_extra
-    _view_extra = (channel_frames or {}, set(opened))
+    _view_extra = (channel_frames or {}, set(opened), set(hidden))
     out = {"command": "octane_bridge.compStack", "columns": COLUMNS, "rows": [],
            "tabs": [{"id": c["id"], "label": c["name"]} for c in comps],
            "menu": comp_menu.stack_menu(rendered),
@@ -66,10 +67,16 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=(), ch
     return out
 
 
-_view_extra = ({}, set())
+_view_extra = ({}, set(), set())
 
 
-def property_rows(target, depth):
+def has_keys(layer):
+    """Whether the layer or one of its effects or masks is animated."""
+    return any(t.get("keys") for t in [layer] + list(layer.get("effects") or ())
+               + list(layer.get("masks") or ()))
+
+
+def property_rows(target, depth, layer_id=None):
     """A row per value of the target that can hold keys (After Effects'
     twirled-open values): its id is <target id>|<key>; an animated one
     stays shown while its parent is folded."""
@@ -77,7 +84,8 @@ def property_rows(target, depth):
     rows = []
     for f in comp_menu.property_fields(target):
         rows.append({"id": "%s|%s" % (target["id"], f["key"]), "depth": depth, "fixed": True,
-                     "cells": {}, "field": f, "pinned": bool(f.get("animated")),
+                     "cells": {}, "field": f,
+                     "pinned": bool(f.get("animated")) and (layer_id or target["id"]) not in _view_extra[2],
                      "keys": channel_frames.get(comp_time.channel(target["id"], f["key"]), [])})
     return rows
 
@@ -113,7 +121,7 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
         rows.append({"id": e["id"], "depth": 1, "cells": cells, "fixed": True,
                      "selected": e["id"] == selected, "dim": not e.get("on", True),
                      "keys": key_frames.get(e["id"], []), "menu": comp_menu.effect_menu(e)})
-        _child_props(rows, e)
+        _child_props(rows, e, layer["id"])
     for m in layer.get("masks") or ():
         cells = {"on": bool(m.get("on", True)), "name": "mask " + comp_masks.describe(m),
                  "mode": {"value": m["mode"].title(), "choices": [x.title() for x in comp_masks.MASK_MODES]},
@@ -121,13 +129,13 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
         rows.append({"id": m["id"], "depth": 1, "cells": cells, "fixed": True,
                      "selected": m["id"] == selected, "dim": not m.get("on", True),
                      "keys": key_frames.get(m["id"], []), "menu": comp_menu.mask_menu(m)})
-        _child_props(rows, m)
+        _child_props(rows, m, layer["id"])
     return rows
 
 
-def _child_props(rows, child):
+def _child_props(rows, child, layer_id):
     """An effect's or mask's values under its row, folded until opened."""
-    props = property_rows(child, 2)
+    props = property_rows(child, 2, layer_id)
     if props:
         rows[-1]["open"] = child["id"] in _view_extra[1]
         rows.extend(props)

@@ -120,6 +120,33 @@ class PropertyRowTest(unittest.TestCase):
         self.assertTrue({r["id"]: r for r in opened["rows"]}["c1l2e1"]["open"])
 
 
+    def test_u_shows_only_keyed_values_then_hides_them(self):
+        import octane_bridge as ob
+        c = comps()
+        c[0]["layers"][1]["keys"] = ["opacity"]
+        saved = dict(ob._comp_view)
+        try:
+            ob._comp_view.update(selected="c1l2", closed=set(), opened=set(), hidden=set())
+
+            def pinned():
+                s = comp_stack.build(c, 0, None, ob._comp_view["closed"], TIME,
+                                     hidden=ob._comp_view["hidden"])
+                rows = {r["id"]: r for r in s["rows"]}
+                return rows["c1l2"].get("open"), rows["c1l2|opacity"]["pinned"]
+
+            self.assertEqual(pinned(), (True, True))       # open: everything shows
+            ob._comp_reveal(c)
+            self.assertEqual(pinned(), (False, False))     # U: all of it folds away
+            ob._comp_reveal(c)
+            self.assertEqual(pinned(), (False, True))      # U again: only keyed values
+            ob._comp_view["selected"] = None
+            ob._comp_reveal(c)                             # nothing chosen: every layer
+            self.assertTrue({"c1l1", "c1l2", "c1l3", "c1l4"} <= ob._comp_view["hidden"])
+        finally:
+            ob._comp_view.clear()
+            ob._comp_view.update(saved)
+
+
 class SchemaTest(unittest.TestCase):
     def test_aovs_by_any_name_and_the_switch_that_turns_them_on(self):
         self.assertEqual(comp_schema.aov("Light ID 2")[2], 24)
