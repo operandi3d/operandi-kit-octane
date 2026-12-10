@@ -935,6 +935,25 @@ def _sync_kernel_panel():
     if current != _kernel_panel["index"]:
         operandi.panel_set(panel, "kernelType", current)
         _kernel_panel["index"] = current
+    _sync_clay_field(operandi, panel)
+
+
+def _sync_clay_field(operandi, panel):
+    """The Kernel panel's Clay Mode choice: picking one switches Octane's
+    clay mode at once; octane_bridge.clay moves it along."""
+    from . import viewtools
+    modes = [v for _, v in viewtools.CLAY]
+    current = modes.index(_clay) if _clay in modes else 0
+    picked = operandi.panel_get(panel, "clayMode")
+    if _kernel_panel.get("clay") is not None and picked != _kernel_panel["clay"] \
+            and isinstance(picked, int) and 0 <= picked < len(modes):
+        _kernel_panel["clay"] = picked
+        if picked != current:
+            clay(modes[picked])
+        return
+    if current != _kernel_panel.get("clay"):
+        operandi.panel_set(panel, "clayMode", current)
+        _kernel_panel["clay"] = current
 
 
 def _write_view():
@@ -946,7 +965,7 @@ def _write_view():
         from . import viewtools
         root = _live.exchange.root
         passes, _ = _passes(_live)
-        viewtools.write_passes(root, passes)
+        viewtools.write_passes(root, passes, _shown_pass)
         import time
         if time.time() >= _panels_due[0]:
             # the panels' drop-downs: a few queries, not on every tick
@@ -960,9 +979,13 @@ def _write_view():
                 except Exception:
                     pass
         status = _live.exchange.status()
-        viewtools.write_display(root, viewtools.frame_current(
-            status, _timer is not None, _live.exchange.service_alive(), _since_gen), status)
+        current = viewtools.frame_current(
+            status, _timer is not None, _live.exchange.service_alive(), _since_gen)
+        viewtools.write_display(root, current, status)
         viewtools.write_view(root, status, {
+            # the idle picture's play symbol is a button: it starts the live
+            # link, or Octane when the link waits for it
+            "click": _idle_click(current),
             "live": _timer is not None, "anim": bool(_live.anim_live),
             "follow": bool(_live.follow), "instant": bool(_live.instant),
             "scale": viewtools.scale_label(_live.sync.scale),
@@ -970,6 +993,18 @@ def _write_view():
             "kernel": _live.sync.kernel or "pathtracing"})
     except Exception:
         pass
+
+
+def _idle_click(current):
+    """What a click on the render view's picture runs: nothing while it
+    shows Octane's frame."""
+    if current:
+        return None
+    if _timer is None:
+        return "octane_bridge.live on:true"
+    if not _live.exchange.service_alive():
+        return "octane_bridge.launch"
+    return None
 
 
 def scale(value="-1280"):

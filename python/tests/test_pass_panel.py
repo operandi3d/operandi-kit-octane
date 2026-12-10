@@ -83,6 +83,26 @@ class PassPanelTest(unittest.TestCase):
         kit.kernel("pmc")                   # the view's Kernel list
         self.assertEqual(self.panel["kernelType"], 3)
 
+    def test_the_clay_mode_sits_on_the_kernel_page(self):
+        kit = self.kit
+        kit._kernel_panel.update(clay=None)
+        kit._write_view()
+        self.assertEqual(self.panel["clayMode"], 0)
+        self.panel["clayMode"] = 1          # Clay: grey, picked in the panel
+        kit._panels_due[0] = 0.0
+        kit._write_view()
+        self.assertEqual(kit._clay, "clay")
+        kit.clay("normal")
+        kit._panels_due[0] = 0.0
+        kit._write_view()
+        self.assertEqual(self.panel["clayMode"], 0)
+
+    def test_the_idle_picture_starts_the_live_link_on_a_click(self):
+        kit = self.kit
+        kit._write_view()
+        with open(os.path.join(kit._live.exchange.root, "ui", "view.json")) as f:
+            self.assertEqual(json.load(f)["click"], "octane_bridge.live on:true")
+
     def test_the_kernel_page_shows_only_the_chosen_kernels_values(self):
         kit = self.kit
         kit._write_view()

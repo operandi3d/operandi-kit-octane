@@ -46,9 +46,13 @@ def ui_dir(root):
     return os.path.join(root, "ui")
 
 
-def write_passes(root, passes):
-    """ui/passes.json: [label, value] per Octane pass for the Pass drop-down."""
-    items = [[p["name"], p["name"]] for p in passes] or [["Beauty", "Beauty"]]
+def write_passes(root, passes, shown=None):
+    """ui/passes.json: Octane's passes for the view's pass row (label and
+    value: the pass's name) and the one shown, in the form Operandi's
+    [[view.choice]] file takes ({"items": [{"label", "value"}], "current"})."""
+    names = [p["name"] for p in passes] or ["Beauty"]
+    items = {"items": [{"label": n, "value": n} for n in names],
+             "current": shown if shown in names else names[0]}
     path = os.path.join(ui_dir(root), "passes.json")
     text = json.dumps(items)
     try:

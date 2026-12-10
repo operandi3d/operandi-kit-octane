@@ -838,6 +838,15 @@ default = 0
 section = "Kernel"
 
 [[panel.field]]
+key = "clayMode"
+label = "Clay Mode"
+kind = "choice"
+# viewtools.CLAY, in order; picking one switches Octane's clay mode at once
+choices = ["Normal", "Clay: grey", "Clay: colour"]
+default = 0
+section = "Kernel"
+
+[[panel.field]]
 key = "diffuseDepth"
 label = "Diffuse Depth"
 kind = "count"
@@ -2477,18 +2486,8 @@ label = "Pass"
 command = "octane_bridge.showPass"
 file = "{cache}/OctaneRender/OperandiLiveBridge/ui/passes.json"
 current = "pass"
-
-[[view.choice]]
-label = "Kernel"
-command = "octane_bridge.kernel"
-items = [["Path tracing", "pathtracing"], ["Direct lighting", "directlighting"], ["Photon tracing", "photontracing"], ["PMC", "pmc"], ["Info channels", "info"]]
-current = "kernel"
-
-[[view.choice]]
-label = "Clay mode"
-command = "octane_bridge.clay"
-items = [["Normal", "normal"], ["Clay: grey", "clay"], ["Clay: colour", "color"]]
-current = "clay"
+# a row of buttons under the picture, as in Octane Standalone (Leo, 2026-12-10)
+tabs = true
 
 [[view.button]]
 label = "Pick object: click selects the item"

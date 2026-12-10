@@ -143,8 +143,8 @@ the Octane Render view shows it (see below).
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.pick mode:object\|material\|focus\|whitebalance x: y:` | the render view's pickers (0..1 from the top left) |
 | `octane_bridge.scale value:-1280\|0.5\|...` | preview size: -n fits the longer side into n pixels, a fraction scales the render size |
-| `octane_bridge.clay value:normal\|clay\|color` | Octane's clay mode |
-| `octane_bridge.kernel type:pathtracing\|directlighting\|photontracing\|pmc\|info samples:<n>` | Octane's kernel and its sample limit (also the render view's Kernel list) |
+| `octane_bridge.clay value:normal\|clay\|color` | Octane's clay mode (also the Kernel page's Clay Mode) |
+| `octane_bridge.kernel type:pathtracing\|directlighting\|photontracing\|pmc\|info samples:<n>` | Octane's kernel and its sample limit (also the Kernel page's Kernel choice) |
 | `octane_bridge.saveImage path: when:now\|done fmt:` | saves Octane's picture (the panel's Image File when no path) |
 | `octane_bridge.light action:apply\|reset\|open <setting>:<value>` | Octane's settings of the selected light (see Octane Light) |
 | `octane_bridge.lightLink action:apply\|reset\|open sun: environment: pass1..pass20:` | light linking of the selected objects (see Light Linking) |
@@ -198,10 +198,11 @@ frame as it renders, with zoom (wheel), pan (middle button or drag), Fit
 region dragged in Region mode, and To Render Window to keep a frame for
 saving. Its tool row follows qkLiveBridge's render view, with its icons:
 Live, Pause and Animation Live (drawn pressed while on), Sync, the
-preview size (Fit 960/1280/1920, 25/50/100 %), the pass, the clay mode,
-the four pickers (object selects the item, material names its material,
+preview size (Fit 960/1280/1920, 25/50/100 %), Octane's passes as a row
+of buttons under the picture (as in Octane Standalone; click one to show
+it), the four pickers (object selects the item, material names its material,
 focus sets the focus distance, white balance makes the clicked pixel
-neutral), the kernel, Export ORBX, Save Image, Self Test and Status. The pickers cast a ray through the
+neutral), Export ORBX, Save Image, Self Test and Status. The pickers cast a ray through the
 camera the bridge sent against the scene's meshes, as qkLiveBridge's
 picker.py does (Replicator copies are not picked yet). The view reads
 `ui/view.json` in the bridge folder: the service's status with the kit's
@@ -213,8 +214,9 @@ Live, Render, Animation and Colour, with the same icons.
 The picture is Octane's frame only while it belongs to the scene: with the
 live link off, the Octane service gone, or before the first frame of this
 session's scene has arrived, the view is black with a play symbol instead
-of Octane's last picture (perhaps of another scene). Live in the tool row
-starts it. The kit keeps that picture in `ui/frame.png`, a copy of
+of Octane's last picture (perhaps of another scene). A click on the
+picture (or Live in the tool row) starts the live link, or Octane when
+the link waits for it (needs an Operandi whose views take `click`). The kit keeps that picture in `ui/frame.png`, a copy of
 `out/frame.png` while it is current.
 
 The line under the picture reads like Octane's own: what is shown, how far
