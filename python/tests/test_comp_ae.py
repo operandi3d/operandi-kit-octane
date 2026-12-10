@@ -73,12 +73,14 @@ class PassFilesTest(unittest.TestCase):
         class Live:
             scene = Scene()
             follow = True
-        job = render_job.RenderJob(Live(), "/r/f.####.exr", 0, 0, pass_names={0: "Beauty"})
-        job.index = 0
-        self.assertEqual(job.frame_ops()[-1]["layers"], "DiscreteFiles")
-        plain = render_job.RenderJob(Live(), "/r/f.####.exr", 0, 0)
-        plain.index = 0
-        self.assertNotIn("layers", plain.frame_ops()[-1])
+        with tempfile.TemporaryDirectory() as tmp:
+            pattern = os.path.join(tmp, "f.####.exr")
+            job = render_job.RenderJob(Live(), pattern, 0, 0, pass_names={0: "Beauty"})
+            job.index = 0
+            self.assertEqual(job.frame_ops()[-1]["layers"], "DiscreteFiles")
+            plain = render_job.RenderJob(Live(), pattern, 0, 0)
+            plain.index = 0
+            self.assertNotIn("layers", plain.frame_ops()[-1])
 
 
 if __name__ == "__main__":
