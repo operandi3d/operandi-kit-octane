@@ -72,6 +72,16 @@ class PagesTest(unittest.TestCase):
             self.assertTrue(aovs["on"])
             self.assertIn("renderPassLight3", aovs["values"])
 
+    def test_each_kernel_shows_its_own_values(self):
+        self.assertIn("giMode", pages.kernel_hidden("pathtracing"))
+        self.assertNotIn("giMode", pages.kernel_hidden("directlighting"))
+        self.assertIn("adaptive", pages.kernel_hidden("pmc"))
+        self.assertNotIn("zDepthMax", pages.kernel_hidden("info"))
+        self.assertEqual(pages.kernel_hidden("other"), [])
+        every = set(pages.keys("kernel"))
+        for kernel in pages.KERNEL_PINS:
+            self.assertLess(set(pages.kernel_hidden(kernel)), every, kernel)
+
     def test_values_are_parsed_and_checked(self):
         self.assertEqual(pages.parse("kernel", {"diffuseDepth": "4", "adaptive": "true",
                                                 "giClamp": "10", "other": "x"}),

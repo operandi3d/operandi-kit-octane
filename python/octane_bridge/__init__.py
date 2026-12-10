@@ -905,6 +905,17 @@ _panels_due = [0.0]
 _kernel_panel = {"index": None}    # the Kernel panel's choice as the kit last set it
 
 
+def _hide_other_kernels(operandi, panel, kernel):
+    """Only the chosen kernel's values show (an Operandi with
+    operandi.panel_hide; older ones show them all)."""
+    hide = getattr(operandi, "panel_hide", None)
+    if hide is None or _kernel_panel.get("hidden_for") == kernel:
+        return
+    from . import pages
+    hide(panel, pages.kernel_hidden(kernel))
+    _kernel_panel["hidden_for"] = kernel
+
+
 def _sync_kernel_panel():
     """The Kernel panel's Kernel choice, as in Standalone's render settings:
     picking one switches Octane's kernel; the render view's Kernel list
@@ -913,6 +924,7 @@ def _sync_kernel_panel():
     from . import ops
     panel = "octane_bridge.kernel"
     current = ops.KERNELS.index(_live.sync.kernel) if _live.sync.kernel in ops.KERNELS else 0
+    _hide_other_kernels(operandi, panel, ops.KERNELS[current])
     picked = operandi.panel_get(panel, "kernelType")
     if _kernel_panel["index"] is not None and picked != _kernel_panel["index"] \
             and isinstance(picked, int) and 0 <= picked < len(ops.KERNELS):

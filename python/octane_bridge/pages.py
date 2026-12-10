@@ -302,6 +302,70 @@ FIELDS = {
 
 PAGES = tuple(FIELDS)
 
+# Each kernel's pins (read from Octane 2027.1's kernel nodes): the Kernel page
+# shows only the values the chosen kernel has (kernel_hidden).
+KERNEL_PINS = {
+    "pathtracing": frozenset("""
+        maxsamples maxDiffuseDepth maxGlossyDepth maxScatterDepth maxOverlappingVolumes
+        rayepsilon filtersize alphashadows caustic_blur giClamp nestedDielectrics
+        irradiance MaxsubdLevel lodBias alphachannel keep_environment lightSampler
+        aiLightUpdate globalLightIdMaskAction globalLightIdMask lightPassMask
+        pathTermPower directLightRayCount coherentRatio staticNoise parallelSamples
+        maxTileSamples minimizeNetTraffic neuralRadianceCache
+        neuralRadianceCacheOnlineTraining neuralRadianceCacheSpp adaptiveSampling
+        noiseThreshold minAdaptiveSamples adaptiveSamplingPixelGroup
+        adaptiveSamplingExposure whiteLightSpectrum deepEnable deepEnablePasses
+        maxDepthSamples depthTolerance toonShadowAmbient
+    """.split()),
+    "directlighting": frozenset("""
+        maxsamples GI_mode speculardepth glossydepth diffusedepth maxOverlappingVolumes
+        rayepsilon filtersize aodist aoTexture alphashadows nestedDielectrics irradiance
+        MaxsubdLevel lodBias alphachannel keep_environment lightSampler aiLightUpdate
+        globalLightIdMaskAction globalLightIdMask lightPassMask pathTermPower
+        directLightRayCount coherentRatio staticNoise parallelSamples maxTileSamples
+        minimizeNetTraffic neuralRadianceCache neuralRadianceCacheOnlineTraining
+        neuralRadianceCacheSpp adaptiveSampling noiseThreshold minAdaptiveSamples
+        adaptiveSamplingPixelGroup adaptiveSamplingExposure whiteLightSpectrum deepEnable
+        deepEnablePasses maxDepthSamples depthTolerance toonShadowAmbient
+    """.split()),
+    "photontracing": frozenset("""
+        maxsamples maxDiffuseDepth maxGlossyDepth maxScatterDepth maxOverlappingVolumes
+        rayepsilon filtersize alphashadows caustic_blur giClamp nestedDielectrics
+        irradiance MaxsubdLevel lodBias maxPhotonDepth accurateColor gatherRadius
+        photonCountMultiplier photonGatherSamples photonExplorationStrength alphachannel
+        keep_environment lightSampler aiLightUpdate globalLightIdMaskAction
+        globalLightIdMask lightPassMask pathTermPower directLightRayCount coherentRatio
+        staticNoise parallelSamples maxTileSamples minimizeNetTraffic neuralRadianceCache
+        neuralRadianceCacheOnlineTraining neuralRadianceCacheSpp adaptiveSampling
+        noiseThreshold minAdaptiveSamples adaptiveSamplingPixelGroup
+        adaptiveSamplingExposure whiteLightSpectrum deepEnable deepEnablePasses
+        maxDepthSamples depthTolerance toonShadowAmbient
+    """.split()),
+    "pmc": frozenset("""
+        maxsamples maxDiffuseDepth maxGlossyDepth maxScatterDepth maxOverlappingVolumes
+        rayepsilon filtersize alphashadows caustic_blur giClamp nestedDielectrics
+        irradiance MaxsubdLevel lodBias alphachannel keep_environment lightSampler
+        aiLightUpdate globalLightIdMaskAction globalLightIdMask lightPassMask
+        pathTermPower directLightRayCount exploration_strength direct_light_importance
+        maxrejects parallelism workChunkSize whiteLightSpectrum toonShadowAmbient
+    """.split()),
+    "info": frozenset("""
+        maxsamples type rayepsilon filtersize aodist aoAlphaShadows opacity Z_depth_max
+        UV_max uvSet maxSpeed samplingMode bump highlightBackfaces MaxsubdLevel lodBias
+        alphachannel staticNoise parallelSamples maxTileSamples minimizeNetTraffic
+        whiteLightSpectrum deepEnable deepEnablePasses maxDepthSamples depthTolerance
+    """.split()),
+}
+
+
+def kernel_hidden(kernel):
+    """The Kernel page's keys the kernel has no pin for (to hide them)."""
+    pins = KERNEL_PINS.get(kernel)
+    if pins is None:
+        return []
+    return [f[0] for f in FIELDS["kernel"]
+            if f[5] and not any(p in pins for p in f[5].split("|"))]
+
 
 def chosen_passes(values):
     """The render passes the Render Passes page turns on, as the "aovs"

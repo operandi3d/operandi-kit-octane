@@ -250,7 +250,9 @@ Octane's own settings that Operandi's scene has no place for:
 
 Choices are drop-downs. Options whose Octane default differs between
 kernels (or environments) are only sent once you set them, so the other
-kernels keep their own values. The pin names were checked against
+kernels keep their own values. The Kernel page shows only the values
+the chosen kernel has (read from Octane 2027.1's kernel nodes; needs an
+Operandi with `operandi.panel_hide`, an older one shows them all). The pin names were checked against
 Octane 2027's nodes (service 0.8.34 wires the denoiser and upsampler
 nodes into the imager).
 

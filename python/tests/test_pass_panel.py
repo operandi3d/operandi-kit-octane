@@ -21,6 +21,8 @@ class PassPanelTest(unittest.TestCase):
         fake.CommandError = type("CommandError", (Exception,), {})
         fake.panel_set = lambda panel, key, value: self.panel.__setitem__(key, value)
         fake.panel_get = lambda panel, key=None: self.panel.get(key)
+        self.hidden = []
+        fake.panel_hide = lambda panel, keys: self.hidden.append(list(keys))
         fake.panel_choices = lambda panel, key, names: key == "shown" and self.lists.append(list(names))
         self._old = sys.modules.get("operandi")
         sys.modules["operandi"] = fake
@@ -31,7 +33,7 @@ class PassPanelTest(unittest.TestCase):
         kit._live = Live(None, Exchange(self.tmp.name))
         kit._shown_pass = "Beauty"
         kit._pass_panel.update(names=None, index=None)
-        kit._kernel_panel.update(index=None)
+        kit._kernel_panel.update(index=None, hidden_for=None)
         self._every = kit.PANELS_EVERY
         kit.PANELS_EVERY = 0.0
         kit._panels_due[0] = 0.0
@@ -80,6 +82,21 @@ class PassPanelTest(unittest.TestCase):
         self.assertEqual(kit._live.sync.kernel, "directlighting")
         kit.kernel("pmc")                   # the view's Kernel list
         self.assertEqual(self.panel["kernelType"], 3)
+
+    def test_the_kernel_page_shows_only_the_chosen_kernels_values(self):
+        kit = self.kit
+        kit._write_view()
+        self.assertIn("photonDepth", self.hidden[-1])
+        self.assertNotIn("causticBlur", self.hidden[-1])
+        kit._panels_due[0] = 0.0
+        kit._write_view()
+        self.assertEqual(len(self.hidden), 1, "hidden again only for another kernel")
+        self.panel["kernelType"] = 2        # Photon tracing
+        kit._write_view()
+        kit._panels_due[0] = 0.0
+        kit._write_view()
+        self.assertNotIn("photonDepth", self.hidden[-1])
+        self.assertIn("giMode", self.hidden[-1])
 
 
 if __name__ == "__main__":
