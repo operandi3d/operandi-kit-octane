@@ -174,18 +174,35 @@ the frame is (Complete (256) once it has all its samples), mega-samples
 per second, time and time left, graphics memory used and in all, meshes,
 triangles and the size Octane renders at.
 
-**Octane settings.** Three buttons in the tool row open a panel each for
+**Octane settings.** Buttons in the tool row open a panel each for
 Octane's own settings that Operandi's scene has no place for:
 
-- **Kernel:** diffuse, specular and scatter depth, GI clamp, ray epsilon,
-  filter size, AO distance (direct lighting), alpha shadows, alpha
-  channel, keep environment, adaptive sampling.
+- **Kernel:** the kernel type, diffuse, specular and scatter depth, GI
+  clamp, ray epsilon, filter size, AO distance, alpha shadows, alpha
+  channel, keep environment, adaptive sampling (with pixel grouping and
+  expected exposure); path tracing (path termination power, coherent
+  ratio, static noise, caustic blur, irradiance, nested dielectrics,
+  overlapping volumes, white light spectrum); direct lighting (GI mode,
+  specular depth); PMC; photon tracing; info channels; light (AI light
+  update, light ID mask action); deep image; performance (parallel and
+  tile samples, net traffic, subdivision level).
 - **Camera Imager:** exposure, hotpixel removal, vignetting, saturation,
   ACES tone mapping, highlight compression, clip to white, neutral
-  response, gamma, the denoiser, and post processing (cutoff, bloom,
-  glare). White balance comes from the picker; OCIO and the LUT from the
+  response, gamma, response/gamma/LUT order, the denoiser (type,
+  quality, volumes, prefilter, on completion, sample limits, blend), the
+  upsampler, and post processing (cutoff, bloom, glare with rays, angle
+  and blur, spectral intensity and shift, chromatic aberration, lens
+  flare). White balance comes from the picker; OCIO and the LUT from the
   Colour section of the main panel.
-- **Environment:** importance sampling, cast photons.
+- **Passes:** render layer, cryptomatte bins and seed, info pass samples,
+  and which pass the view shows.
+- **Environment:** importance sampling, cast photons, medium radius, and
+  the daylight's sky model, turbidity, power, sun intensity and size and
+  north offset.
+
+Choices are drop-downs. Options whose Octane default differs between
+kernels (or environments) are only sent once you set them, so the other
+kernels keep their own values.
 
 Apply sends the page and keeps it with the scene (on the render camera,
 like the comps); Octane Defaults goes back. The defaults are Octane's

@@ -35,8 +35,52 @@ NODES = {
 
 # A "choice" field's entries, in Octane's order (the value is the index).
 CHOICES = {
+    "adaptiveGroup": ("None", "2x2", "4x4"),
+    "denoiserQuality": ("Fast", "Balanced", "High"),
+    "denoiserType": ("Octane AI Denoiser", "Open Image Denoise"),
+    "giMode": ("None", "Ambient Occlusion", "Diffuse"),
+    "infoType": ("Geometric Normals", "Shading Normals", "Position", "Z-Depth", "Material ID",
+                 "Texture Coordinates", "Texture Tangent", "Wireframe", "Vertex Normals",
+                 "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID",
+                 "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity",
+                 "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter",
+                 "Refraction Filter", "Transmission Filter", "Object Layer Color"),
     "layerMode": ("Normal", "Hide Inactive Layers", "Only Side Effects", "Hide From Camera"),
+    "lightIdAction": ("Enable", "Disable"),
+    "order": ("Response, Gamma, LUT", "Gamma, Response, LUT", "LUT, Response, Gamma",
+              "LUT, Gamma, Response", "Response, LUT, Gamma", "Gamma, LUT, Response"),
+    "samplingMode": ("Distributed Rays", "Non-distributed with Pixel Filtering",
+                     "Non-distributed without Pixel Filtering"),
+    "skyModel": ("Old", "New", "Nishita", "Hosek"),
+    "upsampler": ("None", "Linear", "Legacy AI Upsampler"),
+    "whiteLight": ("Legacy (flat)", "D65"),
 }
+
+# The value Octane's pin takes for each entry, where it isn't the index.
+CHOICE_VALUES = {
+    "adaptiveGroup": (1, 2, 4),
+    "giMode": (0, 3, 4),
+    "order": (0, 5, 2, 3, 4, 1),
+}
+
+# Fields that are sent only once they were set: their pins differ between
+# kernels (and environments), so the default shown isn't every kernel's.
+# Once sent, Octane Defaults sends the default shown.
+SPARSE = frozenset((
+    "adaptiveExposure", "adaptiveGroup", "aiLightUpdate", "causticBlur", "coherentRatio",
+    "cryptoSeed", "deepEnable", "deepPasses", "denoiseOnce", "denoisePrefilter",
+    "denoiseVolume", "denoiserBlend", "denoiserQuality", "denoiserType", "depthSamples",
+    "depthTolerance", "directImportance", "explorationStrength", "gatherRadius",
+    "gatherSamples", "giMode", "glareAngle", "glareBlur", "glareRays", "infoMaxSamples",
+    "infoType", "lensFlare", "lensFlareExtent", "lightIdAction", "maxDenoiserInterval",
+    "maxOverlapping", "maxRejects", "maxSpeed", "maxSubd", "maxTonemapInterval",
+    "mediumRadius", "minDenoiser", "minUpsampling", "minimizeTraffic", "nestedDielectrics",
+    "northOffset", "order", "parallelSamples", "parallelism", "pathTermPower",
+    "photonCount", "photonDepth", "photonExploration", "samplingMode", "scaleWithFilm",
+    "skyModel", "skyPower", "spectralIntensity", "spectralShift", "specularDepthDl",
+    "staticNoise", "sunIntensity", "sunSize", "tileSamples", "turbidity", "upsampleOnCompletion",
+    "upsampler", "uvMax", "whiteLight", "zDepthMax", "irradiance", "chromatic",
+))
 
 FIELDS = {
     "kernel": (
@@ -53,6 +97,50 @@ FIELDS = {
         ("adaptive", "Adaptive Sampling", "check", False, "Kernel", "adaptiveSampling", "Adaptive Sampling"),
         ("noiseThreshold", "Noise Threshold", "number", 0.02, "Kernel", "noiseThreshold", "Adaptive Sampling"),
         ("minAdaptive", "Min Adaptive Samples", "count", 512, "Kernel", "minAdaptiveSamples", "Adaptive Sampling"),
+        ("adaptiveGroup", "Pixel Grouping", "choice", 1, "Kernel", "adaptiveSamplingPixelGroup",
+         "Adaptive Sampling"),
+        ("adaptiveExposure", "Expected Exposure", "number", 0.0, "Kernel", "adaptiveSamplingExposure",
+         "Adaptive Sampling"),
+        ("pathTermPower", "Path Termination Power", "number", 0.3, "Kernel", "pathTermPower", "Path Tracing"),
+        ("coherentRatio", "Coherent Ratio", "number", 0.0, "Kernel", "coherentRatio", "Path Tracing"),
+        ("staticNoise", "Static Noise", "check", False, "Kernel", "staticNoise", "Path Tracing"),
+        ("causticBlur", "Caustic Blur", "number", 0.0, "Kernel", "caustic_blur", "Path Tracing"),
+        ("irradiance", "Irradiance Mode", "check", False, "Kernel", "irradiance", "Path Tracing"),
+        ("nestedDielectrics", "Nested Dielectrics", "check", True, "Kernel", "nestedDielectrics", "Path Tracing"),
+        ("maxOverlapping", "Max Overlapping Volumes", "count", 4, "Kernel", "maxOverlappingVolumes",
+         "Path Tracing"),
+        ("whiteLight", "White Light Spectrum", "choice", 1, "Kernel", "whiteLightSpectrum", "Path Tracing"),
+        ("giMode", "GI Mode", "choice", 2, "Kernel", "GI_mode", "Direct Lighting"),
+        ("specularDepthDl", "Specular Depth", "count", 5, "Kernel", "speculardepth", "Direct Lighting"),
+        ("explorationStrength", "Exploration Strength", "number", 0.7, "Kernel", "exploration_strength", "PMC"),
+        ("directImportance", "Direct Light Importance", "number", 0.1, "Kernel", "direct_light_importance",
+         "PMC"),
+        ("maxRejects", "Max Rejects", "count", 500, "Kernel", "maxrejects", "PMC"),
+        ("parallelism", "Parallelism", "count", 4, "Kernel", "parallelism", "PMC"),
+        ("photonDepth", "Photon Depth", "count", 8, "Kernel", "maxPhotonDepth", "Photon Tracing"),
+        ("gatherRadius", "Gather Radius", "number", 0.01, "Kernel", "gatherRadius", "Photon Tracing"),
+        ("photonCount", "Photon Count Multiplier", "number", 1.0, "Kernel", "photonCountMultiplier",
+         "Photon Tracing"),
+        ("gatherSamples", "Photon Gather Samples", "count", 8, "Kernel", "photonGatherSamples",
+         "Photon Tracing"),
+        ("photonExploration", "Exploration Strength", "number", 0.7, "Kernel", "photonExplorationStrength",
+         "Photon Tracing"),
+        ("infoType", "Info Channel", "choice", 0, "Kernel", "type", "Info Channels"),
+        ("samplingMode", "Sampling Mode", "choice", 0, "Kernel", "samplingMode", "Info Channels"),
+        ("zDepthMax", "Max Z-Depth", "number", 5.0, "Kernel", "Z_depth_max", "Info Channels"),
+        ("uvMax", "UV Max", "number", 1.0, "Kernel", "UV_max", "Info Channels"),
+        ("maxSpeed", "Max Speed", "number", 1.0, "Kernel", "maxSpeed", "Info Channels"),
+        ("aiLightUpdate", "AI Light Update", "check", True, "Kernel", "aiLightUpdate", "Light"),
+        ("lightIdAction", "Light ID Mask Action", "choice", 0, "Kernel", "globalLightIdMaskAction", "Light"),
+        ("deepEnable", "Deep Image", "check", False, "Kernel", "deepEnable", "Deep Image"),
+        ("deepPasses", "Deep Render Passes", "check", False, "Kernel", "deepEnablePasses", "Deep Image"),
+        ("depthSamples", "Max Depth Samples", "count", 8, "Kernel", "maxDepthSamples", "Deep Image"),
+        ("depthTolerance", "Depth Tolerance", "number", 0.05, "Kernel", "depthTolerance", "Deep Image"),
+        ("parallelSamples", "Parallel Samples", "count", 16, "Kernel", "parallelSamples", "Performance"),
+        ("tileSamples", "Max Tile Samples", "count", 32, "Kernel", "maxTileSamples", "Performance"),
+        ("minimizeTraffic", "Minimize Net Traffic", "check", True, "Kernel", "minimizeNetTraffic",
+         "Performance"),
+        ("maxSubd", "Max Subdivision Level", "count", 10, "Kernel", "MaxsubdLevel", "Performance"),
     ),
     "imager": (
         ("exposure", "Exposure", "number", 1.0, "Imager", "exposure", "Imager"),
@@ -67,11 +155,39 @@ FIELDS = {
         ("clipToWhite", "Clip to White", "number", 0.0, "Imager", "saturate_to_white", "Tone Mapping"),
         ("neutral", "Neutral Response", "check", False, "Imager", "neutralResponse", "Tone Mapping"),
         ("gamma", "Gamma", "number", 1.0, "Imager", "gamma", "Tone Mapping"),
+        ("order", "Response, Gamma, LUT Order", "choice", 0, "Imager", "order", "Tone Mapping"),
+        ("maxTonemapInterval", "Max Tone Map Interval", "count", 20, "Imager", "maxTonemapInterval",
+         "Tone Mapping"),
         ("denoise", "Denoiser", "check", False, "Imager", "denoiser", "Denoiser"),
+        ("denoiserType", "Denoiser Type", "choice", 0, "Imager", "denoiserType", "Denoiser"),
+        ("denoiserQuality", "Quality", "choice", 1, "Imager", "denoiserQuality", "Denoiser"),
+        ("denoiseVolume", "Denoise Volumes", "check", False, "Imager", "denoiseVolume", "Denoiser"),
+        ("denoisePrefilter", "Prefilter", "check", False, "Imager", "denoisePrefilter", "Denoiser"),
+        ("denoiseOnce", "Denoise on Completion", "check", False, "Imager", "denoiserOnce", "Denoiser"),
+        ("minDenoiser", "Min Denoiser Samples", "count", 10, "Imager", "minDenoiserSamples", "Denoiser"),
+        ("maxDenoiserInterval", "Max Denoiser Interval", "count", 20, "Imager", "maxDenoiserInterval",
+         "Denoiser"),
+        ("denoiserBlend", "Blend Original", "number", 0.0, "Imager", "denoiserOriginalBlend", "Denoiser"),
+        ("upsampler", "Upsampler", "choice", 0, "Imager", "upsamplerType", "Upsampler"),
+        ("upsampleOnCompletion", "Upsample on Completion", "check", False, "Imager",
+         "upsamplingOnCompletion", "Upsampler"),
+        ("minUpsampling", "Min Upsampler Samples", "count", 10, "Imager", "minUpsamplingSamples", "Upsampler"),
         ("post", "Post Processing", "check", False, "Postproc", "on_off", "Post Processing"),
         ("cutoff", "Cutoff", "number", 0.0, "Postproc", "cutoff", "Post Processing"),
         ("bloom", "Bloom Power", "number", 1.0, "Postproc", "bloom_power", "Post Processing"),
         ("glare", "Glare Power", "number", 1.0, "Postproc", "glare_power", "Post Processing"),
+        ("glareRays", "Glare Rays", "count", 3, "Postproc", "glare_ray_amount", "Post Processing"),
+        ("glareAngle", "Glare Angle", "number", 15.0, "Postproc", "glare_angle", "Post Processing"),
+        ("glareBlur", "Glare Blur", "number", 0.001, "Postproc", "glare_blur", "Post Processing"),
+        ("spectralIntensity", "Spectral Intensity", "number", 0.0, "Postproc", "spectral_intensity",
+         "Post Processing"),
+        ("spectralShift", "Spectral Shift", "number", 2.0, "Postproc", "spectral_shift", "Post Processing"),
+        ("scaleWithFilm", "Scale with Film", "check", False, "Postproc", "scaleWithFilm", "Post Processing"),
+        ("chromatic", "Chromatic Aberration", "number", 0.0, "Postproc", "chromaticAberrationIntensity",
+         "Post Processing"),
+        ("lensFlare", "Lens Flare", "number", 0.0, "Postproc", "lensFlare", "Post Processing"),
+        ("lensFlareExtent", "Lens Flare Extent", "number", 1.0, "Postproc", "lensFlareExtent",
+         "Post Processing"),
     ),
     "passes": (
         ("layerOn", "Render Layer", "check", False, "RenderLayer", "enabled", "Render Layer"),
@@ -80,10 +196,21 @@ FIELDS = {
         ("layerMode", "Mode", "choice", 0, "RenderLayer", "mode", "Render Layer"),
         ("cryptoBins", "Cryptomatte Bins", "count", 6, "Render AOVs", "renderPassCryptomatteCount",
          "Cryptomatte"),
+        ("cryptoSeed", "Cryptomatte Seed Factor", "count", 10, "Render AOVs",
+         "renderPassCryptomatteSeedFactor", "Cryptomatte"),
+        ("infoMaxSamples", "Info Pass Max Samples", "count", 128, "Render AOVs", "renderPassInfoMaxSamples",
+         "Info Passes"),
     ),
     "environment": (
         ("importance", "Importance Sampling", "check", True, "Environment", "importance_sampling", "Environment"),
         ("castPhotons", "Cast Photons", "check", True, "Environment", "castPhotons", "Environment"),
+        ("mediumRadius", "Medium Radius", "number", 1.0, "Environment", "mediumRadius", "Environment"),
+        ("skyModel", "Sky Model", "choice", 1, "Environment", "model", "Daylight"),
+        ("turbidity", "Turbidity", "number", 2.2, "Environment", "turbidity", "Daylight"),
+        ("skyPower", "Power", "number", 1.0, "Environment", "power", "Daylight"),
+        ("sunIntensity", "Sun Intensity", "number", 1.0, "Environment", "sunIntensity", "Daylight"),
+        ("sunSize", "Sun Size", "number", 1.0, "Environment", "sun_size", "Daylight"),
+        ("northOffset", "North Offset", "number", 0.0, "Environment", "northoffset", "Daylight"),
     ),
 }
 
@@ -134,16 +261,45 @@ def parse(page, values):
     return out
 
 
-def node_ops(values):
+def keep(page, old, new):
+    """What Apply keeps: the panel sends every field, but a SPARSE field
+    left at its default and never set before isn't kept (so not sent)."""
+    out = {}
+    for key, value in new.items():
+        if key in SPARSE and key not in (old or {}) and value == _default(page, key):
+            continue
+        out[key] = value
+    return out
+
+
+def _default(page, key):
+    return next(f[3] for f in FIELDS[page] if f[0] == key)
+
+
+def pin_value(key, value):
+    """The value Octane's pin takes: a choice's own number where it isn't
+    the index."""
+    table = CHOICE_VALUES.get(key)
+    if table is not None and isinstance(value, int) and 0 <= value < len(table):
+        return table[value]
+    return value
+
+
+def node_ops(values, seen=()):
     """One "nodepins" op per Octane node with the values of every page
-    (defaults where a page wasn't applied): {node: op}."""
+    (defaults where a page wasn't applied): {node: op}. A SPARSE field goes
+    in only when it has a value, or was sent before (`seen` holds such
+    keys), then with its default."""
     merged = defaults()
     for page, vals in (values or {}).items():
         if page in merged:
             merged[page].update(vals)
     ops = {}
     for page, fields in FIELDS.items():
+        given = (values or {}).get(page, {})
         for key, _label, _kind, _default, node, pins, _section in fields:
+            if key in SPARSE and key not in given and key not in seen:
+                continue
             op = ops.get(node)
             if op is None:
                 nt, rt_pin = NODES[node]
@@ -152,7 +308,7 @@ def node_ops(values):
                     op["nt"] = nt
                     op["rtPin"] = rt_pin
                 ops[node] = op
-            op["pins"][pins] = merged[page][key]
+            op["pins"][pins] = pin_value(key, merged[page][key])
     return ops
 
 
@@ -233,6 +389,6 @@ def changed_nodes(values):
     out = set()
     for page, vals in (values or {}).items():
         for f in FIELDS.get(page, ()):
-            if f[0] in vals and vals[f[0]] != f[3]:
+            if f[0] in vals and (vals[f[0]] != f[3] or f[0] in SPARSE):
                 out.add(f[4])
     return out

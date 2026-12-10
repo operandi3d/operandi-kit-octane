@@ -66,6 +66,36 @@ class PagesTest(unittest.TestCase):
         self.assertNotIn("nt", ops["Kernel"])
         self.assertEqual(ops["Kernel"]["pins"]["maxDiffuseDepth|diffusedepth"], 8)
 
+    def test_sparse_fields_go_only_once_set(self):
+        # a kernel-specific pin isn't sent at a default that isn't every kernel's
+        ops = pages.node_ops({"kernel": {"diffuseDepth": 4}})
+        self.assertNotIn("pathTermPower", ops["Kernel"]["pins"])
+        self.assertNotIn("GI_mode", ops["Kernel"]["pins"])
+        # Apply sends the whole panel: a sparse field left at its default isn't kept
+        kept = pages.keep("kernel", {}, pages.parse("kernel", {"pathTermPower": "0.3", "giMode": "diffuse",
+                                                                "coherentRatio": "0.5"}))
+        self.assertEqual(kept, {"coherentRatio": 0.5})
+        self.assertEqual(pages.keep("kernel", {"coherentRatio": 0.5}, {"coherentRatio": 0.0}),
+                         {"coherentRatio": 0.0})
+        self.assertEqual(pages.changed_nodes({"kernel": {"coherentRatio": 0.0}}), {"Kernel"})
+        # once sent, a reset sends its default
+        ops = pages.node_ops({}, seen={"coherentRatio"})
+        self.assertEqual(ops["Kernel"]["pins"]["coherentRatio"], 0.0)
+
+    def test_choices_send_octanes_own_numbers(self):
+        vals = pages.parse("kernel", {"giMode": "ambient occlusion", "adaptiveGroup": "4x4"})
+        self.assertEqual(vals, {"giMode": 1, "adaptiveGroup": 2})
+        pins = pages.node_ops({"kernel": vals})["Kernel"]["pins"]
+        self.assertEqual((pins["GI_mode"], pins["adaptiveSamplingPixelGroup"]), (3, 4))
+        pins = pages.node_ops({"imager": {"order": 1}})["Imager"]["pins"]
+        self.assertEqual(pins["order"], 5)
+        with open(KIT, "rb") as f:
+            kit = tomllib.load(f)
+        for p in kit["panel"]:
+            for field in p.get("field", ()):
+                if p["id"] in pages.PAGES and field["key"] in pages.CHOICES:
+                    self.assertEqual(tuple(field["choices"]), pages.CHOICES[field["key"]], field["key"])
+
     def test_store_falls_back_to_a_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = pages.Store(tmp)

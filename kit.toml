@@ -183,8 +183,8 @@ args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "am
 [[python.command]]
 name = "settings"
 label = "Octane Settings"
-description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling), imager (exposure, tone mapping, denoiser, post processing), passes (render layer, cryptomatte bins), environment (importance sampling, cast photons). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
-args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "denoise", "post", "cutoff", "bloom", "glare", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "importance", "castPhotons"]
+description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling, path tracing, direct lighting, PMC, photon tracing, info channels, deep image, performance), imager (exposure, tone mapping, denoiser, upsampler, post processing), passes (render layer, cryptomatte, info passes), environment (importance sampling, cast photons, daylight). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
+args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "denoise", "post", "cutoff", "bloom", "glare", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "importance", "castPhotons", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "order", "maxTonemapInterval", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsampleOnCompletion", "minUpsampling", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "cryptoSeed", "infoMaxSamples", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
@@ -548,6 +548,264 @@ kind = "count"
 default = 512
 section = "Adaptive Sampling"
 
+
+[[panel.field]]
+key = "adaptiveGroup"
+label = "Pixel Grouping"
+kind = "choice"
+choices = ["None", "2x2", "4x4"]
+default = 1
+section = "Adaptive Sampling"
+
+[[panel.field]]
+key = "adaptiveExposure"
+label = "Expected Exposure"
+kind = "number"
+default = 0.0
+section = "Adaptive Sampling"
+
+[[panel.field]]
+key = "pathTermPower"
+label = "Path Termination Power"
+kind = "number"
+default = 0.3
+section = "Path Tracing"
+
+[[panel.field]]
+key = "coherentRatio"
+label = "Coherent Ratio"
+kind = "number"
+default = 0.0
+section = "Path Tracing"
+
+[[panel.field]]
+key = "staticNoise"
+label = "Static Noise"
+kind = "check"
+default = false
+section = "Path Tracing"
+
+[[panel.field]]
+key = "causticBlur"
+label = "Caustic Blur"
+kind = "number"
+default = 0.0
+section = "Path Tracing"
+
+[[panel.field]]
+key = "irradiance"
+label = "Irradiance Mode"
+kind = "check"
+default = false
+section = "Path Tracing"
+
+[[panel.field]]
+key = "nestedDielectrics"
+label = "Nested Dielectrics"
+kind = "check"
+default = true
+section = "Path Tracing"
+
+[[panel.field]]
+key = "maxOverlapping"
+label = "Max Overlapping Volumes"
+kind = "count"
+default = 4
+section = "Path Tracing"
+
+[[panel.field]]
+key = "whiteLight"
+label = "White Light Spectrum"
+kind = "choice"
+choices = ["Legacy (flat)", "D65"]
+default = 1
+section = "Path Tracing"
+
+[[panel.field]]
+key = "giMode"
+label = "GI Mode"
+kind = "choice"
+choices = ["None", "Ambient Occlusion", "Diffuse"]
+default = 2
+section = "Direct Lighting"
+
+[[panel.field]]
+key = "specularDepthDl"
+label = "Specular Depth"
+kind = "count"
+default = 5
+section = "Direct Lighting"
+
+[[panel.field]]
+key = "explorationStrength"
+label = "Exploration Strength"
+kind = "number"
+default = 0.7
+section = "PMC"
+
+[[panel.field]]
+key = "directImportance"
+label = "Direct Light Importance"
+kind = "number"
+default = 0.1
+section = "PMC"
+
+[[panel.field]]
+key = "maxRejects"
+label = "Max Rejects"
+kind = "count"
+default = 500
+section = "PMC"
+
+[[panel.field]]
+key = "parallelism"
+label = "Parallelism"
+kind = "count"
+default = 4
+section = "PMC"
+
+[[panel.field]]
+key = "photonDepth"
+label = "Photon Depth"
+kind = "count"
+default = 8
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "gatherRadius"
+label = "Gather Radius"
+kind = "number"
+default = 0.01
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "photonCount"
+label = "Photon Count Multiplier"
+kind = "number"
+default = 1.0
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "gatherSamples"
+label = "Photon Gather Samples"
+kind = "count"
+default = 8
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "photonExploration"
+label = "Exploration Strength"
+kind = "number"
+default = 0.7
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "infoType"
+label = "Info Channel"
+kind = "choice"
+choices = ["Geometric Normals", "Shading Normals", "Position", "Z-Depth", "Material ID", "Texture Coordinates", "Texture Tangent", "Wireframe", "Vertex Normals", "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID", "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity", "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter", "Refraction Filter", "Transmission Filter", "Object Layer Color"]
+default = 0
+section = "Info Channels"
+
+[[panel.field]]
+key = "samplingMode"
+label = "Sampling Mode"
+kind = "choice"
+choices = ["Distributed Rays", "Non-distributed with Pixel Filtering", "Non-distributed without Pixel Filtering"]
+default = 0
+section = "Info Channels"
+
+[[panel.field]]
+key = "zDepthMax"
+label = "Max Z-Depth"
+kind = "number"
+default = 5.0
+section = "Info Channels"
+
+[[panel.field]]
+key = "uvMax"
+label = "UV Max"
+kind = "number"
+default = 1.0
+section = "Info Channels"
+
+[[panel.field]]
+key = "maxSpeed"
+label = "Max Speed"
+kind = "number"
+default = 1.0
+section = "Info Channels"
+
+[[panel.field]]
+key = "aiLightUpdate"
+label = "AI Light Update"
+kind = "check"
+default = true
+section = "Light"
+
+[[panel.field]]
+key = "lightIdAction"
+label = "Light ID Mask Action"
+kind = "choice"
+choices = ["Enable", "Disable"]
+default = 0
+section = "Light"
+
+[[panel.field]]
+key = "deepEnable"
+label = "Deep Image"
+kind = "check"
+default = false
+section = "Deep Image"
+
+[[panel.field]]
+key = "deepPasses"
+label = "Deep Render Passes"
+kind = "check"
+default = false
+section = "Deep Image"
+
+[[panel.field]]
+key = "depthSamples"
+label = "Max Depth Samples"
+kind = "count"
+default = 8
+section = "Deep Image"
+
+[[panel.field]]
+key = "depthTolerance"
+label = "Depth Tolerance"
+kind = "number"
+default = 0.05
+section = "Deep Image"
+
+[[panel.field]]
+key = "parallelSamples"
+label = "Parallel Samples"
+kind = "count"
+default = 16
+section = "Performance"
+
+[[panel.field]]
+key = "tileSamples"
+label = "Max Tile Samples"
+kind = "count"
+default = 32
+section = "Performance"
+
+[[panel.field]]
+key = "minimizeTraffic"
+label = "Minimize Net Traffic"
+kind = "check"
+default = true
+section = "Performance"
+
+[[panel.field]]
+key = "maxSubd"
+label = "Max Subdivision Level"
+kind = "count"
+default = 10
+section = "Performance"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:kernel action:apply"
@@ -684,6 +942,164 @@ kind = "number"
 default = 1.0
 section = "Post Processing"
 
+
+[[panel.field]]
+key = "order"
+label = "Response, Gamma, LUT Order"
+kind = "choice"
+choices = ["Response, Gamma, LUT", "Gamma, Response, LUT", "LUT, Response, Gamma", "LUT, Gamma, Response", "Response, LUT, Gamma", "Gamma, LUT, Response"]
+default = 0
+section = "Tone Mapping"
+
+[[panel.field]]
+key = "maxTonemapInterval"
+label = "Max Tone Map Interval"
+kind = "count"
+default = 20
+section = "Tone Mapping"
+
+[[panel.field]]
+key = "denoiserType"
+label = "Denoiser Type"
+kind = "choice"
+choices = ["Octane AI Denoiser", "Open Image Denoise"]
+default = 0
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoiserQuality"
+label = "Quality"
+kind = "choice"
+choices = ["Fast", "Balanced", "High"]
+default = 1
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoiseVolume"
+label = "Denoise Volumes"
+kind = "check"
+default = false
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoisePrefilter"
+label = "Prefilter"
+kind = "check"
+default = false
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoiseOnce"
+label = "Denoise on Completion"
+kind = "check"
+default = false
+section = "Denoiser"
+
+[[panel.field]]
+key = "minDenoiser"
+label = "Min Denoiser Samples"
+kind = "count"
+default = 10
+section = "Denoiser"
+
+[[panel.field]]
+key = "maxDenoiserInterval"
+label = "Max Denoiser Interval"
+kind = "count"
+default = 20
+section = "Denoiser"
+
+[[panel.field]]
+key = "denoiserBlend"
+label = "Blend Original"
+kind = "number"
+default = 0.0
+section = "Denoiser"
+
+[[panel.field]]
+key = "upsampler"
+label = "Upsampler"
+kind = "choice"
+choices = ["None", "Linear", "Legacy AI Upsampler"]
+default = 0
+section = "Upsampler"
+
+[[panel.field]]
+key = "upsampleOnCompletion"
+label = "Upsample on Completion"
+kind = "check"
+default = false
+section = "Upsampler"
+
+[[panel.field]]
+key = "minUpsampling"
+label = "Min Upsampler Samples"
+kind = "count"
+default = 10
+section = "Upsampler"
+
+[[panel.field]]
+key = "glareRays"
+label = "Glare Rays"
+kind = "count"
+default = 3
+section = "Post Processing"
+
+[[panel.field]]
+key = "glareAngle"
+label = "Glare Angle"
+kind = "number"
+default = 15.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "glareBlur"
+label = "Glare Blur"
+kind = "number"
+default = 0.001
+section = "Post Processing"
+
+[[panel.field]]
+key = "spectralIntensity"
+label = "Spectral Intensity"
+kind = "number"
+default = 0.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "spectralShift"
+label = "Spectral Shift"
+kind = "number"
+default = 2.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "scaleWithFilm"
+label = "Scale with Film"
+kind = "check"
+default = false
+section = "Post Processing"
+
+[[panel.field]]
+key = "chromatic"
+label = "Chromatic Aberration"
+kind = "number"
+default = 0.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "lensFlare"
+label = "Lens Flare"
+kind = "number"
+default = 0.0
+section = "Post Processing"
+
+[[panel.field]]
+key = "lensFlareExtent"
+label = "Lens Flare Extent"
+kind = "number"
+default = 1.0
+section = "Post Processing"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:imager action:apply"
@@ -746,6 +1162,20 @@ kind = "count"
 default = 6
 section = "Cryptomatte"
 
+
+[[panel.field]]
+key = "cryptoSeed"
+label = "Cryptomatte Seed Factor"
+kind = "count"
+default = 10
+section = "Cryptomatte"
+
+[[panel.field]]
+key = "infoMaxSamples"
+label = "Info Pass Max Samples"
+kind = "count"
+default = 128
+section = "Info Passes"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:passes action:apply"
@@ -954,6 +1384,56 @@ kind = "check"
 default = true
 section = "Environment"
 
+
+[[panel.field]]
+key = "mediumRadius"
+label = "Medium Radius"
+kind = "number"
+default = 1.0
+section = "Environment"
+
+[[panel.field]]
+key = "skyModel"
+label = "Sky Model"
+kind = "choice"
+choices = ["Old", "New", "Nishita", "Hosek"]
+default = 1
+section = "Daylight"
+
+[[panel.field]]
+key = "turbidity"
+label = "Turbidity"
+kind = "number"
+default = 2.2
+section = "Daylight"
+
+[[panel.field]]
+key = "skyPower"
+label = "Power"
+kind = "number"
+default = 1.0
+section = "Daylight"
+
+[[panel.field]]
+key = "sunIntensity"
+label = "Sun Intensity"
+kind = "number"
+default = 1.0
+section = "Daylight"
+
+[[panel.field]]
+key = "sunSize"
+label = "Sun Size"
+kind = "number"
+default = 1.0
+section = "Daylight"
+
+[[panel.field]]
+key = "northOffset"
+label = "North Offset"
+kind = "number"
+default = 0.0
+section = "Daylight"
 [[panel.button]]
 label = "Apply"
 command = "octane_bridge.settings page:environment action:apply"

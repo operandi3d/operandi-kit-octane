@@ -1341,7 +1341,8 @@ def settings(page="kernel", action="apply", **values):
             vals = cfg.parse(page, values)
         except ValueError as e:
             raise operandi.CommandError("%s: a number (or true/false)" % e)
-        _settings.setdefault(page, {}).update(vals)
+        old = _settings.get(page, {})
+        _settings.setdefault(page, {}).update(cfg.keep(page, old, vals))
     else:
         raise operandi.CommandError("action: open, apply or reset")
     link.sync.node_values = _settings

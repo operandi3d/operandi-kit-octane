@@ -30,6 +30,7 @@ class Sync:
         self.max_samples = max_samples
         self.kernel = None        # Octane's kernel type (ops.KERNELS), None: path tracing
         self.node_values = {}     # the settings pages' values (pages.py), page -> {key: value}
+        self.sparse_seen = set()  # SPARSE fields sent once (pages.node_ops)
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -191,7 +192,9 @@ class Sync:
         and the environment's are sent again whenever their node may have
         been made anew (another kernel type, another environment op)."""
         changed = pages.changed_nodes(self.node_values)
-        for node, op in sorted(pages.node_ops(self.node_values).items()):
+        for page, vals in self.node_values.items():
+            self.sparse_seen.update(k for k in vals if k in pages.SPARSE)
+        for node, op in sorted(pages.node_ops(self.node_values, self.sparse_seen).items()):
             if node not in changed and "nodepins " + node not in self.sent:
                 continue
             after = {"Kernel": self.kernel, "Environment": self.sent.get("environment"),
