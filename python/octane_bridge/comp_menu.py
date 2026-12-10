@@ -129,10 +129,11 @@ def layer_menu(layer, rendered):
         out.append(pass_menu("pass", "Change Pass", rendered, layer.get("pass")))
     if source:
         out.append(_effect_menu())
-        out.append({"label": "Add Mask", "items": [{"label": comp_masks.MASK_LABELS[s], "action": "mask",
-                                                     "value": s} for s in comp_masks.MASK_SOURCES]})
-        if not comp_masks.is_crypto(layer):
-            out.append({"label": "New Cryptomatte Matte", "action": "newmatte"})
+    # an adjustment layer takes masks and a track matte too, as in AE
+    out.append({"label": "Add Mask", "items": [{"label": comp_masks.MASK_LABELS[s], "action": "mask",
+                                                 "value": s} for s in comp_masks.MASK_SOURCES]})
+    if not comp_masks.is_crypto(layer):
+        out.append({"label": "New Cryptomatte Matte", "action": "newmatte"})
     out += [{"separator": True}, {"label": "Duplicate", "action": "duplicate"},
             {"label": "Delete", "action": "delete"}]
     return out

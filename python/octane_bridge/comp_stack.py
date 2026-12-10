@@ -98,6 +98,7 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
         cells["solo"] = bool(layer.get("solo"))
         cells["mode"] = {"value": layer.get("blend", "Normal"), "choices": compositor.blend_names()}
         cells["opacity"] = round(layer.get("opacity", 1.0) * 100.0, 1)
+    if layer["kind"] != "cryptomatte":
         m = layer.get("matte")
         others = [names[l["id"]] for l in layers if l["id"] != layer["id"]]
         cells["matte"] = {"value": names.get(m["layer"], NO_MATTE) if m else NO_MATTE,

@@ -162,7 +162,10 @@ layer or mask (or a layer's New Cryptomatte Matte), keep it chosen, click
 Pick Cryptomatte matte above the render and click the render: the
 material (or, with an object type, the object) under the pointer becomes
 the matte; Shift adds, Cmd removes, Esc ends. Octane's nodes are named
-after the items, so the picked names match. Drag a layer's
+after the items, so the picked names match. Solo a matte layer to look
+at it, or choose Show Cryptomatte Pass in its menu. An adjustment layer
+takes masks and a track matte too and then works only inside them, as
+in After Effects (Octane composites the layers below it twice). Drag a layer's
 name to restack it, its bar's ends or middle to change its frames, and a
 key to move it. Needs the stack view of Operandi's kit API (PR #1030).
 

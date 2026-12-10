@@ -45,8 +45,6 @@ class KindsTest(unittest.TestCase):
         compositor.new_layer(comps[0], "contrast")
         with self.assertRaises(ValueError):
             compositor.add_effect(comps[0]["layers"][2], "bloom")
-        with self.assertRaises(ValueError):
-            comp_masks.new_mask(comps[0]["layers"][2], "rect")
         op, _ = compositor.comps_op(comps, PASSES)
         e = op["comps"][0]["layers"][1]
         self.assertEqual(e["pins"], {"preMultiply": False, "input": 3})
@@ -173,6 +171,31 @@ def _chunks(data):
     raw = zlib.decompress(idat)
     rows = [raw[y * (w + 1) + 1:(y + 1) * (w + 1)] for y in range(h)]
     return w, h, rows
+
+
+class AdjustmentMaskTest(unittest.TestCase):
+    """Leo, 2026-12-11: can't adjustment layers have masks? As in AE (and
+    qkLiveBridge), they work only inside their masks and track matte."""
+
+    def test_a_masked_adjustment_becomes_a_group_over_a_copy_of_the_stack(self):
+        comps = []
+        compositor.new_comp(comps)
+        compositor.new_layer(comps[0], "pass", "Beauty")
+        compositor.new_layer(comps[0], "blur")
+        compositor.new_layer(comps[0], "solid")
+        blur, solid = comps[0]["layers"][1], comps[0]["layers"][2]
+        comp_masks.set_matte(comps[0]["layers"], 1, 2, "alpha")
+        op, _ = compositor.comps_op(comps, PASSES)
+        layers = op["comps"][0]["layers"]
+        self.assertEqual([e["id"] for e in layers], [comps[0]["layers"][0]["id"], blur["id"] + "#adj",
+                                                     solid["id"]])
+        group = layers[1]
+        self.assertTrue(group["nt"].endswith("BLEND_LAYERS"))
+        kids = [e["id"] for e in group["children"]]
+        self.assertEqual(kids, [comps[0]["layers"][0]["id"] + "@" + blur["id"], blur["id"],
+                                blur["id"] + "#tm"])
+        self.assertFalse(layers[2]["on"])                   # the matte layer is hidden
+        self.assertNotIn("_adjmask", json.dumps(op))
 
 
 if __name__ == "__main__":

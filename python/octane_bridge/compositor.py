@@ -338,13 +338,16 @@ def comps_op(comps, passes, masks_folder=None, size=(1920, 1080)):
             fx = [x for x in (_element(f, passes, missing) for f in layer.get("effects") or ()) if x]
             if masks_folder and layer.get("masks"):
                 m = comp_masks.mask_element(layer, masks_folder, size)
-                if m is not None:
+                if m is not None and "blend" not in e:
+                    e["_adjmask"] = [m]          # comp_masks.wrap_adjusted
+                elif m is not None:
                     fx = [m] + fx
             if fx:
                 e["children"] = fx
             elems.append(e)
             kept.append(layer)
         comp_masks.track_mattes(elems, kept)
+        elems = comp_masks.wrap_adjusted(elems)
         out.append({"id": c["id"], "name": c["name"], "on": c.get("on", True), "layers": elems})
     return {"op": "comps", "comps": out}, missing
 

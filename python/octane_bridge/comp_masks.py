@@ -275,7 +275,10 @@ def track_mattes(elems, layers):
         tm = {"id": layer["id"] + "#tm", "name": "Track matte", "nt": P + "MASK_WITH_LAYERS", "on": True,
               "pins": {"maskChannel": _MATTE_CHANNEL[MATTE_MODES.index(m["mode"])],
                        "affectOcclusionOnly": False}, "children": [src]}
-        e["children"] = [tm] + (e.get("children") or [])
+        if "blend" in e:
+            e["children"] = [tm] + (e.get("children") or [])
+        else:
+            e.setdefault("_adjmask", []).append(tm)
         hide.add(m["layer"])
     solo = {layer["id"] for layer in layers if layer.get("solo")}
     for i in hide - solo:
@@ -283,6 +286,26 @@ def track_mattes(elems, layers):
         # solo does
         by_id[i]["on"] = False
     return hide
+
+
+def wrap_adjusted(elems):
+    """An adjustment layer with masks or a track matte, as qkLiveBridge
+    builds it: Octane has no "result below" to cut out, so it becomes a
+    layer group of a copy of the stack below, the adjustment and its
+    masks, blended Normal over the stack: the adjustment shows only
+    inside its masks, as in After Effects (Octane composites the layers
+    below twice)."""
+    out = []
+    for e in elems:
+        masks = e.pop("_adjmask", None)
+        if not masks or not e.get("on", True):
+            out.append(e)
+            continue
+        below = [_renamed(x, "@" + e["id"]) for x in out]
+        out.append({"id": e["id"] + "#adj", "name": e.get("name", ""), "nt": P + "BLEND_LAYERS",
+                    "on": True, "blend": NORMAL, "opacity": 1.0, "pins": {},
+                    "children": below + [e] + masks})
+    return out
 
 
 def _renamed(e, suffix):
@@ -377,11 +400,10 @@ def png_grey(rows, w, h):
 # ------------------------------------------------------------ helpers
 
 def _blending(layer):
-    """Masks and track mattes go on layers that blend (render passes,
-    images ...); on adjustment layers they are not built yet."""
-    from .compositor import SOURCES
-    if layer.get("kind") not in SOURCES:
-        raise ValueError("masks and track mattes go on a layer that blends (%s)" % ", ".join(SOURCES))
+    """Every layer takes masks and a track matte: a blending one cuts
+    itself out, an adjustment layer works only inside them (wrap_adjusted)."""
+    if not layer.get("kind"):
+        raise ValueError("masks and track mattes go on a layer")
 
 
 def _one_of(v, names, what):
