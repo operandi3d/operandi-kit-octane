@@ -1214,12 +1214,13 @@ def _comp_pick(link, hit, how):
     """A Cryptomatte pick: the material (its Octane node name, the tag) or
     the geometry ("<mesh> (mesh)", as the service names it) under the
     click."""
-    from . import comp_masks, ops
+    from . import comp_masks
+    from .objfile import pin_name
     target = _comp_pick_target()
     sync = link.sync
-    key = sync.mesh_keys.get(str(hit["id"]))
+    key = sync.geometry_keys.get(str(hit["id"]))
     geometry = sync.mesh_labels.get(key, hit.get("name")) + " (mesh)" if key or hit.get("name") else None
-    material = ops.pin_name(hit["tag"]) if hit.get("tag") else None
+    material = pin_name(hit["tag"]) if hit.get("tag") else None
     names = comp_masks.pick_crypto(target, material, geometry, how)
     _changed()
     _log("pick matte %s %s: %s" % (target["id"], how, ", ".join(names) or "nothing"))
@@ -1239,7 +1240,13 @@ def _picked(link, mode, cam, origin, direction, hit, how="replace"):
         try:
             _comp_pick(link, hit, how)
         except ValueError as e:
+            _log("pick matte: %s" % e)
             raise operandi.CommandError(str(e))
+        except Exception:
+            # a pick runs as a posted job: its errors reach only the
+            # console (Leo, 2026-12-11: the pipette did nothing)
+            _log("pick matte failed:\n" + _traceback())
+            raise
         return
     if mode == "focus":
         link.focus = viewtools.focus_depth(cam, origin, direction, hit["depth"])
@@ -1285,9 +1292,30 @@ def _load_comps():
     text = store.text(_render_camera())
     if _comps is None or (text is not None and text != _comps_kept[0]):
         _comps = store.load(_render_camera()) if text is None else compositor.decode(text)
+        reloaded = _comps_kept[0] is not None
         _comps_kept[0] = text
         _comp_index = min(_comp_index, max(0, len(_comps) - 1))
+        if reloaded:
+            # an undo or another scene: Octane and the file follow
+            _comp_live.clear()
+            _comps_followed()
     return _comps
+
+
+def _comps_followed():
+    """Octane gets the comps that were read again from the scene."""
+    import json
+    if _live is None:
+        return
+    try:
+        link = _need_live()
+        store = _store()
+        os.makedirs(os.path.dirname(store.path), exist_ok=True)
+        with open(store.path, "w") as f:
+            f.write(json.dumps(_comps, indent=1))
+        _send_comps(link, quiet=True)
+    except Exception:
+        _log("comps after undo:\n" + _traceback())
 
 
 def _send_comps(link, quiet=False):
@@ -1520,6 +1548,10 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         if action == "showcomp":
             comp(action="show")
             return False
+    if action == "showcomp":
+        # back from a Cryptomatte pass to the comp
+        comp(action="show")
+        return False
     if action == "deletecomp":
         if comps:
             for layer in comps[_comp_index]["layers"]:

@@ -126,8 +126,8 @@ class SyncTests(unittest.TestCase):
         labels = next(op for op in batch if op["op"] == "labels")
         self.assertTrue(labels["readable"])
         self.assertEqual(labels["ids"]["1"], "Teapot")
-        key = self.sync.mesh_keys["1"]
-        self.assertEqual(self.sync.mesh_keys["2"], key)          # one geometry for both
+        key = self.sync.geometry_keys["1"]
+        self.assertEqual(self.sync.geometry_keys["2"], key)          # one geometry for both
         self.assertEqual(labels["meshes"], {key: "Teapot"})
         again = self.sync.collect(snapshot([dict(QUAD, id=1, name="Teapot", world=IDENT),
                                             dict(QUAD, id=2, name="Copy", world=moved(2))]))

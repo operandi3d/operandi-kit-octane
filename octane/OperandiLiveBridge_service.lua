@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.38"
+SVC.VERSION = "0.8.39"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -4488,8 +4488,16 @@ function COMP.node(e, used)
     local f = e.texFile
     if f ~= "" and not usableFile(f) then logError("mask image left out (missing or empty): " .. f); f = "" end
     local okA, cur = pcall(t.getAttribute, t, octane.A_FILENAME)
-    if okA and (cur or "") ~= f then t:setAttribute(octane.A_FILENAME, f); t:evaluate() end
+    local fresh = okA and (cur or "") ~= f
+    if fresh then t:setAttribute(octane.A_FILENAME, f); t:evaluate() end
     COMP.link(n, "rgbTexture", t)
+    if fresh then
+      -- a new mask image: compositing alone kept the image from before it
+      -- was read (the whole frame took the adjustment until the next
+      -- change, Leo 2026-12-11), so the render starts again
+      pcall(n.evaluate, n)
+      S.compsRestart = true
+    end
   end
   if e.nt == "NT_OUTPUT_AOV_LAYER_APPLY_IMAGER_AND_POST_PROCESSING" then
     -- the camera's imager and post processing as Modo sends them

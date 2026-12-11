@@ -260,6 +260,24 @@ class CryptomatteTest(unittest.TestCase):
             else:
                 sys.modules["operandi"] = old_module
 
+    def test_a_pick_names_the_material_or_the_geometry_as_octane_does(self):
+        import types
+        import octane_bridge as ob
+        c = comps()
+        layer = c[0]["layers"][2]                            # the cryptomatte layer
+        sync = types.SimpleNamespace(geometry_keys={"1": "k7"}, mesh_labels={"k7": "Teapot"})
+        link = types.SimpleNamespace(sync=sync)
+        saved = (ob._comp_pick_target, ob._changed, ob._log)
+        try:
+            ob._comp_pick_target, ob._changed, ob._log = (lambda: layer), (lambda: None), (lambda t: None)
+            ob._comp_pick(link, {"id": 1, "tag": "Wood Grain", "name": "Teapot"}, "replace")
+            self.assertEqual(comp_masks.crypto_names(layer), ["Wood_Grain"])   # the pin name
+            layer["pins"]["cryptomatteType"] = 2003
+            ob._comp_pick(link, {"id": 1, "tag": "Wood Grain", "name": "Teapot"}, "replace")
+            self.assertEqual(comp_masks.crypto_names(layer), ["Teapot (mesh)"])
+        finally:
+            ob._comp_pick_target, ob._changed, ob._log = saved
+
     def test_a_solo_matte_layer_shows_itself(self):
         c = comps()                                          # c1l3 is c1l2's matte
         def shown(cs):

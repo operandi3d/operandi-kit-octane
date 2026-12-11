@@ -43,7 +43,7 @@ args = ["path", "optimize", "animation"]
 [[python.command]]
 name = "realtime"
 label = "Real-time"
-description = "Octane's real-time mode for the live view (Octane 2027.1, the lightning button: an AI denoiser and upscaler over few samples): on:true, on:false or on:toggle. An animation render turns it off first. Needs the service 0.8.38."
+description = "Octane's real-time mode for the live view (Octane 2027.1, the lightning button: an AI denoiser and upscaler over few samples): on:true, on:false or on:toggle. An animation render turns it off first. Needs the service 0.8.38 or later."
 args = ["on"]
 
 [[python.command]]

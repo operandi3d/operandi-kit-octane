@@ -132,7 +132,7 @@ to Octane as soon as you let go of the mouse; there is no Apply button
 **Real-time** (the lightning button of the Octane Render view): Octane
 2027's real-time mode for the live view, an AI denoiser and upscaler over
 few samples (`octane_bridge.realtime on:toggle`). An animation render
-turns it off first. Needs the service 0.8.38.
+turns it off first. Needs the service 0.8.38 or later.
 
 **Octane's version**: the kit needs Octane 2027.1 or newer and the
 service script it ships; an older one is named in the render view's

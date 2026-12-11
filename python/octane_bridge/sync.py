@@ -44,7 +44,7 @@ class Sync:
         self.aov_values = {}      # the render passes last collected (aovs op values)
         self.vis = {}             # id -> shown, for those
         self.expect = {}          # what Octane should have now (selftest.expect)
-        self.mesh_keys = {}       # mesh item id -> its geometry's key
+        self.geometry_keys = {}   # mesh item id (text) -> its geometry's key
         self.mesh_labels = {}     # geometry key -> the name Octane shows
         self.textures = textures.Finder(getattr(exchange, "root", None))
         # A scene made with Octane's plug-in for the reference (plugin.py):
@@ -234,7 +234,7 @@ class Sync:
         tag. Cryptomatte mattes (comp_masks.py) are picked by these names."""
         names = {str(m["id"]): m.get("name") or str(m["id"])
                  for m in list(snap.get("meshes") or []) + list(snap.get("lights") or [])}
-        self.mesh_keys = {o["id"]: o["key"] for o in items}
+        self.geometry_keys = {o["id"]: o["key"] for o in items}
         meshes = {}
         for o in items:
             meshes.setdefault(o["key"], names.get(o["id"], o["id"]))

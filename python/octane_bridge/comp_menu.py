@@ -163,7 +163,8 @@ def _crypto_fields(target):
     """The picked names (editable, comma separated) and Clear."""
     return [_field("mattes", "Mattes", "label", ", ".join(comp_masks.crypto_names(target)), target),
             {"label": "Clear Mattes", "action": "clearmattes"},
-            {"label": "Show Cryptomatte Pass", "action": "cryptopass"}]
+            {"label": "Show Cryptomatte Pass", "action": "cryptopass"},
+            {"label": "Show Comp Again", "action": "showcomp"}]
 
 
 def tab_menu(comp):
