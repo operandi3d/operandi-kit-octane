@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.42"
+SVC.VERSION = "0.8.43"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -3698,13 +3698,17 @@ end
 -- Shutter: Octane's animation settings on the render target. 0 = no blur.
 function OPS.motionblur(op)
   local an = find(PFX .. "Animation") or ensure(octane.NT_ANIMATION_SETTINGS, PFX .. "Animation")
-  -- connected first, then set: on a new node the first alignment set before
-  -- the connection didn't take (a centred shutter blurred forward, kit #35)
   connect(renderTarget(), "animation", an)
   if op.fps then
     pcall(function() octane.project.getProjectSettings():setAttribute(octane.A_FRAMES_PER_SECOND, op.fps) end)
   end
-  if op.alignment then setPin(an, "shutterAlignment", op.alignment) end
+  if op.alignment then
+    -- Octane renders the first alignment a new node gets as its default
+    -- (after) though the pin shows it; a real change takes (kit #35,
+    -- measured in Octane 2026-12-15), so another value goes first
+    setPin(an, "shutterAlignment", op.alignment == 2 and 3 or 2)
+    setPin(an, "shutterAlignment", op.alignment)
+  end
   setPin(an, "shutterTime", op.shutter or 0)
 end
 
