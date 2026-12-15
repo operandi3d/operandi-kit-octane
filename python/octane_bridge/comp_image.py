@@ -100,7 +100,19 @@ def uv_matrix(layer, frame_size, image_size=None):
     o = to_image(0.0, 0.0)
     ex = to_image(1.0, 0.0)
     ey = to_image(0.0, 1.0)
-    return [[ex[0] - o[0], ey[0] - o[0], o[0]], [ex[1] - o[1], ey[1] - o[1], o[1]]]
+    # Octane reads uvTransform as image UV -> frame UV (checked in 1210m),
+    # so send the inverse of the frame -> image map built above
+    return _inverse([[ex[0] - o[0], ey[0] - o[0], o[0]], [ex[1] - o[1], ey[1] - o[1], o[1]]])
+
+
+def _inverse(m):
+    """Inverse of the 2D affine map [[a, b, tx], [c, d, ty]]."""
+    (a, b, tx), (c, d, ty) = m
+    det = a * d - b * c
+    if abs(det) < 1e-12:
+        return [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+    ia, ib, ic, id_ = d / det, -b / det, -c / det, a / det
+    return [[ia, ib, -(ia * tx + ib * ty)], [ic, id_, -(ic * tx + id_ * ty)]]
 
 
 def image_size(path):

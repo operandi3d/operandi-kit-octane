@@ -20,21 +20,24 @@ class PlacementTest(unittest.TestCase):
     def test_a_frame_sized_image_in_the_middle_maps_one_to_one(self):
         self.assertTrue(near(comp_image.uv_matrix({}, (1920, 1080)), [[1, 0, 0], [0, 1, 0]]))
 
-    def test_moving_right_reads_the_image_further_left(self):
+    def test_moving_right_moves_the_image_right(self):
         m = comp_image.uv_matrix({"posX": 25.0}, (1000, 500))
-        self.assertTrue(near(m, [[1, 0, -0.25], [0, 1, 0]]))
+        self.assertTrue(near(m, [[1, 0, 0.25], [0, 1, 0]]))
         down = comp_image.uv_matrix({"posY": 10.0}, (1000, 500))    # y down, v up
-        self.assertTrue(near(down, [[1, 0, 0], [0, 1, 0.1]]))
+        self.assertTrue(near(down, [[1, 0, 0], [0, 1, -0.1]]))
 
     def test_its_own_size_and_scale_and_a_quarter_turn(self):
         m = comp_image.uv_matrix({"scale": 50.0}, (1000, 500), (500, 250))
-        self.assertTrue(near(m, [[4, 0, -1.5], [0, 4, -1.5]]))
+        self.assertTrue(near(m, [[0.25, 0, 0.375], [0, 0.25, 0.375]]))
         turned = comp_image.uv_matrix({"rotation": 90.0}, (1000, 1000))
         # the frame's centre stays the image's centre
         u = turned[0][0] * 0.5 + turned[0][1] * 0.5 + turned[0][2]
         v = turned[1][0] * 0.5 + turned[1][1] * 0.5 + turned[1][2]
         self.assertAlmostEqual(u, 0.5)
         self.assertAlmostEqual(v, 0.5)
+        # image UV -> frame UV (how Octane reads it): a clockwise quarter turn
+        # takes the image's right edge (u up) to the frame's bottom (v down)
+        self.assertTrue(near(turned, [[0, 1, 0], [-1, 0, 1]]))
 
     def test_png_size_from_its_header_and_the_layer_menu(self):
         with tempfile.TemporaryDirectory() as d:
@@ -60,7 +63,7 @@ class PlacementTest(unittest.TestCase):
             op, _ = compositor.comps_op(comps, [], None, (300, 200))
             e = op["comps"][0]["layers"][0]
             self.assertEqual((e["nt"], e["imageFile"]), (compositor.P + "BLEND_TEXTURE", path))
-            self.assertTrue(near(e["uvMatrix"], [[100, 0, -49.5], [0, 100, -49.5]]))
+            self.assertTrue(near(e["uvMatrix"], [[0.01, 0, 0.495], [0, 0.01, 0.495]]))
 
 
 class FollowTest(unittest.TestCase):
