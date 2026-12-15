@@ -105,6 +105,25 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.names(batch), ["xform"])
         self.assertEqual(batch[0]["items"][0]["matrix"][0][3], 3)
 
+    def test_a_deforming_mesh_sends_only_its_points(self):
+        import struct
+        self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
+        bent = [list(p) for p in QUAD["points"]]
+        bent[0][2] += 0.5
+        batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, points=bent)]))
+        item = next(op for op in batch if op["op"] == "objects")["items"][0]
+        self.assertTrue(item["file"].endswith(".pts"))
+        self.assertTrue(item["obj"].endswith(".obj") and item["base"] and item["count"] == len(bent))
+        with open(os.path.join(self.ex.root, item["file"]), "rb") as f:
+            data = f.read()
+        self.assertEqual(len(data), 12 * len(bent))
+        self.assertAlmostEqual(struct.unpack_from("<3f", data, 0)[2], bent[0][2], places=5)
+        # back to the first shape: the OBJ again; new polygons: a new OBJ
+        batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
+        item = next(op for op in batch if op["op"] == "objects")["items"][0]
+        self.assertTrue(item["file"].endswith(".obj"))
+        self.assertNotIn("base", item)
+
     def test_camera_only(self):
         self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
         self.assertEqual(self.names(self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)], 7.0))), ["camera"])

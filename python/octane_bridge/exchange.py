@@ -89,10 +89,11 @@ class Exchange:
                 pass
         return False
 
-    def write_mesh(self, key, data):
-        """Stores an OBJ under its content key; an existing file is reused.
-        Returns the path relative to the bridge folder, as ops carry it."""
-        rel = "meshes/%s.obj" % key
+    def write_mesh(self, key, data, ext="obj"):
+        """Stores an OBJ (or a points file, ext pts or nrm) under its content
+        key; an existing file is reused. Returns the path relative to the
+        bridge folder, as ops carry it."""
+        rel = "meshes/%s.%s" % (key, ext)
         path = os.path.join(self.root, rel)
         if not os.path.exists(path):
             write_atomic(path, data)

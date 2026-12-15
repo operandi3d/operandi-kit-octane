@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.39"
+SVC.VERSION = "0.8.40"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -432,9 +432,92 @@ local function applySubd(mesh, path, level)
   pcall(mesh.evaluate, mesh)
 end
 
+-- A points-only file (the kit's objfile.float_bytes): little-endian float32
+-- x y z after each other, as Octane's {x, y, z} list. Unpacked in runs, as
+-- one string.unpack call per value costs most of the time.
+local UNPACK_RUN = 255   -- vectors per string.unpack call (3 floats each)
+local function readVectors(path)
+  local f = io.open(path, "rb")
+  if not f then error("can't read " .. path) end
+  local data = f:read("a"); f:close()
+  local n = #data // 12
+  local out, pos, i = {}, 1, 0
+  local fmt = "<" .. string.rep("fff", UNPACK_RUN)
+  while i + UNPACK_RUN <= n do
+    local v = table.pack(string.unpack(fmt, data, pos))
+    for k = 0, UNPACK_RUN - 1 do
+      out[i + k + 1] = { v[3 * k + 1], v[3 * k + 2], v[3 * k + 3] }
+    end
+    i, pos = i + UNPACK_RUN, v[v.n]
+  end
+  while i < n do
+    local x, y, z, nxt = string.unpack("<fff", data, pos)
+    i, pos = i + 1, nxt
+    out[i] = { x, y, z }
+  end
+  return out
+end
+
+local SEQUENCE = {}      -- count -> {0, 1, ..., count - 1}, kept: corners stay the same
+local function sequence(n)
+  local s = SEQUENCE[n]
+  if s then return s end
+  s = {}
+  for i = 1, n do s[i] = i - 1 end
+  SEQUENCE = { [n] = s }
+  return s
+end
+
+-- A mesh that only moved its points (a deforming mesh, kit 0.5.1): the
+-- polygons, UVs and materials come from the mesh sent before (op.base),
+-- else from the OBJ of its shape (op.obj); the points (and per-corner
+-- normals) from the points files. A fifth of an OBJ's cost per frame.
+local function pointsMesh(m, op)
+  local base = op.base and find(PFX .. "mesh " .. op.base)
+  if base then
+    for _, a in ipairs(MESH_DATA) do
+      if a ~= "vertices" and a ~= "normals" and a ~= "polyNormalIndices" then
+        local okA, v = pcall(base.getAttribute, base, a)
+        if okA then pcall(m.setAttribute, m, a, v, false) end
+      end
+    end
+    if not op.nrm then
+      for _, a in ipairs({ "normals", "polyNormalIndices" }) do
+        local okA, v = pcall(base.getAttribute, base, a)
+        if okA then pcall(m.setAttribute, m, a, v, false) end
+      end
+    end
+  else
+    loadInline(m, DIR .. "/" .. op.obj)
+  end
+  local verts = readVectors(DIR .. "/" .. op.file)
+  if op.count and #verts ~= op.count then error("points file: " .. #verts .. " points for " .. op.count) end
+  m:setAttribute("vertices", verts, false)
+  if op.nrm then
+    local nrm = readVectors(DIR .. "/" .. op.nrm)
+    m:setAttribute("normals", nrm, false)
+    m:setAttribute("polyNormalIndices", sequence(#nrm), false)
+  end
+  local attrs = attrHeader(DIR .. "/" .. op.obj)
+  if attrs then applyAttrs(m, attrs) end
+  if op.subd and op.subd > 0 then applySubd(m, DIR .. "/" .. op.obj, op.subd) end
+  m:evaluate()
+end
+
 local function meshNode(op)
   local name = PFX .. "mesh " .. op.key
   local m = find(name)
+  if not m and op.obj and op.file and op.file:match("%.pts$") then
+    m = ensure(octane.NT_GEO_MESH, name)
+    local ok, err = pcall(pointsMesh, m, op)
+    if not ok then
+      logError("points-only mesh " .. tostring(op.id) .. ": " .. tostring(err) .. "; its shape as sent first")
+      pcall(loadInline, m, DIR .. "/" .. op.obj)
+    end
+    wireMeshMaterials(m)
+    if op.emitter then WIRE_EMITTER(m, EMITTER_MATERIAL(op.emitter)) end
+    return m
+  end
   if m then
     -- the same cage with another level (the plugin's oc_octaneSubd)
     local okL, cur = pcall(m.getAttribute, m, "subdLevel")
