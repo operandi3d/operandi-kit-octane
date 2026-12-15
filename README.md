@@ -99,7 +99,11 @@ alignment:center` turns on motion blur; without Animation Live the
 moments around the current frame are sampled for it. A mesh that bends
 (a deformer, a simulation) blurs too: each sample carries its points'
 speeds, worked out from the next sample, which Octane takes as vertex
-speeds.
+speeds. A mesh with its own speeds blurs with those instead, even when it
+holds still: a MeshOp writes them as a morph map named `velocity`
+(`m.morphs["velocity"] = {point: (vx, vy, vz)}`, metres per second in the
+item's own space). This needs an Operandi whose scene snapshot passes
+`velocities`.
 `octane_bridge.export path:<file.orbx> animation:true` packs an animated
 ORBX of the time range. Sampling reads `operandi.scene_snapshot(time=…)`,
 one snapshot per frame on Operandi's turn, so a long range takes a
@@ -403,7 +407,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move) |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
 | `python/octane_bridge/batch_queue.py` | the render batch's queue, jobs and states (`batch/` in the bridge folder) |
@@ -525,9 +529,6 @@ the UI (each would be an addition to Operandi's kit API):
 - **Deformed meshes as Alembic with subframes**: today a bending mesh is an
   OBJ per sample; an Alembic writer for kits (or a query that writes one
   through `operandi-alembic`) would make long ranges far smaller.
-- **Custom velocities** (for example written by MeshOps): the snapshot
-  would need to pass a per-point vector map, so Octane could take those
-  speeds instead of the ones worked out between samples.
 - **Textures next to the scene**: the snapshot doesn't name the scene's
   file or project folder, so the search can't look beside it.
 - **Visible to Camera off** for the environment, a **visible environment**

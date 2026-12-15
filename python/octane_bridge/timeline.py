@@ -176,7 +176,9 @@ def sample(scene, times, exchange, camera="varying", progress=None):
     for mid in ids:
         revs = [next((m.get("revision") for m in s.get("meshes") or [] if m["id"] == mid), None)
                 for s in snaps]
-        if None not in revs and _varies(revs):
+        # a mesh with its own speeds (a velocity map) blurs even when still
+        own = any(m.get("velocity") for s in snaps for m in s.get("meshes") or [] if m["id"] == mid)
+        if own or (None not in revs and _varies(revs)):
             bending.append(mid)
     if bending:
         meshes = _bending_meshes(scene, bending, times, exchange)
@@ -213,6 +215,12 @@ def _bending_meshes(scene, bending, times, exchange):
                 rel = exchange.write_mesh(objfile.content_key(text), text)
                 entry = meshes.setdefault(str(m["id"]), {"files": [], "vels": [], "subd": 0})
                 entry["files"].append(rel)
+                if m.get("velocities") and len(m["velocities"]) == len(m["points"]):
+                    # the mesh's own speeds (a MeshOp's or a simulation's map)
+                    data = objfile.float_bytes(m["velocities"])
+                    entry["vels"].append(exchange.write_mesh(objfile.bytes_key(data), data, ext="vel"))
+                    entry["own"] = True
+                    continue
                 prev = last.get(str(m["id"]))
                 if prev is not None and len(prev[1]) == len(m["points"]) and t > prev[0]:
                     entry["vels"].append(_speeds(exchange, prev[1], m["points"], t - prev[0]))
@@ -220,6 +228,9 @@ def _bending_meshes(scene, bending, times, exchange):
     out = {}
     for k, v in meshes.items():
         if len(v["files"]) != len(times):
+            continue
+        if v.pop("own", False) and len(v["vels"]) == len(times):
+            out[k] = v
             continue
         if v["vels"] and len(v["vels"]) == len(times) - 1:
             v["vels"].append(v["vels"][-1])     # the last sample keeps the speed before it

@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.41"
+SVC.VERSION = "0.8.42"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -3698,12 +3698,14 @@ end
 -- Shutter: Octane's animation settings on the render target. 0 = no blur.
 function OPS.motionblur(op)
   local an = find(PFX .. "Animation") or ensure(octane.NT_ANIMATION_SETTINGS, PFX .. "Animation")
-  setPin(an, "shutterTime", op.shutter or 0)
+  -- connected first, then set: on a new node the first alignment set before
+  -- the connection didn't take (a centred shutter blurred forward, kit #35)
+  connect(renderTarget(), "animation", an)
   if op.fps then
     pcall(function() octane.project.getProjectSettings():setAttribute(octane.A_FRAMES_PER_SECOND, op.fps) end)
   end
   if op.alignment then setPin(an, "shutterAlignment", op.alignment) end
-  connect(renderTarget(), "animation", an)
+  setPin(an, "shutterTime", op.shutter or 0)
 end
 
 -- ---------------------------------------------------------------- self test
@@ -5178,6 +5180,11 @@ function OPS.saveimage(op)
     -- (no change since the last save: nothing to wait for)
     local cur = octane.render.getRenderResultStatistics().changeLevel
     op.level = S.levelBeforeChange and math.min(cur, S.levelBeforeChange) or -1
+    -- 0.8.42: something changed, so the image must be seen rendering again
+    -- before it is saved. A finished image whose resolution then changed
+    -- kept reporting its old, full sample count and the first frame of an
+    -- animation render was saved black (kit issue #37)
+    op.fresh = S.levelBeforeChange == nil
     S.levelBeforeChange = nil
     op.at = now()
     S.pendingSave = op
@@ -5186,14 +5193,35 @@ function OPS.saveimage(op)
   end
 end
 
+-- The changes since the last save, once the image has rendered them to the
+-- end, no longer count: a later save need not wait for them (0.8.42; a level
+-- left from long ago let the first frame of an animation render save black)
+local function settleChanges()
+  if not S.levelBeforeChange then return end
+  local st = octane.render.getRenderResultStatistics()
+  local max = st.beautyMaxSamplesPerPixel or 0
+  if not st.hasPendingUpdates and st.changeLevel > S.levelBeforeChange and max > 0
+      and (st.beautySamplesPerPixel or 0) >= max then
+    S.levelBeforeChange = nil
+  end
+end
+
 local function pendingSave()
   local op = S.pendingSave
-  if not op then return end
+  if not op then
+    -- not in the same step as a batch: its changes haven't reached the image
+    if not S.batchJustIn then settleChanges() end
+    return
+  end
   local st = octane.render.getRenderResultStatistics()
+  local max = st.beautyMaxSamplesPerPixel or 0
+  if st.hasPendingUpdates or (max > 0 and (st.beautySamplesPerPixel or 0) < max) then
+    op.fresh = true
+  end
   if st.hasPendingUpdates then return end
   -- the new state must have reached the image (or nothing changed at all)
   if st.changeLevel <= op.level and now() - op.at < 10000 then return end
-  local max = st.beautyMaxSamplesPerPixel or 0
+  if not op.fresh and now() - op.at < 10000 then return end
   if max > 0 and (st.beautySamplesPerPixel or 0) < max then return end
   S.pendingSave = nil
   doSave(op)
@@ -5488,6 +5516,7 @@ local function tick()
   if S.started then step("frame", saveFrame) end
   if not changed then step("gbuffer", saveGbuffer) end
   if not changed and not S.postDirty then step("thumbs", thumbStep) end
+  S.batchJustIn = changed
   step("save", pendingSave)
   if not changed then step("layout", tidy) end
   local t = now()

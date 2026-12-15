@@ -92,6 +92,24 @@ class SampleTests(unittest.TestCase):
                                         "vel": vels[1], "subd": 0}])
         self.assertIsNone(animation.velocity_op({"times": [0.0]}, 0.0))
 
+    def test_a_mesh_with_its_own_speeds_sends_those(self):
+        import struct
+
+        class OwnSpeeds(TimeScene):
+            def snapshot(self, geometry=None, time=None):
+                snap = super().snapshot(geometry, time)
+                for m in snap["meshes"]:
+                    if m["id"] == 2:
+                        m["velocity"] = True
+                        if "points" in m:
+                            m["velocities"] = [(0, 0, 0), (0, 3, 0), (0, 0, 0)]
+                return snap
+        anim, _ = animation.sample(OwnSpeeds(), [0.0, 0.25], self.ex)
+        vels = anim["meshes"]["2"]["vels"]
+        self.assertEqual(len(vels), 2, "a still mesh with a velocity map blurs too")
+        with open(os.path.join(self.ex.root, vels[0]), "rb") as f:
+            self.assertEqual(struct.unpack("<9f", f.read())[4], 3.0)
+
     def test_shutter_offsets(self):
         self.assertEqual(animation.shutter_offsets(0.5, 2, 25.0), [-0.01, 0.0, 0.01])
         self.assertEqual(animation.shutter_offsets(1.0, 3, 25.0), [0.0, 0.04])
