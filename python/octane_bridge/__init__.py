@@ -131,10 +131,40 @@ def _start_link():
 
 
 def start(kit):
-    global _kit
+    global _kit, _idle_timer
     _kit = kit
     _show_idle()
     _show_status()
+    # the Compositor view's file is of the last session until the comps of
+    # the scene now open are read (Leo, 2026-12-15: a new scene showed the
+    # last comp until it was clicked); with the live link off a slow timer
+    # keeps it with the scene
+    _idle_comps()
+    try:
+        import operandi
+        if _idle_timer is not None:
+            _idle_timer.stop()      # a kit reload: the module and its timer stay
+        _idle_timer = operandi.every(IDLE_EVERY, _idle_comps, "Octane Compositor",
+                                     kit=kit.id if kit else "octane_bridge")
+    except Exception:
+        _log("compositor timer:\n" + _traceback())
+
+
+# Seconds between looks at the open scene's comps while the live link is off.
+IDLE_EVERY = 1.0
+_idle_timer = None
+
+
+def _idle_comps():
+    """The Compositor view follows the scene that is open while the live
+    tick doesn't run (its own tick does it then). Must never raise."""
+    if _timer is not None:
+        return
+    try:
+        _load_comps()
+        _write_comp_stack()
+    except Exception:
+        _log("compositor while idle:\n" + _traceback())
 
 
 def stop():
