@@ -10,7 +10,7 @@ folder the Octane service reads (PROTOCOL.md).
 """
 import os
 
-from . import comp_masks, comp_time, compositor, light_link, light_settings, ocio
+from . import comp_masks, comp_menu, comp_time, compositor, light_link, light_settings, ocio
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -255,7 +255,7 @@ def _tick_once():
             _live.follow = follow
         _live.tick()
         _follow_comp_undo()
-        if _comps and comp_time.timed(_comps):
+        if _comps and (comp_time.timed(_comps) or _following(_comps)):
             _send_comps(_live, quiet=True)
         if _comps is not None:
             _write_comp_stack()
@@ -1472,6 +1472,27 @@ def _comps_followed():
         _log("comps after undo:\n" + _traceback())
 
 
+def _following(comps):
+    return any(l.get("follow") not in (None, "") for c in comps or () for l in c["layers"])
+
+
+def _followed(comps, link):
+    """Layers that follow a locator take its place in the frame, as the
+    render camera sees it now (comp_image.follow): a copy of the comps."""
+    if not _following(comps):
+        return comps
+    import copy
+    from . import comp_image
+    out = copy.deepcopy(comps)
+    snap = getattr(link, "full", None)
+    for c in out:
+        for layer in c["layers"]:
+            at = comp_image.follow(layer, snap)
+            if at is not None:
+                layer["posX"], layer["posY"] = at
+    return out
+
+
 def _send_comps(link, quiet=False):
     """The comps as they are at the current time (comp_time.py): keyed
     values and layer ranges applied. Sends only what changed since the
@@ -1488,6 +1509,7 @@ def _send_comps(link, quiet=False):
             _comp_live.pop((tid, key), None)
             continue
         comp_time.put(found[2] if found[2] is not None else found[1], key, v)
+    comps = _followed(comps, link)
     op, missing = compositor.comps_op(comps, passes, *_mask_target())
     import json
     text = json.dumps(op, sort_keys=True)
@@ -1600,6 +1622,8 @@ def _write_comp_stack():
     the passes Octane renders now."""
     from . import comp_stack, viewtools
     link = _need_live()
+    comp_menu.LOCATORS[:] = [(str(l["id"]), l.get("name") or str(l["id"]))
+                             for l in (getattr(link, "full", None) or {}).get("locators") or ()]
     try:
         info = (link.scene.snapshot() or {}).get("time") or {}
     except Exception:

@@ -229,6 +229,12 @@ def set_value(comps, row_id, key, value):
         target["opacity"] = max(0.0, min(1.0, float(value) / 100.0))
     elif key in comp_image.PLACEMENT_KEYS and child is None:
         comp_time.put(layer, key, float(value))
+    elif key == "follow" and child is None:
+        lid = comp_menu.locator_id(value)
+        if lid is None:
+            layer.pop("follow", None)
+        else:
+            layer["follow"] = lid
     elif key == "file" and child is None and layer["kind"] == "image":
         compositor.update_layer(layer, file=value)
     elif key in comp_time.BOX_KEYS and child is not None:

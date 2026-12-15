@@ -203,7 +203,10 @@ over time; the Graph Editor icon under the layers shows their keys in
 Operandi's graph editor. Add Layer > Image… adds an image file (PNG, JPEG, EXR, TIFF) at its own
 pixel size; its Position X and Y (percent of the frame from its centre),
 Scale and Rotation are in its menu and its value rows, with stopwatches
-(service 0.8.41: a texture layer with a UV transform). A comp can be a layer of another (a pre-comp, Octane's layer group):
+(service 0.8.41: a texture layer with a UV transform). Its Follow Item
+pins it to a locator of the scene: the layer sits where the render camera
+sees the locator, frame by frame, as a 3D tracker does (needs an Operandi
+whose scene snapshot lists locators). A comp can be a layer of another (a pre-comp, Octane's layer group):
 drag it from the render view's pass row into the stack, or Add Layer >
 Pre-comp; it has its own mode, opacity, effects, masks and track matte,
 and a comp never goes into itself. The icons under the layers make a new comp, show the

@@ -63,5 +63,33 @@ class PlacementTest(unittest.TestCase):
             self.assertTrue(near(e["uvMatrix"], [[100, 0, -49.5], [0, 100, -49.5]]))
 
 
+class FollowTest(unittest.TestCase):
+    # a camera at z 10 looking down -Z, 90 degrees across a 2:1 frame
+    CAM = {"world": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 10, 1]], "fov": 90.0}
+    RENDER = {"width": 200, "height": 100}
+
+    def test_a_locator_is_placed_where_the_camera_sees_it(self):
+        self.assertEqual(comp_image.project(self.CAM, self.RENDER, (0, 0, 0)), (0.0, -0.0))
+        x, y = comp_image.project(self.CAM, self.RENDER, (5, 0, 0))    # half way to the right edge
+        self.assertAlmostEqual(x, 25.0)
+        x, y = comp_image.project(self.CAM, self.RENDER, (0, 2.5, 0))  # up: y down is negative
+        self.assertAlmostEqual(y, -25.0)
+        self.assertIsNone(comp_image.project(self.CAM, self.RENDER, (0, 0, 20)))    # behind
+
+    def test_a_following_layer_takes_the_locators_place(self):
+        snap = {"camera": self.CAM, "render": self.RENDER,
+                "locators": [{"id": 7, "name": "Null", "world": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0],
+                                                                  [5, 0, 0, 1]]}]}
+        self.assertAlmostEqual(comp_image.follow({"follow": "7"}, snap)[0], 25.0)
+        self.assertIsNone(comp_image.follow({}, snap))
+        comp_menu.LOCATORS[:] = [("7", "Null")]
+        try:
+            self.assertEqual(comp_menu.locator_id("Null"), "7")
+            self.assertIsNone(comp_menu.locator_id("None"))
+        finally:
+            comp_menu.LOCATORS[:] = []
+
+
+
 if __name__ == "__main__":
     unittest.main()

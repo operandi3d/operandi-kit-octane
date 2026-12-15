@@ -97,6 +97,8 @@ def merge_transforms(full, moves):
         snap["camera"] = moves["camera"]
     if "lights" in moves and "lights" in full:
         snap["lights"] = moves["lights"]
+    if "locators" in moves:
+        snap["locators"] = moves["locators"]
     by_id = {m["id"]: m for m in moves.get("meshes") or []}
     meshes = []
     for m in full.get("meshes") or []:

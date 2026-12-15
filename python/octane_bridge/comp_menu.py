@@ -141,6 +141,19 @@ def layer_menu(layer, rendered):
     return out
 
 
+# The scene's locators (id, name), from the last snapshot: what a layer can
+# follow (comp_image.follow). Set before the stack file is written.
+LOCATORS = []
+NO_FOLLOW = "None"
+
+
+def locator_id(name):
+    """A locator's id by its name in the Follow Item list; None for None."""
+    if name in (None, "", NO_FOLLOW):
+        return None
+    return next((i for i, n in LOCATORS if n == name or i == str(name)), None)
+
+
 def image_fields(layer):
     """An image layer's file and placement (comp_image), the placement
     with stopwatches."""
@@ -150,7 +163,10 @@ def image_fields(layer):
             _number("posX", "Position X", round(p["posX"], 2), layer, None, None, "%", 1),
             _number("posY", "Position Y", round(p["posY"], 2), layer, None, None, "%", 1),
             _number("scale", "Scale", round(p["scale"], 2), layer, 0, None, "%", 1),
-            _number("rotation", "Rotation", round(p["rotation"], 2), layer, None, None, "°", 1)]
+            _number("rotation", "Rotation", round(p["rotation"], 2), layer, None, None, "°", 1),
+            _field("follow", "Follow Item", "choice",
+                   dict(LOCATORS).get(str(layer.get("follow")), NO_FOLLOW), layer,
+                   choices=[NO_FOLLOW] + [n for _, n in LOCATORS])]
 
 
 def effect_menu(effect):
