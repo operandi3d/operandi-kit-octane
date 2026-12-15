@@ -190,7 +190,11 @@ at it, or choose Show Cryptomatte Pass in its menu. An adjustment layer
 takes masks and a track matte too and then works only inside them, as
 in After Effects (Octane composites the layers below it twice). Drag a layer's
 name to restack it, its bar's ends or middle to change its frames, and a
-key to move it. The icons under the layers make a new comp, show the
+key to move it. To draw a mask, choose a layer (or a rectangle or ellipse mask) in
+the compositor, press Draw Mask above the render, turn on Region and
+drag a rectangle over the picture: the layer gets a new rectangle mask,
+a chosen mask takes the rectangle as its new box. Press Draw Mask again
+to drag render regions. The icons under the layers make a new comp, show the
 comp in the render view, open the graph editor for the comp's keys, and
 duplicate or delete the chosen layer; a comp tab's right-click menu
 renames or deletes it. The render view keeps showing the comp (or pass)

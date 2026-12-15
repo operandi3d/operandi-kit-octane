@@ -369,5 +369,43 @@ class DisplayAfterReloadTest(unittest.TestCase):
 
 
 
+class DrawMaskTest(unittest.TestCase):
+    def test_a_region_drag_draws_a_mask_while_draw_mask_is_on(self):
+        import octane_bridge as ob
+        layer = {"id": "c1l1", "kind": "pass", "pass": "Beauty"}
+        comps_ = [{"id": "c1", "name": "Comp 1", "layers": [layer]}]
+        changed, sent = [], []
+        old = (ob._load_comps, ob._changed, ob._write_view, ob._need_live, dict(ob._comp_view),
+               ob._draw_mask[0])
+
+        class Link:
+            def send(self, op):
+                sent.append(op)
+        try:
+            ob._load_comps = lambda: comps_
+            ob._changed = lambda: changed.append(1)
+            ob._write_view = lambda: None
+            ob._need_live = lambda: Link()
+            ob._comp_view["selected"] = "c1l1"
+            ob.drawMask("true")
+            ob.region("0.1", "0.2", "0.5", "0.6")
+            mask = layer["masks"][0]
+            self.assertEqual((mask["src"], mask["box"]), ("rect", [0.1, 0.2, 0.5, 0.6]))
+            self.assertEqual(ob._comp_view["selected"], mask["id"])
+            ob.region("0.0", "0.0", "1.0", "0.5")      # the chosen mask takes the new box
+            self.assertEqual(len(layer["masks"]), 1)
+            self.assertEqual(mask["box"], [0.0, 0.0, 1.0, 0.5])
+            self.assertEqual(sent, [])                  # no render region meanwhile
+            ob.drawMask("false")
+            ob.region("0.1", "0.1", "0.2", "0.2")
+            self.assertEqual(sent[-1]["op"], "region")
+        finally:
+            (ob._load_comps, ob._changed, ob._write_view, ob._need_live, view,
+             ob._draw_mask[0]) = old
+            ob._comp_view.clear()
+            ob._comp_view.update(view)
+
+
+
 if __name__ == "__main__":
     unittest.main()

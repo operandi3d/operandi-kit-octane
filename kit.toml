@@ -147,6 +147,12 @@ description = "Renders only x0..x1, y0..y1 of the picture (0..1 from its top lef
 args = ["x0", "y0", "x1", "y1"]
 
 [[python.command]]
+name = "drawMask"
+label = "Draw Mask"
+description = "on:true makes a rectangle dragged in the Octane Render view's Region mode a mask: a new rectangle mask on the chosen compositor layer, or the new box of a chosen rectangle or ellipse mask; off: Region drags set the render region again; toggle switches."
+args = ["on"]
+
+[[python.command]]
 name = "status"
 label = "Status"
 description = "Whether the Octane service runs, the live link's state and where the picture is."
@@ -2723,6 +2729,12 @@ label = "Pick Cryptomatte matte: click picks what is under it for the chosen Cry
 command = "octane_bridge.pick mode:matte"
 icon = "icons/matte.svg"
 pick = true
+
+[[view.button]]
+label = "Draw Mask: with Region on, drag a rectangle: a new mask on the chosen compositor layer, or the chosen rectangle or ellipse mask's new box"
+command = "octane_bridge.drawMask"
+icon = "icons/draw_mask.svg"
+on = "drawMask"
 
 [[view.button]]
 label = "Kernel settings"

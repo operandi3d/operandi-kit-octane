@@ -345,9 +345,51 @@ def camera(source="view"):
           else "Octane: camera is the render camera")
 
 
+_draw_mask = [False]    # the view's Region drag draws a mask (drawMask)
+
+
+def drawMask(on="toggle"):
+    """While on, a rectangle dragged in the render view's Region mode is a
+    mask (Leo, 2026-12-15): the chosen layer gets a new rectangle mask, a
+    chosen rectangle or ellipse mask takes it as its new box."""
+    _draw_mask[0] = (not _draw_mask[0]) if on == "toggle" else _flag(on)
+    print("Octane: %s" % ("drag a rectangle in the render view's Region mode to draw a mask"
+                          if _draw_mask[0] else "Region drags set the render region again"))
+    _write_view()
+
+
+def _draw_mask_box(box):
+    """A dragged rectangle as a mask of the chosen compositor row."""
+    from . import comp_stack
+    comps = _load_comps()
+    found = comp_stack.find(comps, _comp_view["selected"] or "")
+    if found is None:
+        import operandi
+        raise operandi.CommandError("Choose a layer or a drawn mask in the Octane Compositor first")
+    _, layer, child = found
+    if child is not None and child.get("src") in ("rect", "ellipse"):
+        comp_masks.update_mask(child, box=box)
+        what = "%s mask" % child["src"]
+    elif child is None:
+        mask = comp_masks.new_mask(layer, "rect", box=box)
+        _comp_view["selected"] = mask["id"]
+        _comp_view["closed"].discard(layer["id"])
+        what = "new rectangle mask"
+    else:
+        import operandi
+        raise operandi.CommandError("A Cryptomatte mask or an effect has no box: choose its layer")
+    _changed()
+    print("Octane: %s %.2f %.2f - %.2f %.2f" % ((what,) + tuple(box)))
+
+
 def region(x0=None, y0=None, x1=None, y1=None):
     """The render region in fractions of the picture from its top left
-    (the Octane Render view drags it); no values renders all of it."""
+    (the Octane Render view drags it); no values renders all of it. With
+    Draw Mask on, a dragged rectangle is a mask instead."""
+    if _draw_mask[0]:
+        if None not in (x0, y0, x1, y1):
+            _draw_mask_box([float(x0), float(y0), float(x1), float(y1)])
+        return
     if None in (x0, y0, x1, y1):
         _need_live().send({"op": "region"})
         print("Octane: whole picture")
@@ -1150,6 +1192,7 @@ def _write_view():
             # link, or Octane when the link waits for it
             "click": _idle_click(current),
             "live": _timer is not None, "anim": bool(_live.anim_live),
+            "drawMask": _draw_mask[0],
             "follow": bool(_live.follow), "instant": bool(_live.instant),
             "scale": viewtools.scale_label(_live.sync.scale),
             "pass": _shown_pass, "clay": _clay, "realtime": _realtime,
