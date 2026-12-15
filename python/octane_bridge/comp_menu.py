@@ -152,6 +152,10 @@ def mask_menu(mask):
            _number("opacity", "Opacity", round(mask.get("opacity", 1.0) * 100.0, 1), mask, 0, 100, "%", 0),
            _number("feather", "Feather", mask.get("feather", 0.0), mask, 0, 500, " px", 1),
            _number("expand", "Expand", mask.get("expand", 0.0), mask, -500, 500, " px", 1)]
+    if mask["src"] in ("rect", "ellipse"):
+        box = mask.get("box") or [0.0, 0.0, 1.0, 1.0]
+        for i, (key, label) in enumerate(zip(comp_time.BOX_KEYS, ("Left", "Top", "Right", "Bottom"))):
+            out.append(_number(key, label, round(float(box[i]) * 100.0, 2), mask, 0, 100, "%", 1))
     if mask["src"] == "crypto":
         out.append(_field("type", "Cryptomatte", "choice", mask.get("type", "material").title(), mask,
                           choices=[t.title() for t in sorted(comp_masks.CRYPTO_TYPES)]))

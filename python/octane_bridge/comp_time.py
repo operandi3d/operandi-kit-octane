@@ -27,6 +27,10 @@ KEYABLE = (
 )
 KEYABLE_NAMES = tuple(k[0] for k in KEYABLE)
 PIN = "pin_"
+# A drawn mask's box, each side a part of the picture (0..1 from its top
+# left), so a rectangle or ellipse can move and grow over time (Leo,
+# 2026-12-15: animatable paths).
+BOX_KEYS = ("boxLeft", "boxTop", "boxRight", "boxBottom")
 
 # The tag that marks the item holding the channels.
 HOLDER_TAG = "octaneCompositor"
@@ -43,6 +47,8 @@ def channel_spec(key):
             return k
     if key.startswith(PIN) or key in ("feather", "expand"):
         return (key, "float", None, None)
+    if key in BOX_KEYS:
+        return (key, "float", 0.0, 1.0)
     raise ValueError("keyable values: %s, feather, expand or %s<pin>" % (", ".join(KEYABLE_NAMES), PIN))
 
 
@@ -59,12 +65,18 @@ def get(target, key):
     """A value of a layer, effect or mask by its key."""
     if key.startswith(PIN):
         return (target.get("pins") or {}).get(key[len(PIN):], 0.0)
+    if key in BOX_KEYS:
+        return float((target.get("box") or [0.0, 0.0, 1.0, 1.0])[BOX_KEYS.index(key)])
     return target.get(key, 1.0 if key == "opacity" else 0.0)
 
 
 def put(target, key, value):
     if key.startswith(PIN):
         target.setdefault("pins", {})[key[len(PIN):]] = float(value)
+    elif key in BOX_KEYS:
+        box = list(target.get("box") or [0.0, 0.0, 1.0, 1.0])
+        box[BOX_KEYS.index(key)] = max(0.0, min(1.0, float(value)))
+        target["box"] = box
     else:
         target[key] = _value(key, value)
 

@@ -222,6 +222,9 @@ def set_value(comps, row_id, key, value):
         comp_masks.update_mask(child, type=str(value).lower())
     elif key == "opacity":
         target["opacity"] = max(0.0, min(1.0, float(value) / 100.0))
+    elif key in comp_time.BOX_KEYS and child is not None:
+        # percent in the stack, a part of the picture in the box
+        comp_time.put(child, key, float(value) / 100.0)
     elif key == "mode" and child is None:
         compositor.update_layer(layer, blend=value)
     elif key == "mode":

@@ -194,7 +194,10 @@ key to move it. To draw a mask, choose a layer (or a rectangle or ellipse mask) 
 the compositor, press Draw Mask above the render, turn on Region and
 drag a rectangle over the picture: the layer gets a new rectangle mask,
 a chosen mask takes the rectangle as its new box. Press Draw Mask again
-to drag render regions. The icons under the layers make a new comp, show the
+to drag render regions. A rectangle or ellipse mask's Left, Top, Right
+and Bottom are values with stopwatches, so the shape can move and grow
+over time; the Graph Editor icon under the layers shows their keys in
+Operandi's graph editor. The icons under the layers make a new comp, show the
 comp in the render view, open the graph editor for the comp's keys, and
 duplicate or delete the chosen layer; a comp tab's right-click menu
 renames or deletes it. The render view keeps showing the comp (or pass)
