@@ -119,6 +119,52 @@ class LaunchTests(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_the_first_start_shows_octanes_window_for_the_sign_in(self):
+        tmp = tempfile.TemporaryDirectory()
+        old_popen, old_find, old_running = (octane_app.subprocess.Popen, octane_app.find_app,
+                                            octane_app.running)
+        started = []
+        try:
+            ex = Exchange(tmp.name)
+            octane_app.subprocess.Popen = lambda cmd, **kw: started.append(cmd)
+            octane_app.find_app = lambda configured="": "/opt/octane/octane"
+            octane_app.running = lambda: False
+            msg = octane_app.launch(ex, headless=True)
+            self.assertNotIn("--no-gui", started[-1])
+            self.assertIn("sign in", msg)
+            octane_app.mark_connected(ex)
+            octane_app.launch(ex, headless=True)
+            self.assertIn("--no-gui", started[-1])
+        finally:
+            octane_app.subprocess.Popen, octane_app.find_app, octane_app.running = (
+                old_popen, old_find, old_running)
+            tmp.cleanup()
+
+    def test_an_octane_that_never_answers_is_said_with_its_last_words(self):
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            ex = Exchange(tmp.name)
+            with open(os.path.join(tmp.name, "octane.log"), "w") as f:
+                f.write("an older run\n")
+            since = octane_app.log_size(ex)
+            with open(os.path.join(tmp.name, "octane.log"), "a") as f:
+                f.write("Licence not activated\n\n")
+            now = [0.0]
+
+            def sleep(s):
+                now[0] += s
+            why = octane_app.wait_for_service(ex, since, wait=3, clock=lambda: now[0], sleep=sleep)
+            self.assertIn("signed in", why)
+            self.assertIn("Licence not activated", why)
+            self.assertNotIn("older run", why)
+            self.assertFalse(octane_app.connected_before(ex))
+            ex.service_alive = lambda: True
+            self.assertIsNone(octane_app.wait_for_service(ex, since, wait=3, clock=lambda: now[0],
+                                                          sleep=sleep))
+            self.assertTrue(octane_app.connected_before(ex))
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main()

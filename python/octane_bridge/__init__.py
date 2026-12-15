@@ -901,7 +901,34 @@ def launch(headless="true"):
         print("Octane: " + ASK_RUNNING)
         return
     askLaunch("no")
-    print("Octane: " + octane_app.launch(link.exchange, _flag(headless), _panel_text("octaneApp")))
+    since = octane_app.log_size(link.exchange)
+    line = octane_app.launch(link.exchange, _flag(headless), _panel_text("octaneApp"))
+    print("Octane: " + line)
+    if line.startswith("Starting"):
+        _wait_for_octane(link.exchange, since)
+
+
+def _wait_for_octane(exchange, since):
+    """Off Operandi's turn: once a started Octane answers, nothing more;
+    if it doesn't, the question comes back saying why it may not have."""
+    import threading
+    import operandi
+    from . import octane_app
+    kit_id = _kit.id if _kit else "octane_bridge"
+
+    def wait():
+        why = octane_app.wait_for_service(exchange, since)
+        if why is None:
+            return
+        _log(why)
+        operandi.post(lambda: _not_connected(why), "Octane Start", kit=kit_id)
+    threading.Thread(target=wait, name="octane-kit-start", daemon=True).start()
+
+
+def _not_connected(why):
+    print("Octane: " + why)
+    _ask_status(why)
+    askLaunch()
 
 
 def quitOctane():
@@ -925,6 +952,7 @@ def status():
 
 # -- the render view's tools (viewtools.py; [[view]] render in kit.toml) ------
 
+_connected_marked = [False]   # Octane answered once this session (octane_app.CONNECTED_MARK)
 _since_gen = 0       # the batch that started this live session: older frames are another scene's
 _shown_pass = "Beauty"
 _clay = "normal"
@@ -1054,8 +1082,14 @@ def _write_view():
                     pass
         status = _live.exchange.status()
         _note_versions(status)
-        current = viewtools.frame_current(
-            status, _timer is not None, _live.exchange.service_alive(), _since_gen)
+        alive = _live.exchange.service_alive()
+        if alive and not _connected_marked[0]:
+            # Octane answered (also one started from its Script menu): later
+            # starts from the kit need no window for a sign-in
+            from . import octane_app
+            octane_app.mark_connected(_live.exchange)
+            _connected_marked[0] = True
+        current = viewtools.frame_current(status, _timer is not None, alive, _since_gen)
         viewtools.write_display(root, current, status)
         viewtools.write_view(root, status, {
             # the idle picture's play symbol is a button: it starts the live

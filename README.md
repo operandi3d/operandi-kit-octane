@@ -8,11 +8,34 @@ Port of the Modo kit **qkLiveBridge 0.8.9** by Leonard Billeke
 (MIT). The Octane side is the same Lua service; the Operandi side is the
 engine rewritten against plain scene data.
 
-**Needs** an Operandi with kit API 2 and kit views (icons, pickers and
-drop-downs in a view's tool row; operandi3d/operandi#131). Install: Kit
-Manager > Install, pick this folder or the zip `./package.sh` writes to
-`dist/`. Tests: `cd python && python3 -m unittest discover -s tests`.
-Licences: `LICENSE` (MIT) and `DEPENDENCIES.md`.
+## Getting started
+
+You need Octane Standalone (Octane X on the Mac) with your own licence,
+and an Operandi with kit API 3.
+
+1. **Install:** download `octane_bridge-<version>.opkit` from the
+   [Releases](https://github.com/operandi3d/operandi-kit-octane/releases)
+   page and double-click it (or drop it on Operandi's window), then
+   choose **Install and Turn On**.
+2. **Start:** open the Octane render view and click the play symbol on
+   its picture, then **Open Octane Standalone** when the kit asks. The kit
+   finds Octane in the usual places and starts it with the bridge; nothing
+   to set in Octane's preferences. The first time,
+   Octane opens with its window so you can sign in to your OTOY account;
+   later starts have no window. If Octane isn't found, give its program
+   in the panel's Octane Program.
+3. **Render:** the scene goes over once Octane answers. If it doesn't
+   answer within two minutes, the kit says so with Octane's last log lines
+   (usually a sign-in or licence question in Octane's window).
+
+Already running Octane yourself? Quit it and let the kit start it, or see
+[Octane setup](#octane-setup) to start the bridge from Octane's Script
+menu. The panel's Self Test checks the whole chain.
+
+From the source instead: `./package.sh` writes the `.opkit` to `dist/`,
+or install this folder with System > Install Kit... Tests:
+`cd python && python3 -m unittest discover -s tests`. Licences: `LICENSE`
+(MIT) and `DEPENDENCIES.md`.
 
 **Status: stage 2 (kit API 2).** The kit runs inside Operandi: turn it
 on, start the service in Octane, then `octane_bridge.live on:true`. Every
@@ -367,8 +390,12 @@ picker had no imager to work on).
 
 ## Octane setup
 
-1. In Octane, Preferences: set the Scripts path to this kit's `octane`
-   folder. Restart Octane once.
+Not needed when the kit starts Octane (Getting started, step 2). Only to
+start the bridge in an Octane you opened yourself:
+
+1. In Octane, Preferences: set the Scripts path to the kit's `octane`
+   folder (the installed kit's folder: `operandi.kit.openFolder`). Restart
+   Octane once.
 2. **Script > OperandiLiveBridge_start**. It places a hidden service node in the
    project and starts rendering "Operandi Render Target". Run it again after
    opening another Octane project.

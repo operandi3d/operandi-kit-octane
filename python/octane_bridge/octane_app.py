@@ -17,6 +17,7 @@ import glob
 import os
 import subprocess
 import sys
+import time
 
 KIT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
@@ -120,8 +121,74 @@ def command(app, script, headless):
     return [app, "--script", script] + service
 
 
+# A file in the bridge folder once Octane has answered there: until then
+# Octane starts with its window, where a new user signs in to OTOY and
+# activates the licence (a headless Octane can't show that and just waits).
+CONNECTED_MARK = "connected_once"
+# How long a started Octane may take to answer before the kit says why it
+# might not: a first start loads its kernels for a while.
+CONNECT_WAIT = 120.0
+LOG_NAME = "octane.log"
+LOG_TAIL_LINES = 3
+LOG_TAIL_CHARS = 300
+
+NOT_CONNECTED = ("Octane started but hasn't answered after %d s. Is it signed in to your OTOY "
+                 "account with an active licence? Open Octane with its Window shows its sign-in.")
+
+
+def connected_before(exchange):
+    return os.path.exists(os.path.join(exchange.root, CONNECTED_MARK))
+
+
+def mark_connected(exchange):
+    """Remembers that Octane answered once; must never break the caller."""
+    try:
+        with open(os.path.join(exchange.root, CONNECTED_MARK), "w") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S"))
+    except OSError:
+        pass
+
+
+def log_size(exchange):
+    try:
+        return os.path.getsize(os.path.join(exchange.root, LOG_NAME))
+    except OSError:
+        return 0
+
+
+def log_tail(exchange, since=0):
+    """The last lines Octane wrote to octane.log after `since` bytes."""
+    try:
+        with open(os.path.join(exchange.root, LOG_NAME), "rb") as f:
+            f.seek(since)
+            text = f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return " / ".join(lines[-LOG_TAIL_LINES:])[-LOG_TAIL_CHARS:]
+
+
+def wait_for_service(exchange, since=0, wait=CONNECT_WAIT, poll=1.0,
+                     clock=time.time, sleep=time.sleep):
+    """Waits for a started Octane's service. Returns None once it answers
+    (and marks the bridge folder), else the line that says why not."""
+    end = clock() + wait
+    while clock() < end:
+        if exchange.service_alive():
+            mark_connected(exchange)
+            return None
+        sleep(poll)
+    if exchange.service_alive():
+        mark_connected(exchange)
+        return None
+    text = NOT_CONNECTED % wait
+    tail = log_tail(exchange, since)
+    return text + (" Octane said: " + tail if tail else "")
+
+
 def launch(exchange, headless=False, configured=""):
-    """Starts Octane with the service. Returns a line for the user."""
+    """Starts Octane with the service. Returns a line for the user. Until
+    Octane has answered once it starts with its window, for the sign-in."""
     if exchange.service_alive():
         return "Octane is connected already"
     if running():
@@ -136,11 +203,17 @@ def launch(exchange, headless=False, configured=""):
         os.remove(os.path.join(exchange.root, "quit"))
     except OSError:
         pass
-    log = open(os.path.join(exchange.root, "octane.log"), "ab")
+    first = headless and not connected_before(exchange)
+    if first:
+        headless = False
+    log = open(os.path.join(exchange.root, LOG_NAME), "ab")
     kwargs = {"stdout": log, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL}
     if not sys.platform.startswith("win"):
         kwargs["start_new_session"] = True
     subprocess.Popen(command(app, script, headless), **kwargs)
+    if first:
+        return ("Starting Octane with its window this first time: sign in there if it asks; "
+                "later starts have no window ...")
     return "Starting Octane%s ..." % (" without a window" if headless else "")
 
 
