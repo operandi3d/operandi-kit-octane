@@ -151,7 +151,16 @@ class LaunchTests(unittest.TestCase):
             octane_app.launch(ex, headless=True)
             self.assertEqual(len(started), 3)
             octane_app.running = lambda: True
-            self.assertEqual(octane_app.launch(ex, headless=True), "Octane is connected already")
+            grace, octane_app.QUIT_GRACE = octane_app.QUIT_GRACE, 0.0
+            try:
+                self.assertEqual(octane_app.launch(ex, headless=True), "Octane is connected already")
+            finally:
+                octane_app.QUIT_GRACE = grace
+            # still listed for a moment after the quit, then gone: started
+            closing = iter([True, True, False, False])
+            octane_app.running = lambda: next(closing, False)
+            octane_app.launch(ex, headless=True)
+            self.assertEqual(len(started), 4)
         finally:
             octane_app.subprocess.Popen, octane_app.find_app, octane_app.running = (
                 old_popen, old_find, old_running)

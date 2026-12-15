@@ -62,8 +62,11 @@ BATCH_SCRIPT = "OperandiBatch.lua"
 
 
 def _is_octane(line):
+    """Whether a process's command line starts with Octane's program: not
+    a grep or an editor that only names its path among its arguments."""
     import re
-    return re.search(r"(\.app/Contents/MacOS/octane|/octane)( |$)", line) is not None
+    m = re.match(r"(/.*?)(\.app/Contents/MacOS/octane|/octane)( |$)", line)
+    return m is not None and " -" not in m.group(1) and " /" not in m.group(1)
 
 
 def running():
@@ -198,13 +201,23 @@ def wait_for_service(exchange, since=0, wait=CONNECT_WAIT, poll=1.0,
     return text + (" Octane said: " + tail if tail else "")
 
 
+# Seconds an Octane that was just quit may take to be gone.
+QUIT_GRACE = 2.0
+
+
 def launch(exchange, headless=False, configured=""):
     """Starts Octane with the service. Returns a line for the user. Until
     Octane has answered once it starts with its window, for the sign-in."""
     alive = running()
-    # a fresh heartbeat of an Octane that was just quit doesn't count
-    if exchange.service_alive() and (alive or sys.platform.startswith("win")):
-        return "Octane is connected already"
+    if exchange.service_alive():
+        # the heartbeat of an Octane that was just quit is still young
+        # while it closes (about 0.7 s): ask again for a moment
+        end = time.time() + QUIT_GRACE
+        while alive and time.time() < end and not sys.platform.startswith("win"):
+            time.sleep(0.2)
+            alive = running()
+        if alive or sys.platform.startswith("win"):
+            return "Octane is connected already"
     if alive:
         return "Octane runs without the bridge: start it from Octane's Script menu (OperandiLiveBridge_start)"
     app = find_app(configured)

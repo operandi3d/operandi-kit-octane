@@ -17,6 +17,9 @@ class RunningTest(unittest.TestCase):
         self.assertFalse(octane_app._alive_octane("Z    " + APP), "a zombie")
         self.assertFalse(octane_app._alive_octane("S    " + APP + " -s " + octane_app.BATCH_SCRIPT))
         self.assertFalse(octane_app._alive_octane("S    /usr/bin/python3"))
+        self.assertFalse(octane_app._alive_octane("S    grep MacOS/octane --script"), "a grep")
+        self.assertFalse(octane_app._alive_octane("S    /usr/bin/vim " + APP), "an editor")
+        self.assertTrue(octane_app._alive_octane("S    /opt/OctaneRender/octane --script x.lua"))
 
 
 if __name__ == "__main__":
