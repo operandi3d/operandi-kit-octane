@@ -364,6 +364,12 @@ def _element(layer, passes, missing):
         e["pins"]["input"] = pid
     if layer["kind"] == "image":
         e["file"] = layer.get("file", "")
+    if layer["kind"] == "cryptomatte":
+        # the type always goes along: the service turns on the Cryptomatte
+        # pass a comp reads by it (a layer with nothing picked yet left it
+        # off, and Show Cryptomatte Pass stayed on Beauty)
+        from . import comp_masks
+        e["pins"]["cryptomatteType"] = comp_masks.crypto_type(layer)
     if layer["kind"] in SOURCES:
         e["blendName"] = layer.get("blend", "Normal")
         # Octane's own number: the service's name lookup found no constants

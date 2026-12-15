@@ -95,6 +95,13 @@ class MasksTest(unittest.TestCase):
         src = comp_masks.mask_element(layer, "/nowhere", (100, 50))["children"][0]
         self.assertEqual([x["nt"] for x in src["children"]], [P + "BLUR", P + "INVERT"])
 
+    def test_a_cryptomatte_layer_always_names_its_pass_for_octane(self):
+        comps = comp()
+        compositor.new_layer(comps[0], "cryptomatte")
+        op, _ = compositor.comps_op(comps, PASSES, "/nowhere", (64, 32))
+        crypto = [e for e in op["comps"][0]["layers"] if e["nt"] == P + "BLEND_CRYPTOMATTE_MASK"]
+        self.assertEqual(crypto[0]["pins"]["cryptomatteType"], 2001)
+
     def test_feather_and_expand_in_pixels_become_parts_of_the_width(self):
         layer = comp()[0]["layers"][1]
         comp_masks.new_mask(layer, "crypto", mattes="Car", feather=10, expand=-1000)

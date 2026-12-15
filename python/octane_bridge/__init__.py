@@ -282,6 +282,9 @@ def live(on="true"):
             _load_settings(link)
             _since_gen = link.resend() or link.exchange.gen
             _comp_sent[0] = None
+            # the pass shown before is given back once the comps went over;
+            # a kit reload keeps the module, so here and not at import
+            _display_restored[0] = False
             _send_comps(link)
             _load_light_values(link)
             _load_link_masks(link)
@@ -1770,6 +1773,9 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         # own colour, as AE's Cryptomatte shows them
         if not comp_masks.is_crypto(target):
             raise ValueError("only a Cryptomatte layer or mask has a pass")
+        # the comps first: they make Octane render the pass (the service
+        # turns on what a comp reads), then it can be shown
+        _send_comps(_need_live(), quiet=True)
         _display(_need_live(), comp_masks.crypto_type(target))
         return False
     elif action == "clearmattes":
