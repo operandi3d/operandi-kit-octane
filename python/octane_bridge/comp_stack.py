@@ -15,7 +15,7 @@ import os
 
 import copy
 
-from . import comp_masks, comp_menu, comp_time, compositor
+from . import comp_image, comp_masks, comp_menu, comp_time, compositor
 
 COLUMNS = [
     {"key": "on", "label": "", "kind": "check", "width": 22},
@@ -227,6 +227,10 @@ def set_value(comps, row_id, key, value):
         comp_masks.update_mask(child, type=str(value).lower())
     elif key == "opacity":
         target["opacity"] = max(0.0, min(1.0, float(value) / 100.0))
+    elif key in comp_image.PLACEMENT_KEYS and child is None:
+        comp_time.put(layer, key, float(value))
+    elif key == "file" and child is None and layer["kind"] == "image":
+        compositor.update_layer(layer, file=value)
     elif key in comp_time.BOX_KEYS and child is not None:
         # percent in the stack, a part of the picture in the box
         comp_time.put(child, key, float(value) / 100.0)

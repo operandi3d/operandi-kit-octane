@@ -36,7 +36,8 @@ KINDS = (
     ("hue", "Hue", "ADJUST_HUE", "hue", "Colour"),
     ("lightmixer", "Light Mixer", "BLEND_LIGHT_MIXER", None, "Layers"),
     ("solid", "Solid Colour", "BLEND_SOLID_COLOR", None, "Layers"),
-    ("image", "Image", "BLEND_IMAGE", None, "Layers"),
+    # a texture layer: the image placed, moved, scaled and turned (comp_image)
+    ("image", "Image", "BLEND_TEXTURE", None, "Layers"),
     ("cryptomatte", "Cryptomatte Matte", "BLEND_CRYPTOMATTE_MASK", None, "Layers"),
     # another comp as one layer (Leo, 2026-12-15): Octane's layer group
     ("comp", "Pre-comp", "BLEND_LAYERS", None, "Layers"),
@@ -177,7 +178,10 @@ def update_layer(layer, **values):
         elif key == "on":
             v = bool(v)
         elif key == "file":
-            v = str(v)
+            from . import comp_image
+            v = os.path.expanduser(str(v).strip())
+            # the image's own size places it pixel for pixel (comp_image)
+            layer["size"] = comp_image.image_size(v)
         layer[key] = v
 
 
@@ -383,7 +387,7 @@ def _comp_elements(c, comps, passes, missing, masks, inside):
     masks_folder, size = masks
     elems, kept = [], []
     for layer in c["layers"]:
-        e = _element(layer, passes, missing)
+        e = _element(layer, passes, missing, size)
         if e is None:
             continue
         group = layer["kind"] == "comp"
@@ -413,7 +417,7 @@ def _comp_elements(c, comps, passes, missing, masks, inside):
     return comp_masks.wrap_adjusted(elems)
 
 
-def _element(layer, passes, missing):
+def _element(layer, passes, missing, frame_size=None):
     kind = _kind(layer["kind"])
     e = {"id": layer["id"], "name": layer_text(0, layer, detail=False)[2:], "nt": P + kind[2],
          "on": layer.get("on", True), "pins": dict(layer.get("pins") or {})}
@@ -424,7 +428,9 @@ def _element(layer, passes, missing):
             return None
         e["pins"]["input"] = pid
     if layer["kind"] == "image":
-        e["file"] = layer.get("file", "")
+        from . import comp_image
+        e["imageFile"] = layer.get("file", "")
+        e["uvMatrix"] = comp_image.uv_matrix(layer, frame_size or (1920, 1080), layer.get("size"))
     if layer["kind"] == "cryptomatte":
         # the type always goes along: the service turns on the Cryptomatte
         # pass a comp reads by it (a layer with nothing picked yet left it

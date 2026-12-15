@@ -1706,6 +1706,9 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         # back from a Cryptomatte pass to the comp
         comp(action="show")
         return False
+    if action == "imagepanel":
+        _open_panel("compImage")
+        return False
     if action == "grapheditor":
         comp(action="timeline")
         return False
@@ -1850,6 +1853,32 @@ def _comp_add(comps, value, target, place):
     layer = c["layers"][at]
     comp_stack.place_layer(comps, _comp_index, at, target, place)
     _comp_view["selected"] = layer["id"]
+
+
+def compImage(file=None):
+    """An image layer on top of the shown comp (or next to the chosen
+    layer): the Image… panel's Add, or a script."""
+    import os
+    import operandi
+    from . import comp_stack
+    path = os.path.expanduser(str(file or "").strip())
+    if not path or not os.path.isfile(path):
+        raise operandi.CommandError("No image file %s" % (path or "given"))
+    comps = _load_comps()
+    global _comp_index
+    if not comps:
+        _comp_index = compositor.new_comp(comps)
+    c = comps[_comp_index]
+    at = compositor.new_layer(c, "image")
+    layer = c["layers"][at]
+    compositor.update_layer(layer, file=path)
+    found = comp_stack.find(comps, _comp_view["selected"] or "")
+    comp_stack.place_layer(comps, _comp_index, at,
+                           found[1]["id"] if found is not None and found[0] is c else None, "above")
+    _comp_view["selected"] = layer["id"]
+    _changed()
+    _write_comp_stack()
+    print("Octane: image layer %s" % os.path.basename(path))
 
 
 def _comp_named(comps, text):

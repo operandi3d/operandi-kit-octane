@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.40"
+SVC.VERSION = "0.8.41"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -435,6 +435,9 @@ end
 -- A points-only file (the kit's objfile.float_bytes): little-endian float32
 -- x y z after each other, as Octane's {x, y, z} list. Unpacked in runs, as
 -- one string.unpack call per value costs most of the time.
+-- An image texture's border mode "Black color" (Octane 2027.1, read in
+-- Octane): an image layer is clear outside the image.
+local IMAGE_BORDER_BLACK = 1
 local UNPACK_RUN = 255   -- vectors per string.unpack call (3 floats each)
 local function readVectors(path)
   local f = io.open(path, "rb")
@@ -4561,6 +4564,40 @@ function COMP.node(e, used)
     if okL and (cur or "") ~= e.layerName then
       n:setAttribute(octane.A_IMAGE_CHOSEN_LAYER_NAME, e.layerName); n:evaluate()
     end
+  end
+  if e.imageFile ~= nil then
+    -- an image layer that moves (kit comp_image.py): the image as colour and
+    -- alpha textures, black (and clear) outside, placed by a UV transform
+    -- from the frame onto the image
+    local f = e.imageFile
+    if f ~= "" and not usableFile(f) then logError("comp image left out (missing or empty): " .. f); f = "" end
+    local fresh = false
+    for _, part in ipairs({ { "cimg ", octane.NT_TEX_IMAGE, "rgbTexture" },
+                            { "calpha ", octane.NT_TEX_ALPHAIMAGE, "alphaTexture" } }) do
+      local tname = PFX .. part[1] .. e.id
+      local t = ensure(part[2], tname)
+      used[tname] = true
+      local okA, cur = pcall(t.getAttribute, t, octane.A_FILENAME)
+      if okA and (cur or "") ~= f then t:setAttribute(octane.A_FILENAME, f); fresh = true end
+      pcall(setPin, t, "borderModeU", IMAGE_BORDER_BLACK)
+      pcall(setPin, t, "borderModeV", IMAGE_BORDER_BLACK)
+      pcall(t.evaluate, t)
+      COMP.link(n, part[3], t)
+    end
+    if e.uvMatrix then
+      local xname = PFX .. "cuv " .. e.id
+      local x = ensure(octane.NT_TRANSFORM_VALUE, xname)
+      used[xname] = true
+      local m = e.uvMatrix
+      local ok = pcall(x.setAttribute, x, octane.A_TRANSFORM,
+                       { { m[1][1], m[1][2], 0, m[1][3] }, { m[2][1], m[2][2], 0, m[2][3] }, { 0, 0, 1, 0 } }, true)
+      if not ok then
+        ok = pcall(x.setAttribute, x, octane.A_TRANSFORM, { m[1], m[2] }, true)
+      end
+      if not ok then logError("comp image " .. tostring(e.name) .. ": its placement wasn't taken") end
+      COMP.link(n, "uvTransform", x)
+    end
+    if fresh then pcall(n.evaluate, n); S.compsRestart = true end
   end
   if e.texFile ~= nil then
     -- a drawn mask: an image texture over the whole frame (resolution-free,

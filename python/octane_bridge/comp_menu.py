@@ -119,6 +119,8 @@ def layer_menu(layer, rendered):
         out.append(_field("mode", "Mode", "choice", layer.get("blend", "Normal"), layer,
                           choices=compositor.blend_names()))
     out += pin_fields(layer)
+    if layer["kind"] == "image":
+        out += image_fields(layer)
     if comp_masks.is_crypto(layer):
         out += _crypto_fields(layer)
     if layer.get("matte"):
@@ -137,6 +139,18 @@ def layer_menu(layer, rendered):
     out += [{"separator": True}, {"label": "Duplicate", "action": "duplicate"},
             {"label": "Delete", "action": "delete"}]
     return out
+
+
+def image_fields(layer):
+    """An image layer's file and placement (comp_image), the placement
+    with stopwatches."""
+    from . import comp_image
+    p = comp_image.placement(layer)
+    return [_field("file", "File", "label", layer.get("file", ""), layer),
+            _number("posX", "Position X", round(p["posX"], 2), layer, None, None, "%", 1),
+            _number("posY", "Position Y", round(p["posY"], 2), layer, None, None, "%", 1),
+            _number("scale", "Scale", round(p["scale"], 2), layer, 0, None, "%", 1),
+            _number("rotation", "Rotation", round(p["rotation"], 2), layer, None, None, "°", 1)]
 
 
 def effect_menu(effect):
@@ -191,6 +205,7 @@ def stack_menu(rendered, precomps=()):
     layers = [pass_menu("add", "Render Pass", rendered)]
     layers += [{"label": k[1], "action": "add", "value": "kind:" + k[0]}
                for k in compositor.KINDS if k[0] in compositor.SOURCES and k[0] not in ("pass", "image", "comp")]
+    layers.append({"label": "Image…", "action": "imagepanel"})
     if precomps:
         layers.append({"label": "Pre-comp", "items": [{"label": c["name"], "action": "add",
                                                        "value": "comp:" + c["id"]} for c in precomps]})

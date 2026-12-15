@@ -49,6 +49,9 @@ def channel_spec(key):
         return (key, "float", None, None)
     if key in BOX_KEYS:
         return (key, "float", 0.0, 1.0)
+    from . import comp_image
+    if key in comp_image.PLACEMENT_KEYS:
+        return (key, "float", None, None)
     raise ValueError("keyable values: %s, feather, expand or %s<pin>" % (", ".join(KEYABLE_NAMES), PIN))
 
 
@@ -67,6 +70,9 @@ def get(target, key):
         return (target.get("pins") or {}).get(key[len(PIN):], 0.0)
     if key in BOX_KEYS:
         return float((target.get("box") or [0.0, 0.0, 1.0, 1.0])[BOX_KEYS.index(key)])
+    from . import comp_image
+    if key in comp_image.PLACEMENT_KEYS:
+        return comp_image.placement(target)[key]
     return target.get(key, 1.0 if key == "opacity" else 0.0)
 
 

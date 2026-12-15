@@ -217,6 +217,12 @@ description = "What the Octane Compositor view's layer stack and its right-click
 args = ["action", "id", "key", "value", "to", "place", "start", "end", "from"]
 
 [[python.command]]
+name = "compImage"
+label = "Comp Image Layer"
+description = "An image file as a layer of the shown comp, at its own pixel size, above the chosen layer (or on top); its position, scale and rotation are in its right-click menu and take keys."
+args = ["file"]
+
+[[python.command]]
 name = "compMask"
 label = "Comp Mask"
 description = "A comp layer's masks, as in After Effects: action:add (source crypto, rect or ellipse), update, remove, pick (the Cryptomatte name pickName: how replace, add or remove). maskMode add, subtract, intersect or difference; invert; feather and expand in pixels; maskOpacity in percent; cryptoType material or object; mattes comma separated; box left top right bottom from 0 to 1 (top left is 0 0). layer and mask are numbers, 1 the first."
@@ -485,6 +491,21 @@ section = "Colour"
 
 # -- Octane's own settings (pages.py): one panel per page, opened from the
 # render view's buttons. Apply sends the page and keeps it with the scene.
+
+[[panel]]
+id = "compImage"
+label = "Image Layer"
+status = "An image for the shown comp, at its own size; move, scale and turn it in its right-click menu."
+
+[[panel.field]]
+key = "file"
+label = "Image"
+kind = "file"
+extensions = ["png", "jpg", "jpeg", "exr", "tif", "tiff"]
+
+[[panel.button]]
+label = "Add Image Layer"
+command = "octane_bridge.compImage"
 
 [[panel]]
 id = "askLaunch"
