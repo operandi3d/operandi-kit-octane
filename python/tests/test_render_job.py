@@ -156,6 +156,15 @@ class LaunchTests(unittest.TestCase):
                 self.assertEqual(octane_app.launch(ex, headless=True), "Octane is connected already")
             finally:
                 octane_app.QUIT_GRACE = grace
+            # a running Octane beats again: no need to wait out the grace
+            octane_app.running = lambda: True
+            beats = iter(range(100))
+            old_beat = octane_app._heartbeat
+            octane_app._heartbeat = lambda exchange: next(beats)
+            try:
+                self.assertEqual(octane_app.launch(ex, headless=True), "Octane is connected already")
+            finally:
+                octane_app._heartbeat = old_beat
             # still listed for a moment after the quit, then gone: started
             closing = iter([True, True, False, False])
             octane_app.running = lambda: next(closing, False)

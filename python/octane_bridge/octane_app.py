@@ -201,6 +201,13 @@ def wait_for_service(exchange, since=0, wait=CONNECT_WAIT, poll=1.0,
     return text + (" Octane said: " + tail if tail else "")
 
 
+def _heartbeat(exchange):
+    try:
+        return os.path.getmtime(os.path.join(exchange.out, "heartbeat"))
+    except OSError:
+        return None
+
+
 # Seconds an Octane that was just quit may take to be gone.
 QUIT_GRACE = 2.0
 
@@ -211,10 +218,14 @@ def launch(exchange, headless=False, configured=""):
     alive = running()
     if exchange.service_alive():
         # the heartbeat of an Octane that was just quit is still young
-        # while it closes (about 0.7 s): ask again for a moment
+        # while it closes (about 0.7 s): ask again until it is gone or
+        # beats again (once a second while it runs)
+        beat = _heartbeat(exchange)
         end = time.time() + QUIT_GRACE
         while alive and time.time() < end and not sys.platform.startswith("win"):
             time.sleep(0.2)
+            if _heartbeat(exchange) != beat:
+                break
             alive = running()
         if alive or sys.platform.startswith("win"):
             return "Octane is connected already"
