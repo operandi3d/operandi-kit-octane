@@ -70,6 +70,17 @@ class RenderJobTests(unittest.TestCase):
         self.assertEqual(self.sent()[-1], {"op": "animate"}, "the live scene comes back")
         self.assertTrue(job.done and job.error is None)
 
+    def test_with_motion_blur_a_frame_beyond_each_end_is_sampled(self):
+        self.live.blur = (0.5, 2)
+        job = RenderJob(self.live, os.path.join(self.tmp.name, "f.png"), start=0.0, end=2 / 24.0)
+        job.tick()
+        anim = [o for o in self.sent() if o["op"] == "animate"][0]
+        with open(os.path.join(self.ex.root, anim["file"])) as f:
+            times = json.load(f)["times"]
+        self.assertEqual(len(times), 5)
+        self.assertAlmostEqual(times[0], -1 / 24.0)
+        self.assertAlmostEqual(times[-1], 3 / 24.0)
+
     def test_the_compositors_keys_go_with_each_frame(self):
         asked = []
 

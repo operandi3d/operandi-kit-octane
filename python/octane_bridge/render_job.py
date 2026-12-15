@@ -116,7 +116,11 @@ class RenderJob:
             out.append(ops.camera_op(snap["camera"], snap.get("render", {})))
         if self.per_frame is not None:
             self.frame_extra = self.per_frame([int(round(t * self.fps)) for t in self.times]) or {}
-        anim, _ = timeline.sample(self.live.scene, self.times, self.live.exchange, camera="always")
+        times = list(self.times)
+        if getattr(self.live, "blur", None) and times:
+            # a frame beyond each end, so the first and last frames blur too
+            times = [times[0] - 1.0 / self.fps] + times + [times[-1] + 1.0 / self.fps]
+        anim, _ = timeline.sample(self.live.scene, times, self.live.exchange, camera="always")
         self.anim = anim
         if timeline.is_animated(anim):
             out.append({"op": "animate", "file": timeline.write(self.live.exchange, anim, "render.json")})
