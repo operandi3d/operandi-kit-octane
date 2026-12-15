@@ -95,6 +95,15 @@ class MasksTest(unittest.TestCase):
         src = comp_masks.mask_element(layer, "/nowhere", (100, 50))["children"][0]
         self.assertEqual([x["nt"] for x in src["children"]], [P + "BLUR", P + "INVERT"])
 
+    def test_feather_and_expand_in_pixels_become_parts_of_the_width(self):
+        layer = comp()[0]["layers"][1]
+        comp_masks.new_mask(layer, "crypto", mattes="Car", feather=10, expand=-1000)
+        src = comp_masks.mask_element(layer, "/nowhere", (1000, 500))["children"][0]
+        blur, = [x for x in src["children"] if x["nt"] == P + "BLUR"]
+        grow, = [x for x in src["children"] if x["nt"] == P + "EXPAND_CONTRACT"]
+        self.assertAlmostEqual(blur["pins"]["radius"], 0.01)
+        self.assertAlmostEqual(grow["pins"]["distance"], -comp_masks.EXPAND_MAX)
+
     def test_drawn_shapes_become_png_masks(self):
         comps = comp()
         layer = comps[0]["layers"][1]

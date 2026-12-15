@@ -123,7 +123,7 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
     row = {"id": layer["id"], "depth": 0, "cells": cells, "selected": layer["id"] == selected,
            "dim": not layer.get("on", True) or layer["id"] in mattes,
            "keys": _keys_of(layer, key_frames, layer["id"] in closed),
-           "menu": comp_menu.layer_menu(layer, rendered)}
+           "menu": _menu_beside(comp_menu.layer_menu(layer, rendered), layer, cells)}
     notes = []
     if comp_masks.is_crypto(layer):
         notes.append(comp_masks.crypto_note(layer))
@@ -143,7 +143,8 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
         cells = {"on": bool(e.get("on", True)), "name": "fx " + compositor.layer_text(0, e, detail=False)[2:]}
         rows.append({"id": e["id"], "depth": 1, "cells": cells, "fixed": True,
                      "selected": e["id"] == selected, "dim": not e.get("on", True),
-                     "keys": key_frames.get(e["id"], []), "menu": comp_menu.effect_menu(e)})
+                     "keys": key_frames.get(e["id"], []),
+                     "menu": _menu_beside(comp_menu.effect_menu(e), e, cells)})
         _child_props(rows, e, layer["id"])
     for m in layer.get("masks") or ():
         cells = {"on": bool(m.get("on", True)), "name": "mask " + comp_masks.describe(m),
@@ -151,9 +152,25 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
                  "opacity": round(m.get("opacity", 1.0) * 100.0, 1)}
         rows.append({"id": m["id"], "depth": 1, "cells": cells, "fixed": True,
                      "selected": m["id"] == selected, "dim": not m.get("on", True),
-                     "keys": key_frames.get(m["id"], []), "menu": comp_menu.mask_menu(m)})
+                     "keys": key_frames.get(m["id"], []),
+                     "menu": _menu_beside(comp_menu.mask_menu(m), m, cells)})
         _child_props(rows, m, layer["id"])
     return rows
+
+
+def _menu_beside(menu, target, cells):
+    """A row's right-click menu without the values its row already shows,
+    in its cells or as its value rows (Leo, 2026-12-15: the same channels
+    twice); leading and doubled separators go too."""
+    shown = set(cells) | {f["key"] for f in comp_menu.property_fields(target)}
+    out = []
+    for e in menu:
+        if "field" in e and e["field"].get("key") in shown:
+            continue
+        if e.get("separator") and (not out or out[-1].get("separator")):
+            continue
+        out.append(e)
+    return out
 
 
 def _child_props(rows, child, layer_id):

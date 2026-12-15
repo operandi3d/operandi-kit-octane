@@ -95,5 +95,19 @@ class ToolBarTest(unittest.TestCase):
         self.assertEqual(cs.build([], 0, None, set(), None)["tools"], tools)
 
 
+class MenuBesideTest(unittest.TestCase):
+    def test_a_mask_menu_leaves_out_what_its_row_shows(self):
+        from octane_bridge import comp_menu
+        layer = {"id": "c1l1", "kind": "pass", "pass": "Beauty", "layers": []}
+        mask = comp_masks.new_mask(layer, "ellipse", box="0.2 0.2 0.8 0.8")
+        menu = comp_stack._menu_beside(comp_menu.mask_menu(mask), mask,
+                                       {"on": True, "name": "", "mode": "Add", "opacity": 100})
+        keys = [e["field"]["key"] for e in menu if "field" in e]
+        self.assertEqual(keys, ["invert"])
+        self.assertIn("Delete Mask", [e.get("label") for e in menu])
+        self.assertFalse(menu[0].get("separator"))
+
+
+
 if __name__ == "__main__":
     unittest.main()

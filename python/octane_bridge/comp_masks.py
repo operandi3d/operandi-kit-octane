@@ -225,7 +225,7 @@ def _mask_source(mask, first, folder, size):
         mode, invert = "add", not invert       # a first subtracting mask: everything but it
     e = {"id": mask["id"], "name": describe(mask), "on": True,
          "blend": NORMAL if first else _MODE_BLEND[mode], "opacity": mask.get("opacity", 1.0),
-         "children": _mask_effects(mask, invert)}
+         "children": _mask_effects(mask, invert, size)}
     if mask["src"] == "crypto":
         t = str(mask.get("type", "material"))
         e["nt"] = P + "BLEND_CRYPTOMATTE_MASK"
@@ -241,14 +241,28 @@ def _mask_source(mask, first, folder, size):
     return e
 
 
-def _mask_effects(mask, invert):
+# Octane's blur radius and expand distance are parts of the image's
+# width (0.005 is half a percent), with these ranges; the masks give pixels.
+BLUR_MAX = 1.0
+EXPAND_MAX = 0.02
+
+
+def image_part(px, size, limit):
+    """Pixels of the render's width as Octane's part of the width, kept in
+    Octane's range (Leo, 2026-12-15: 10 px feather was 10 widths, and the
+    mask vanished)."""
+    width = max(1.0, float(size[0] if size else 1920))
+    return max(-limit, min(limit, float(px) / width))
+
+
+def _mask_effects(mask, invert, size=None):
     fx = []
     if abs(float(mask.get("expand", 0.0))) > 1e-6:
         fx.append({"id": mask["id"] + "#exp", "name": "", "nt": P + "EXPAND_CONTRACT", "on": True,
-                   "pins": {"distance": float(mask["expand"])}})
+                   "pins": {"distance": image_part(mask["expand"], size, EXPAND_MAX)}})
     if float(mask.get("feather", 0.0)) > 1e-6:
         fx.append({"id": mask["id"] + "#blur", "name": "", "nt": P + "BLUR", "on": True,
-                   "pins": {"radius": float(mask["feather"])}})
+                   "pins": {"radius": image_part(mask["feather"], size, BLUR_MAX)}})
     if invert:
         # a Cryptomatte mask is white with its coverage as alpha: invert both;
         # a drawn shape is opaque: the colour only
