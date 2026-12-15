@@ -73,6 +73,12 @@ class PassPanelTest(unittest.TestCase):
         kit.showPass("Ambient light")
         self.assertEqual(self.panel["shown"], 1)
 
+    def test_without_octane_the_view_offers_only_beauty(self):
+        from octane_bridge import viewtools
+        self.kit._write_view()          # no heartbeat: Octane's list may be old
+        with open(os.path.join(viewtools.ui_dir(self.kit._live.exchange.root), "passes.json")) as f:
+            self.assertEqual([i["value"] for i in json.load(f)["items"]], ["Beauty"])
+
     def test_the_kernel_choice_switches_octanes_kernel(self):
         kit = self.kit
         kit._write_view()

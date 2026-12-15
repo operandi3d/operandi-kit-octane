@@ -1182,7 +1182,12 @@ def _write_view():
         if _live.exchange.service_alive():
             _restore_display(_live, shown)
             _shown_pass = _shown_name(passes, shown) or _shown_pass
-        viewtools.write_passes(root, passes, _shown_pass)
+            viewtools.write_passes(root, passes, _shown_pass)
+        else:
+            # Octane's last list (comps among them) may be of another scene
+            # (Leo, 2026-12-15: a new scene's render view still offered the
+            # last scene's comps): only Beauty until Octane answers
+            viewtools.write_passes(root, passes[:1], "Beauty")
         import time
         if time.time() >= _panels_due[0]:
             # the panels' drop-downs: a few queries, not on every tick
@@ -1454,9 +1459,11 @@ def _load_comps():
         _comps_kept[0] = kept
         _comp_index = min(_comp_index, max(0, len(_comps) - 1))
         if reloaded:
-            # an undo or another scene: Octane and the file follow
+            # an undo or another scene: Octane, the file and the render
+            # view (its pass list, its picture) follow
             _comp_live.clear()
             _comps_followed()
+            _write_view()
     return _comps
 
 
