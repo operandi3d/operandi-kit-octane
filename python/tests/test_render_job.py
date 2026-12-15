@@ -146,6 +146,12 @@ class LaunchTests(unittest.TestCase):
             octane_app.mark_connected(ex)
             octane_app.launch(ex, headless=True)
             self.assertIn("--no-gui", started[-1])
+            # the heartbeat of an Octane that was just quit: started again
+            open(os.path.join(ex.out, "heartbeat"), "w").close()
+            octane_app.launch(ex, headless=True)
+            self.assertEqual(len(started), 3)
+            octane_app.running = lambda: True
+            self.assertEqual(octane_app.launch(ex, headless=True), "Octane is connected already")
         finally:
             octane_app.subprocess.Popen, octane_app.find_app, octane_app.running = (
                 old_popen, old_find, old_running)

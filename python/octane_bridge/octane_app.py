@@ -201,9 +201,11 @@ def wait_for_service(exchange, since=0, wait=CONNECT_WAIT, poll=1.0,
 def launch(exchange, headless=False, configured=""):
     """Starts Octane with the service. Returns a line for the user. Until
     Octane has answered once it starts with its window, for the sign-in."""
-    if exchange.service_alive():
+    alive = running()
+    # a fresh heartbeat of an Octane that was just quit doesn't count
+    if exchange.service_alive() and (alive or sys.platform.startswith("win")):
         return "Octane is connected already"
-    if running():
+    if alive:
         return "Octane runs without the bridge: start it from Octane's Script menu (OperandiLiveBridge_start)"
     app = find_app(configured)
     script = start_script()
