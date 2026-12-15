@@ -466,7 +466,7 @@ def showPass(name="next", value=None):
             import operandi
             raise operandi.CommandError("No pass %s; Octane has: %s"
                                         % (name, ", ".join(p["name"] for p in passes)))
-    link.send({"op": "display", "id": chosen["id"]})
+    _display(link, chosen["id"])
     _shown_pass = chosen["name"]
     print("Octane: showing %s" % chosen["name"])
     _write_view()
@@ -1059,6 +1059,55 @@ def _note_versions(status):
     _version_note[0] = note
 
 
+DISPLAY_FILE = "display.json"
+_display_restored = [False]   # the shown pass was given back after a reload
+
+
+def _display(link, pass_id):
+    """Shows a pass (a comp: 10000 + n) and remembers it in the bridge
+    folder, so a reloaded kit shows it again (Leo, 2026-12-15: after a
+    reload Octane showed the bare Beauty)."""
+    import json
+    from . import viewtools
+    link.send({"op": "display", "id": pass_id})
+    _display_restored[0] = True
+    try:
+        viewtools.write_atomic(os.path.join(viewtools.ui_dir(link.exchange.root), DISPLAY_FILE),
+                               json.dumps({"id": pass_id}))
+    except Exception:
+        _log("display file:\n" + _traceback())
+
+
+def _wanted_display(root):
+    import json
+    from . import viewtools
+    try:
+        with open(os.path.join(viewtools.ui_dir(root), DISPLAY_FILE)) as f:
+            return int(json.load(f)["id"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _restore_display(link, shown):
+    """Once per kit start, after the comps went over: the pass shown before
+    the reload, if Octane shows another and still has it."""
+    if _display_restored[0] or _comp_sent[0] is None:
+        return
+    _display_restored[0] = True
+    wanted = _wanted_display(link.exchange.root)
+    passes, _ = _passes(link)
+    if wanted is not None and wanted != shown and (wanted >= 10000 or wanted in
+                                                   [p["id"] for p in passes]):
+        link.send({"op": "display", "id": wanted})
+        _log("shows pass %d again, as before the reload" % wanted)
+
+
+def _shown_name(passes, shown):
+    """The name of the pass Octane shows (a comp, a Cryptomatte pass), for
+    the status line; None when Octane doesn't list it."""
+    return next((p["name"] for p in passes if p.get("id") == shown), None)
+
+
 def _write_view():
     """The render view's info file (status plus the kit's state) and its
     Pass list. Must never break the caller."""
@@ -1066,8 +1115,12 @@ def _write_view():
         return
     try:
         from . import viewtools
+        global _shown_pass
         root = _live.exchange.root
-        passes, _ = _passes(_live)
+        passes, shown = _passes(_live)
+        if _live.exchange.service_alive():
+            _restore_display(_live, shown)
+            _shown_pass = _shown_name(passes, shown) or _shown_pass
         viewtools.write_passes(root, passes, _shown_pass)
         import time
         if time.time() >= _panels_due[0]:
@@ -1607,6 +1660,9 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         # back from a Cryptomatte pass to the comp
         comp(action="show")
         return False
+    if action == "grapheditor":
+        comp(action="timeline")
+        return False
     if action == "deletecomp":
         if comps:
             for layer in comps[_comp_index]["layers"]:
@@ -1671,7 +1727,7 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         # own colour, as AE's Cryptomatte shows them
         if not comp_masks.is_crypto(target):
             raise ValueError("only a Cryptomatte layer or mask has a pass")
-        _need_live().send({"op": "display", "id": comp_masks.crypto_type(target)})
+        _display(_need_live(), comp_masks.crypto_type(target))
         return False
     elif action == "clearmattes":
         if not comp_masks.is_crypto(target):
@@ -1692,7 +1748,8 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
             _comp_view["selected"] = None
     else:
         raise ValueError("compStack action: tab, select, open, set, animate, move, range, key, "
-                         "drop, add, pass, effect, mask, duplicate, delete, newcomp or deletecomp")
+                         "drop, add, pass, effect, mask, duplicate, delete, newcomp, deletecomp, showcomp or "
+                         "grapheditor")
     return True
 
 
@@ -1895,7 +1952,7 @@ def comp(action="show", name=None, comp=None, path=None, start=None, end=None, s
         _changed()
     elif action == "show":
         # The n-th comp is Octane's pass 10000 + n - 1 (the service).
-        _need_live().send({"op": "display", "id": 10000 + _comp_index})
+        _display(_need_live(), 10000 + _comp_index)
         _comp_status()
         print("Octane: showing comp %s" % c["name"])
     elif action == "list":

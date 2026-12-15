@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.0"
+version = "0.5.1"
 api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -2616,32 +2616,10 @@ id = "compositor"
 label = "Octane Compositor"
 stack = "{cache}/OctaneRender/OperandiLiveBridge/ui/comp_stack.json"
 
-# labels without icons (Leo, 2026-12-10: the icons said nothing); layers
-# are added from the stack's Add Layer menu, a right-click or a pass
-# dragged in from the render view, and set in their right-click menu
-[[view.button]]
-label = "New Comp"
-command = "octane_bridge.compStack action:newcomp"
-
-[[view.button]]
-label = "Delete Comp"
-command = "octane_bridge.compStack action:deletecomp"
-
-[[view.button]]
-label = "Show Comp in Render View"
-command = "octane_bridge.comp action:show"
-
-[[view.button]]
-label = "Duplicate Layer"
-command = "octane_bridge.compStack action:duplicate"
-
-[[view.button]]
-label = "Delete Layer"
-command = "octane_bridge.compStack action:delete"
-
-[[view.button]]
-label = "Graph Editor"
-command = "octane_bridge.comp action:timeline"
+# no buttons over the stack (Leo, 2026-12-15): New Comp, Show Comp,
+# Graph Editor, Duplicate and Delete are icons under the layers (the
+# stack file's "tools", comp_stack.tools); Delete Comp and the comp's name
+# are in its tab's right-click menu
 
 [[view]]
 id = "render"

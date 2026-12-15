@@ -190,7 +190,13 @@ at it, or choose Show Cryptomatte Pass in its menu. An adjustment layer
 takes masks and a track matte too and then works only inside them, as
 in After Effects (Octane composites the layers below it twice). Drag a layer's
 name to restack it, its bar's ends or middle to change its frames, and a
-key to move it. Needs the stack view of Operandi's kit API (PR #1030).
+key to move it. The icons under the layers make a new comp, show the
+comp in the render view, open the graph editor for the comp's keys, and
+duplicate or delete the chosen layer; a comp tab's right-click menu
+renames or deletes it. The render view keeps showing the comp (or pass)
+it showed when the kit is reloaded. Needs the stack view of Operandi's
+kit API (PR #1030); the icons under the layers and the striped rows need
+operandi3d/operandi#1081 and its follow-up.
 
 **Compositor over time.** A layer's opacity, amount and on/off can hold
 keys: pick the value in the panel's Timeline section and press Key Value

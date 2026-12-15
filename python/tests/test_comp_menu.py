@@ -331,5 +331,43 @@ class UndoFollowTest(unittest.TestCase):
             ob._load_comps, ob._comps, ob._comp_undo_at[0] = old
 
 
+class DisplayAfterReloadTest(unittest.TestCase):
+    def test_a_reloaded_kit_shows_the_comp_again_and_names_what_is_shown(self):
+        import tempfile
+        import octane_bridge as ob
+        from octane_bridge import Exchange
+        tmp = tempfile.TemporaryDirectory()
+        sent = []
+
+        class Link:
+            exchange = Exchange(tmp.name)
+
+            def send(self, op):
+                sent.append(op)
+        old = (ob._comp_sent[0], ob._display_restored[0], ob._passes)
+        try:
+            link = Link()
+            ob._passes = lambda _l: ([{"id": 0, "name": "Beauty"}, {"id": 2001, "name": "Crypto"},
+                                      {"id": 10000, "name": "Comp 1"}], 0)
+            ob._display(link, 10000)
+            self.assertEqual(sent, [{"op": "display", "id": 10000}])
+            ob._display_restored[0] = False       # the kit was reloaded
+            ob._comp_sent[0] = None
+            ob._restore_display(link, 0)          # comps not sent yet: waits
+            self.assertEqual(len(sent), 1)
+            ob._comp_sent[0] = "{}"
+            ob._restore_display(link, 0)
+            self.assertEqual(sent[-1], {"op": "display", "id": 10000})
+            ob._restore_display(link, 0)          # once per start
+            self.assertEqual(len(sent), 2)
+            passes, _ = ob._passes(link)
+            self.assertEqual(ob._shown_name(passes, 2001), "Crypto")
+            self.assertIsNone(ob._shown_name(passes, 5))
+        finally:
+            ob._comp_sent[0], ob._display_restored[0], ob._passes = old
+            tmp.cleanup()
+
+
+
 if __name__ == "__main__":
     unittest.main()

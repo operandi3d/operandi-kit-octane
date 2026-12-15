@@ -31,6 +31,22 @@ NO_MATTE = "None"
 
 NO_PRECOMP = "A comp can't go into a comp (pre-comps aren't there yet)"
 
+ICONS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                     "icons")
+
+
+def tools():
+    """The icon bar under the layers (Leo, 2026-12-15: as in AE, the comp's
+    and the layer's commands as icons under the layers). row: acts on the
+    chosen row."""
+    def tool(label, icon, action, row=False):
+        return {"label": label, "icon": os.path.join(ICONS, icon), "action": action, "row": row}
+    return [tool("New Comp", "comp_new.svg", "newcomp"),
+            tool("Show Comp in Render View", "comp_show.svg", "showcomp"),
+            tool("Graph Editor: the comp's keys", "graph.svg", "grapheditor"),
+            tool("Duplicate Layer", "layer_duplicate.svg", "duplicate", row=True),
+            tool("Delete the chosen layer, effect or mask", "delete.svg", "delete", row=True)]
+
 
 def build(comps, index, selected, closed, time, key_frames=None, rendered=(), channel_frames=None,
           opened=(), hidden=()):
@@ -48,6 +64,7 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=(), ch
            "menu": comp_menu.stack_menu(rendered),
            # the render view's pass row lists the comps too: not droppable
            "no_drop": {c["name"]: NO_PRECOMP for c in comps},
+           "tools": tools(),
            "empty": "No comps yet: right-click here, New Comp."}
     if time:
         out["time"] = time

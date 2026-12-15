@@ -83,5 +83,17 @@ class StackTest(unittest.TestCase):
                          {"start": 0, "end": 100, "now": 25})
 
 
+class ToolBarTest(unittest.TestCase):
+    def test_the_bar_under_the_layers_has_its_icons_and_row_tools(self):
+        from octane_bridge import comp_stack as cs
+        tools = cs.tools()
+        self.assertEqual([t["action"] for t in tools],
+                         ["newcomp", "showcomp", "grapheditor", "duplicate", "delete"])
+        for t in tools:
+            self.assertTrue(os.path.isfile(t["icon"]), t["icon"])
+        self.assertEqual([t["action"] for t in tools if t["row"]], ["duplicate", "delete"])
+        self.assertEqual(cs.build([], 0, None, set(), None)["tools"], tools)
+
+
 if __name__ == "__main__":
     unittest.main()
