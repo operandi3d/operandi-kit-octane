@@ -83,6 +83,21 @@ class PassPanelTest(unittest.TestCase):
         self.assertEqual(line["state"], viewtools.NOT_RUNNING, "no old samples or sizes")
         self.assertNotIn("res", line)
 
+    def test_with_the_link_off_octanes_old_list_isnt_offered(self):
+        from octane_bridge import viewtools
+        ex = self.kit._live.exchange
+        open(os.path.join(ex.out, "heartbeat"), "w").close()     # Octane runs
+        timer, self.kit._timer = self.kit._timer, None            # the link is off
+        try:
+            self.kit._write_view()
+        finally:
+            self.kit._timer = timer
+        ui = viewtools.ui_dir(ex.root)
+        with open(os.path.join(ui, "passes.json")) as f:
+            self.assertEqual([i["value"] for i in json.load(f)["items"]], ["Beauty"])
+        with open(os.path.join(ui, "view.json")) as f:
+            self.assertEqual(json.load(f)["line"]["state"], viewtools.LINK_OFF)
+
     def test_the_kernel_choice_switches_octanes_kernel(self):
         kit = self.kit
         kit._write_view()

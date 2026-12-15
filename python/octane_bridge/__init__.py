@@ -163,6 +163,7 @@ def _idle_comps():
     try:
         _load_comps()
         _write_comp_stack()
+        _write_view()
     except Exception:
         _log("compositor while idle:\n" + _traceback())
 
@@ -1256,14 +1257,17 @@ def _write_view():
         global _shown_pass
         root = _live.exchange.root
         passes, shown = _passes(_live)
-        if _live.exchange.service_alive():
+        # Octane's list and numbers are of the scene the live link sent;
+        # with the link off they may be of another scene (Leo, 2026-12-15)
+        ours = _live.exchange.service_alive() and _timer is not None
+        if ours:
             _restore_display(_live, shown)
             _shown_pass = _shown_name(passes, shown) or _shown_pass
             viewtools.write_passes(root, passes, _shown_pass)
         else:
             # Octane's last list (comps among them) may be of another scene
             # (Leo, 2026-12-15: a new scene's render view still offered the
-            # last scene's comps): only Beauty until Octane answers
+            # last scene's comps): only Beauty until the link sends this one
             viewtools.write_passes(root, passes[:1], "Beauty")
         import time
         if time.time() >= _panels_due[0]:
@@ -1297,7 +1301,8 @@ def _write_view():
             "follow": bool(_live.follow), "instant": bool(_live.instant),
             "scale": viewtools.scale_label(_live.sync.scale),
             "pass": _shown_pass, "clay": _clay, "realtime": _realtime,
-            "kernel": _live.sync.kernel or "pathtracing"}, alive=alive)
+            "kernel": _live.sync.kernel or "pathtracing"}, alive=ours,
+            idle=viewtools.LINK_OFF if alive else viewtools.NOT_RUNNING)
     except Exception:
         pass
 

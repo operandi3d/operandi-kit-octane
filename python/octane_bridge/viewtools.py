@@ -114,9 +114,11 @@ def status_line(status, shown_pass=None):
 
 # The status line while Octane doesn't answer.
 NOT_RUNNING = "Octane isn't running"
+# ... and while it runs with the live link off.
+LINK_OFF = "Live link off"
 
 
-def write_view(root, status, state, alive=True):
+def write_view(root, status, state, alive=True, idle=NOT_RUNNING):
     """ui/view.json: the service's status.json with the kit's own state
     (live, anim, scale, pass, clay) on top, the view's info file, and the
     status line under "line". alive False: Octane doesn't answer, and its
@@ -124,7 +126,7 @@ def write_view(root, status, state, alive=True):
     doc = dict(status or {})
     doc.update(state)
     doc["line"] = status_line(status, state.get("pass")) if alive else \
-        {"viewing": state.get("pass") or "Beauty", "state": NOT_RUNNING}
+        {"viewing": state.get("pass") or "Beauty", "state": idle}
     text = json.dumps(doc, sort_keys=True)
     path = os.path.join(ui_dir(root), "view.json")
     try:
