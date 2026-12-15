@@ -178,6 +178,21 @@ class PreviewSizeTests(unittest.TestCase):
         self.assertLessEqual(snap["render"]["height"], 1920 * 8)
 
 
+class ThroughViewTests(unittest.TestCase):
+    def test_navigating_through_the_render_camera_moves_it_at_once(self):
+        from octane_bridge.live import through_view
+        moved = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [3, 2, 1, 1]]
+        cam = dict(CAM, id=12, fov=30.0)
+        view = {"through": True, "world": moved, "fov": 50.0}
+        snap = through_view({"camera": cam}, view)
+        self.assertEqual(snap["camera"]["world"], moved)
+        self.assertEqual(snap["camera"]["fov"], 30.0, "the lens stays the camera's")
+        # a view through another camera, or a free view: the render camera stays
+        for other in (dict(view, camera=13), dict(view, through=False)):
+            self.assertEqual(through_view({"camera": cam}, other)["camera"], cam)
+        self.assertEqual(through_view({"camera": cam}, dict(view, camera=12))["camera"]["world"], moved)
+
+
 class EnvironmentTests(unittest.TestCase):
     def test_a_gradient_goes_as_osl_with_its_colours(self):
         op = ops.environment_op({"kind": "four_color", "intensity": 1.5, "zenith": [0.9] * 3,

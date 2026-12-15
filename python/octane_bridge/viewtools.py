@@ -22,7 +22,7 @@ from .exchange import write_atomic
 SCALES = (("Fit 960", "-960"), ("Fit 1280", "-1280"), ("Fit 1920", "-1920"),
           ("25 %", "0.25"), ("50 %", "0.5"), ("100 %", "1"))
 CLAY = (("Normal", "normal"), ("Clay: grey", "clay"), ("Clay: colour", "color"))
-PICKS = ("object", "material", "focus", "whitebalance")
+PICKS = ("object", "material", "focus", "whitebalance", "matte")
 
 
 def scale_value(value):
@@ -46,9 +46,13 @@ def ui_dir(root):
     return os.path.join(root, "ui")
 
 
-def write_passes(root, passes):
-    """ui/passes.json: [label, value] per Octane pass for the Pass drop-down."""
-    items = [[p["name"], p["name"]] for p in passes] or [["Beauty", "Beauty"]]
+def write_passes(root, passes, shown=None):
+    """ui/passes.json: Octane's passes for the view's pass row (label and
+    value: the pass's name) and the one shown, in the form Operandi's
+    [[view.choice]] file takes ({"items": [{"label", "value"}], "current"})."""
+    names = [p["name"] for p in passes] or ["Beauty"]
+    items = {"items": [{"label": n, "value": n} for n in names],
+             "current": shown if shown in names else names[0]}
     path = os.path.join(ui_dir(root), "passes.json")
     text = json.dumps(items)
     try:
@@ -101,16 +105,28 @@ def status_line(status, shown_pass=None):
         line["tris"] = stats["triangles"]
     if st.get("width") and st.get("height"):
         line["res"] = "%d x %d" % (st["width"], st["height"])
+    from . import versions
+    warning = versions.problem(st, versions.shipped_service())
+    if warning:
+        line["warning"] = warning
     return line
 
 
-def write_view(root, status, state):
+# The status line while Octane doesn't answer.
+NOT_RUNNING = "Octane isn't running"
+# ... and while it runs with the live link off.
+LINK_OFF = "Live link off"
+
+
+def write_view(root, status, state, alive=True, idle=NOT_RUNNING):
     """ui/view.json: the service's status.json with the kit's own state
     (live, anim, scale, pass, clay) on top, the view's info file, and the
-    status line under "line"."""
+    status line under "line". alive False: Octane doesn't answer, and its
+    last numbers (samples, meshes, size) may be of another scene."""
     doc = dict(status or {})
     doc.update(state)
-    doc["line"] = status_line(status, state.get("pass"))
+    doc["line"] = status_line(status, state.get("pass")) if alive else \
+        {"viewing": state.get("pass") or "Beauty", "state": idle}
     text = json.dumps(doc, sort_keys=True)
     path = os.path.join(ui_dir(root), "view.json")
     try:

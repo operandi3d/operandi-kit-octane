@@ -31,12 +31,79 @@ NODES = {
     "RenderLayer": ("NT_RENDER_LAYER", "renderLayer"),
     # made by the passes ("aovs"): only its pins
     "Render AOVs": (None, None),
+    # the imager's denoiser and upsampler nodes (Octane 2026+): made with
+    # the type a page value picks (TYPE_FROM), wired into the imager (OWNED)
+    "Denoiser": (None, None),
+    "Upsampler": (None, None),
+}
+
+# node -> (bridge node, its pin) the node is wired into instead of the render target
+OWNED = {
+    "Denoiser": ("Imager", "denoiserNode"),
+    "Upsampler": ("Imager", "upsamplerNode"),
+}
+
+# node -> (page, key, Octane node type per choice index): the value picks the type
+TYPE_FROM = {
+    "Denoiser": ("imager", "denoiserType", ("NT_OCTANE_AI_DENOISER", "NT_OPEN_IMAGE_DENOISER")),
+    "Upsampler": ("imager", "upsampler", ("NT_LINEAR_UPSAMPLER", "NT_LINEAR_UPSAMPLER", "NT_METALFX_UPSAMPLER")),
 }
 
 # A "choice" field's entries, in Octane's order (the value is the index).
 CHOICES = {
+    "adaptiveGroup": ("None", "2x2", "4x4"),
+    "denoiserQuality": ("Fast", "Balanced", "High"),
+    "denoiserType": ("Octane AI Denoiser", "Open Image Denoise"),
+    "giMode": ("None", "Ambient Occlusion", "Diffuse"),
+    "infoType": ("Geometric Normals", "Shading Normals", "Position", "Z-Depth", "Material ID",
+                 "Texture Coordinates", "Texture Tangent", "Wireframe", "Vertex Normals",
+                 "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID",
+                 "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity",
+                 "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter",
+                 "Refraction Filter", "Transmission Filter", "Object Layer Color"),
     "layerMode": ("Normal", "Hide Inactive Layers", "Only Side Effects", "Hide From Camera"),
+    "lightIdAction": ("Enable", "Disable"),
+    "order": ("Response, Gamma, LUT", "Gamma, Response, LUT", "LUT, Response, Gamma",
+              "LUT, Gamma, Response", "Response, LUT, Gamma", "Gamma, LUT, Response"),
+    "samplingMode": ("Distributed Rays", "Non-distributed with Pixel Filtering",
+                     "Non-distributed without Pixel Filtering"),
+    "skyModel": ("Old", "New", "Nishita", "Hosek"),
+    "upsampler": ("None", "Linear", "MetalFX"),
+    "upsamplePercent": ("100%", "66%", "50%", "33%", "25%"),
+    "lightSampler": ("Power", "AI Light", "AI Light 2.0"),
+    "whiteLight": ("Legacy (flat)", "D65"),
 }
+
+# The value Octane's pin takes for each entry, where it isn't the index.
+CHOICE_VALUES = {
+    "adaptiveGroup": (1, 2, 4),
+    "giMode": (0, 3, 4),
+    "order": (0, 5, 2, 3, 4, 1),
+    # the imager's upsamplerEnabled
+    "upsampler": (False, True, True),
+}
+
+# Fields that are sent only once they were set: their pins differ between
+# kernels (and environments), so the default shown isn't every kernel's.
+# Once sent, Octane Defaults sends the default shown.
+SPARSE = frozenset((
+    "adaptiveExposure", "adaptiveGroup", "aiLightUpdate", "causticBlur", "coherentRatio",
+    "deepEnable", "deepPasses", "denoiseOnce", "denoisePrefilter",
+    "denoiseVolume", "denoiserBlend", "denoiserQuality", "denoiserType", "depthSamples",
+    "depthTolerance", "directImportance", "explorationStrength", "gatherRadius",
+    "gatherSamples", "giMode", "glareAngle", "glareBlur", "glareRays", "infoMaxSamples",
+    "infoType", "lensFlare", "lensFlareExtent", "lightIdAction", "maxDenoiserInterval",
+    "maxOverlapping", "maxRejects", "maxSpeed", "maxSubd", "maxTonemapInterval",
+    "mediumRadius", "minDenoiser", "minimizeTraffic", "nestedDielectrics",
+    "northOffset", "order", "parallelSamples", "parallelism", "pathTermPower",
+    "photonCount", "photonDepth", "photonExploration", "samplingMode", "scaleWithFilm",
+    "skyModel", "skyPower", "spectralIntensity", "spectralShift", "specularDepthDl",
+    "staticNoise", "sunIntensity", "sunSize", "tileSamples", "turbidity",
+    "upsamplePercent", "upsampler", "lightSampler", "lightRays", "neuralCache", "lodBias", "uvMax", "whiteLight", "zDepthMax", "irradiance", "chromatic",
+))
+
+# the node name of the passes' fields: no Octane node of its own
+PASSES = "Passes"
 
 FIELDS = {
     "kernel": (
@@ -53,6 +120,54 @@ FIELDS = {
         ("adaptive", "Adaptive Sampling", "check", False, "Kernel", "adaptiveSampling", "Adaptive Sampling"),
         ("noiseThreshold", "Noise Threshold", "number", 0.02, "Kernel", "noiseThreshold", "Adaptive Sampling"),
         ("minAdaptive", "Min Adaptive Samples", "count", 512, "Kernel", "minAdaptiveSamples", "Adaptive Sampling"),
+        ("adaptiveGroup", "Pixel Grouping", "choice", 1, "Kernel", "adaptiveSamplingPixelGroup",
+         "Adaptive Sampling"),
+        ("adaptiveExposure", "Expected Exposure", "number", 0.0, "Kernel", "adaptiveSamplingExposure",
+         "Adaptive Sampling"),
+        ("pathTermPower", "Path Termination Power", "number", 0.3, "Kernel", "pathTermPower", "Path Tracing"),
+        ("coherentRatio", "Coherent Ratio", "number", 0.0, "Kernel", "coherentRatio", "Path Tracing"),
+        ("staticNoise", "Static Noise", "check", False, "Kernel", "staticNoise", "Path Tracing"),
+        ("causticBlur", "Caustic Blur", "number", 0.0, "Kernel", "caustic_blur", "Path Tracing"),
+        ("irradiance", "Irradiance Mode", "check", False, "Kernel", "irradiance", "Path Tracing"),
+        ("nestedDielectrics", "Nested Dielectrics", "check", True, "Kernel", "nestedDielectrics", "Path Tracing"),
+        ("maxOverlapping", "Max Overlapping Volumes", "count", 4, "Kernel", "maxOverlappingVolumes",
+         "Path Tracing"),
+        ("whiteLight", "White Light Spectrum", "choice", 1, "Kernel", "whiteLightSpectrum", "Path Tracing"),
+        ("giMode", "GI Mode", "choice", 2, "Kernel", "GI_mode", "Direct Lighting"),
+        ("specularDepthDl", "Specular Depth", "count", 5, "Kernel", "speculardepth", "Direct Lighting"),
+        ("explorationStrength", "Exploration Strength", "number", 0.7, "Kernel", "exploration_strength", "PMC"),
+        ("directImportance", "Direct Light Importance", "number", 0.1, "Kernel", "direct_light_importance",
+         "PMC"),
+        ("maxRejects", "Max Rejects", "count", 500, "Kernel", "maxrejects", "PMC"),
+        ("parallelism", "Parallelism", "count", 4, "Kernel", "parallelism", "PMC"),
+        ("photonDepth", "Photon Depth", "count", 8, "Kernel", "maxPhotonDepth", "Photon Tracing"),
+        ("gatherRadius", "Gather Radius", "number", 0.01, "Kernel", "gatherRadius", "Photon Tracing"),
+        ("photonCount", "Photon Count Multiplier", "number", 1.0, "Kernel", "photonCountMultiplier",
+         "Photon Tracing"),
+        ("gatherSamples", "Photon Gather Samples", "count", 8, "Kernel", "photonGatherSamples",
+         "Photon Tracing"),
+        ("photonExploration", "Exploration Strength", "number", 0.7, "Kernel", "photonExplorationStrength",
+         "Photon Tracing"),
+        ("infoType", "Info Channel", "choice", 0, "Kernel", "type", "Info Channels"),
+        ("samplingMode", "Sampling Mode", "choice", 0, "Kernel", "samplingMode", "Info Channels"),
+        ("zDepthMax", "Max Z-Depth", "number", 5.0, "Kernel", "Z_depth_max", "Info Channels"),
+        ("uvMax", "UV Max", "number", 1.0, "Kernel", "UV_max", "Info Channels"),
+        ("maxSpeed", "Max Speed", "number", 1.0, "Kernel", "maxSpeed", "Info Channels"),
+        ("aiLightUpdate", "AI Light Update", "check", True, "Kernel", "aiLightUpdate", "Light"),
+        ("lightIdAction", "Light ID Mask Action", "choice", 1, "Kernel", "globalLightIdMaskAction", "Light"),
+        ("lightSampler", "Light Sampler", "choice", 1, "Kernel", "lightSampler", "Light"),
+        ("lightRays", "Direct Light Rays", "count", 1, "Kernel", "directLightRayCount", "Light"),
+        ("neuralCache", "Neural Radiance Cache", "check", False, "Kernel", "neuralRadianceCache", "Light"),
+        ("lodBias", "LOD Bias", "number", 0.0, "Kernel", "lodBias", "Performance"),
+        ("deepEnable", "Deep Image", "check", False, "Kernel", "deepEnable", "Deep Image"),
+        ("deepPasses", "Deep Render Passes", "check", False, "Kernel", "deepEnablePasses", "Deep Image"),
+        ("depthSamples", "Max Depth Samples", "count", 8, "Kernel", "maxDepthSamples", "Deep Image"),
+        ("depthTolerance", "Depth Tolerance", "number", 0.05, "Kernel", "depthTolerance", "Deep Image"),
+        ("parallelSamples", "Parallel Samples", "count", 16, "Kernel", "parallelSamples", "Performance"),
+        ("tileSamples", "Max Tile Samples", "count", 32, "Kernel", "maxTileSamples", "Performance"),
+        ("minimizeTraffic", "Minimize Net Traffic", "check", True, "Kernel", "minimizeNetTraffic",
+         "Performance"),
+        ("maxSubd", "Max Subdivision Level", "count", 10, "Kernel", "MaxsubdLevel", "Performance"),
     ),
     "imager": (
         ("exposure", "Exposure", "number", 1.0, "Imager", "exposure", "Imager"),
@@ -67,27 +182,207 @@ FIELDS = {
         ("clipToWhite", "Clip to White", "number", 0.0, "Imager", "saturate_to_white", "Tone Mapping"),
         ("neutral", "Neutral Response", "check", False, "Imager", "neutralResponse", "Tone Mapping"),
         ("gamma", "Gamma", "number", 1.0, "Imager", "gamma", "Tone Mapping"),
+        ("order", "Response, Gamma, LUT Order", "choice", 0, "Imager", "order", "Tone Mapping"),
+        ("maxTonemapInterval", "Max Tone Map Interval", "count", 20, "Imager", "maxTonemapInterval",
+         "Tone Mapping"),
         ("denoise", "Denoiser", "check", False, "Imager", "denoiser", "Denoiser"),
+        ("denoiserType", "Denoiser Type", "choice", 0, "Denoiser", None, "Denoiser"),
+        ("denoiserQuality", "Quality (Open Image Denoise)", "choice", 1, "Denoiser", "denoiserQuality",
+         "Denoiser"),
+        ("denoiseVolume", "Denoise Volumes (Octane AI)", "check", False, "Denoiser", "denoiseVolume",
+         "Denoiser"),
+        ("denoisePrefilter", "Prefilter (Open Image Denoise)", "check", False, "Denoiser", "denoisePrefilter",
+         "Denoiser"),
+        ("denoiseOnce", "Denoise on Completion", "check", False, "Denoiser", "denoiserOnce", "Denoiser"),
+        ("minDenoiser", "Min Denoiser Samples", "count", 10, "Denoiser", "minDenoiserSamples", "Denoiser"),
+        ("maxDenoiserInterval", "Max Denoiser Interval", "count", 20, "Denoiser", "maxDenoiserInterval",
+         "Denoiser"),
+        ("denoiserBlend", "Blend Original", "number", 0.0, "Denoiser", "denoiserOriginalBlend", "Denoiser"),
+        ("upsampler", "Upsampler", "choice", 0, "Imager", "upsamplerEnabled", "Upsampler"),
+        ("upsamplePercent", "Source Size", "choice", 0, "Upsampler", "upsampleSourcePercentage", "Upsampler"),
         ("post", "Post Processing", "check", False, "Postproc", "on_off", "Post Processing"),
         ("cutoff", "Cutoff", "number", 0.0, "Postproc", "cutoff", "Post Processing"),
         ("bloom", "Bloom Power", "number", 1.0, "Postproc", "bloom_power", "Post Processing"),
         ("glare", "Glare Power", "number", 1.0, "Postproc", "glare_power", "Post Processing"),
+        ("glareRays", "Glare Rays", "count", 3, "Postproc", "glare_ray_amount", "Post Processing"),
+        ("glareAngle", "Glare Angle", "number", 15.0, "Postproc", "glare_angle", "Post Processing"),
+        ("glareBlur", "Glare Blur", "number", 0.001, "Postproc", "glare_blur", "Post Processing"),
+        ("spectralIntensity", "Spectral Intensity", "number", 0.0, "Postproc", "spectral_intensity",
+         "Post Processing"),
+        ("spectralShift", "Spectral Shift", "number", 2.0, "Postproc", "spectral_shift", "Post Processing"),
+        ("scaleWithFilm", "Scale with Film", "check", False, "Postproc", "scaleWithFilm", "Post Processing"),
+        ("chromatic", "Chromatic Aberration", "number", 0.0, "Postproc", "chromaticAberrationIntensity",
+         "Post Processing"),
+        ("lensFlare", "Lens Flare", "number", 0.0, "Postproc", "lensFlare", "Post Processing"),
+        ("lensFlareExtent", "Lens Flare Extent", "number", 1.0, "Postproc", "lensFlareExtent",
+         "Post Processing"),
     ),
     "passes": (
+        ("passDiffuse", "Diffuse", "check", False, "Passes", "renderPassDiffuse", "Beauty Passes"),
+        ("passDiffuseDirect", "Diffuse Direct", "check", False, "Passes", "renderPassDiffuseDirect", "Beauty Passes"),
+        ("passDiffuseIndirect", "Diffuse Indirect", "check", False, "Passes", "renderPassDiffuseIndirect", "Beauty Passes"),
+        ("passDiffuseFilter", "Diffuse Filter", "check", False, "Passes", "renderPassDiffuseFilter", "Beauty Passes"),
+        ("passReflection", "Reflection", "check", False, "Passes", "renderPassReflection", "Beauty Passes"),
+        ("passReflectionDirect", "Reflection Direct", "check", False, "Passes", "renderPassReflectionDirect", "Beauty Passes"),
+        ("passReflectionIndirect", "Reflection Indirect", "check", False, "Passes", "renderPassReflectionIndirect", "Beauty Passes"),
+        ("passReflectionFilter", "Reflection Filter", "check", False, "Passes", "renderPassReflectionFilter", "Beauty Passes"),
+        ("passRefraction", "Refraction", "check", False, "Passes", "renderPassRefraction", "Beauty Passes"),
+        ("passRefractionFilter", "Refraction Filter", "check", False, "Passes", "renderPassRefractionFilter", "Beauty Passes"),
+        ("passTransmission", "Transmission", "check", False, "Passes", "renderPassTransmission", "Beauty Passes"),
+        ("passTransmissionFilter", "Transmission Filter", "check", False, "Passes", "renderPassTransmissionFilter", "Beauty Passes"),
+        ("passEmitters", "Emission", "check", False, "Passes", "renderPassEmitters", "Beauty Passes"),
+        ("passEnvironment", "Environment", "check", False, "Passes", "renderPassEnvironment", "Beauty Passes"),
+        ("passSSS", "Subsurface Scattering", "check", False, "Passes", "renderPassSSS", "Beauty Passes"),
+        ("passVolume", "Volume", "check", False, "Passes", "renderPassVolume", "Beauty Passes"),
+        ("passVolumeEmission", "Volume Emission", "check", False, "Passes", "renderPassVolumeEmission", "Beauty Passes"),
+        ("passVolumeMask", "Volume Mask", "check", False, "Passes", "renderPassVolumeMask", "Beauty Passes"),
+        ("passShadow", "Shadow", "check", False, "Passes", "renderPassShadow", "Beauty Passes"),
+        ("passIrradiance", "Irradiance", "check", False, "Passes", "renderPassIrradiance", "Beauty Passes"),
+        ("passLightDirection", "Light Direction", "check", False, "Passes", "renderPassLightDirection", "Beauty Passes"),
+        ("passNoise", "Noise", "check", False, "Passes", "renderPassNoise", "Beauty Passes"),
+        ("passPostProcessing", "Post Processing", "check", False, "Passes", "renderPassPostProcessing", "Beauty Passes"),
+        ("passSunLight", "Sunlight", "check", False, "Passes", "renderPassSunLight", "Light Passes"),
+        ("passAmbientLight", "Environment Light", "check", False, "Passes", "renderPassAmbientLight", "Light Passes"),
+        ("passLight1", "Light Pass 1", "check", False, "Passes", "renderPassLight1", "Light Passes"),
+        ("passLight2", "Light Pass 2", "check", False, "Passes", "renderPassLight2", "Light Passes"),
+        ("passLight3", "Light Pass 3", "check", False, "Passes", "renderPassLight3", "Light Passes"),
+        ("passLight4", "Light Pass 4", "check", False, "Passes", "renderPassLight4", "Light Passes"),
+        ("passLight5", "Light Pass 5", "check", False, "Passes", "renderPassLight5", "Light Passes"),
+        ("passLight6", "Light Pass 6", "check", False, "Passes", "renderPassLight6", "Light Passes"),
+        ("passLight7", "Light Pass 7", "check", False, "Passes", "renderPassLight7", "Light Passes"),
+        ("passLight8", "Light Pass 8", "check", False, "Passes", "renderPassLight8", "Light Passes"),
+        ("passZDepth", "Z-Depth", "check", False, "Passes", "renderPassZDepth", "Info Passes"),
+        ("passGeometricNormal", "Geometric Normal", "check", False, "Passes", "renderPassGeometricNormal", "Info Passes"),
+        ("passShadingNormal", "Shading Normal", "check", False, "Passes", "renderPassShadingNormal", "Info Passes"),
+        ("passVertexNormal", "Smooth Normal", "check", False, "Passes", "renderPassVertexNormal", "Info Passes"),
+        ("passTangentNormal", "Tangent Normal", "check", False, "Passes", "renderPassTangentNormal", "Info Passes"),
+        ("passPosition", "Position", "check", False, "Passes", "renderPassPosition", "Info Passes"),
+        ("passUvCoordinates", "UV Coordinates", "check", False, "Passes", "renderPassUvCoordinates", "Info Passes"),
+        ("passMotionVector", "Motion Vector", "check", False, "Passes", "renderPassMotionVector", "Info Passes"),
+        ("passMaterialId", "Material ID", "check", False, "Passes", "renderPassMaterialId", "Info Passes"),
+        ("passObjectId", "Object ID", "check", False, "Passes", "renderPassObjectId", "Info Passes"),
+        ("passLightPassId", "Light Pass ID", "check", False, "Passes", "renderPassLightPassId", "Info Passes"),
+        ("passRenderLayerId", "Render Layer ID", "check", False, "Passes", "renderPassRenderLayerId", "Info Passes"),
+        ("passRenderLayerMask", "Render Layer Mask", "check", False, "Passes", "renderPassRenderLayerMask", "Info Passes"),
+        ("passWireframe", "Wireframe", "check", False, "Passes", "renderPassWireframe", "Info Passes"),
+        ("passAmbientOcclusion", "Ambient Occlusion", "check", False, "Passes", "renderPassAmbientOcclusion", "Info Passes"),
+        ("passOpacity", "Opacity", "check", False, "Passes", "renderPassOpacity", "Info Passes"),
+        ("passRoughness", "Roughness", "check", False, "Passes", "renderPassRoughness", "Info Passes"),
+        ("passIor", "IOR", "check", False, "Passes", "renderPassIor", "Info Passes"),
+        ("passMetalness", "Metalness", "check", False, "Passes", "renderPassMetalness", "Info Passes"),
+        ("passBakingGroupId", "Baking Group ID", "check", False, "Passes", "renderPassBakingGroupId", "Info Passes"),
+        ("passObjectLayerColor", "Object Layer Color", "check", False, "Passes", "renderPassObjectLayerColor", "Info Passes"),
+        ("passCryptomatteMaterialNodeName", "Material Node Name", "check", False, "Passes", "renderPassCryptomatteMaterialNodeName", "Cryptomatte"),
+        ("passCryptomatteObjectNodeName", "Object Node Name", "check", False, "Passes", "renderPassCryptomatteObjectNodeName", "Cryptomatte"),
+        ("passCryptomatteInstance", "Instance", "check", False, "Passes", "renderPassCryptomatteInstance", "Cryptomatte"),
+        ("passLayerShadows", "Layer Shadows", "check", False, "Passes", "renderPassLayerShadows", "Render Layer Passes"),
+        ("passLayerBlackShadows", "Layer Black Shadows", "check", False, "Passes", "renderPassLayerBlackShadows", "Render Layer Passes"),
+        ("passLayerReflections", "Layer Reflections", "check", False, "Passes", "renderPassLayerReflections", "Render Layer Passes"),
         ("layerOn", "Render Layer", "check", False, "RenderLayer", "enabled", "Render Layer"),
         ("layerId", "Active Layer ID", "count", 1, "RenderLayer", "layerId", "Render Layer"),
         ("layerInvert", "Invert", "check", False, "RenderLayer", "invert", "Render Layer"),
         ("layerMode", "Mode", "choice", 0, "RenderLayer", "mode", "Render Layer"),
         ("cryptoBins", "Cryptomatte Bins", "count", 6, "Render AOVs", "renderPassCryptomatteCount",
          "Cryptomatte"),
+        ("infoMaxSamples", "Info Pass Max Samples", "count", 128, "Render AOVs", "renderPassInfoMaxSamples",
+         "Info Passes"),
     ),
     "environment": (
         ("importance", "Importance Sampling", "check", True, "Environment", "importance_sampling", "Environment"),
         ("castPhotons", "Cast Photons", "check", True, "Environment", "castPhotons", "Environment"),
+        ("mediumRadius", "Medium Radius", "number", 1.0, "Environment", "mediumRadius", "Environment"),
+        ("skyModel", "Sky Model", "choice", 1, "Environment", "model", "Daylight"),
+        ("turbidity", "Turbidity", "number", 2.2, "Environment", "turbidity", "Daylight"),
+        ("skyPower", "Power", "number", 1.0, "Environment", "power", "Daylight"),
+        ("sunIntensity", "Sun Intensity", "number", 1.0, "Environment", "sunIntensity", "Daylight"),
+        ("sunSize", "Sun Size", "number", 1.0, "Environment", "sun_size", "Daylight"),
+        ("northOffset", "North Offset", "number", 0.0, "Environment", "northoffset", "Daylight"),
     ),
 }
 
 PAGES = tuple(FIELDS)
+
+# Each kernel's pins (read from Octane 2027.1's kernel nodes): the Kernel page
+# shows only the values the chosen kernel has (kernel_hidden).
+KERNEL_PINS = {
+    "pathtracing": frozenset("""
+        maxsamples maxDiffuseDepth maxGlossyDepth maxScatterDepth maxOverlappingVolumes
+        rayepsilon filtersize alphashadows caustic_blur giClamp nestedDielectrics
+        irradiance MaxsubdLevel lodBias alphachannel keep_environment lightSampler
+        aiLightUpdate globalLightIdMaskAction globalLightIdMask lightPassMask
+        pathTermPower directLightRayCount coherentRatio staticNoise parallelSamples
+        maxTileSamples minimizeNetTraffic neuralRadianceCache
+        neuralRadianceCacheOnlineTraining neuralRadianceCacheSpp adaptiveSampling
+        noiseThreshold minAdaptiveSamples adaptiveSamplingPixelGroup
+        adaptiveSamplingExposure whiteLightSpectrum deepEnable deepEnablePasses
+        maxDepthSamples depthTolerance toonShadowAmbient
+    """.split()),
+    "directlighting": frozenset("""
+        maxsamples GI_mode speculardepth glossydepth diffusedepth maxOverlappingVolumes
+        rayepsilon filtersize aodist aoTexture alphashadows nestedDielectrics irradiance
+        MaxsubdLevel lodBias alphachannel keep_environment lightSampler aiLightUpdate
+        globalLightIdMaskAction globalLightIdMask lightPassMask pathTermPower
+        directLightRayCount coherentRatio staticNoise parallelSamples maxTileSamples
+        minimizeNetTraffic neuralRadianceCache neuralRadianceCacheOnlineTraining
+        neuralRadianceCacheSpp adaptiveSampling noiseThreshold minAdaptiveSamples
+        adaptiveSamplingPixelGroup adaptiveSamplingExposure whiteLightSpectrum deepEnable
+        deepEnablePasses maxDepthSamples depthTolerance toonShadowAmbient
+    """.split()),
+    "photontracing": frozenset("""
+        maxsamples maxDiffuseDepth maxGlossyDepth maxScatterDepth maxOverlappingVolumes
+        rayepsilon filtersize alphashadows caustic_blur giClamp nestedDielectrics
+        irradiance MaxsubdLevel lodBias maxPhotonDepth accurateColor gatherRadius
+        photonCountMultiplier photonGatherSamples photonExplorationStrength alphachannel
+        keep_environment lightSampler aiLightUpdate globalLightIdMaskAction
+        globalLightIdMask lightPassMask pathTermPower directLightRayCount coherentRatio
+        staticNoise parallelSamples maxTileSamples minimizeNetTraffic neuralRadianceCache
+        neuralRadianceCacheOnlineTraining neuralRadianceCacheSpp adaptiveSampling
+        noiseThreshold minAdaptiveSamples adaptiveSamplingPixelGroup
+        adaptiveSamplingExposure whiteLightSpectrum deepEnable deepEnablePasses
+        maxDepthSamples depthTolerance toonShadowAmbient
+    """.split()),
+    "pmc": frozenset("""
+        maxsamples maxDiffuseDepth maxGlossyDepth maxScatterDepth maxOverlappingVolumes
+        rayepsilon filtersize alphashadows caustic_blur giClamp nestedDielectrics
+        irradiance MaxsubdLevel lodBias alphachannel keep_environment lightSampler
+        aiLightUpdate globalLightIdMaskAction globalLightIdMask lightPassMask
+        pathTermPower directLightRayCount exploration_strength direct_light_importance
+        maxrejects parallelism workChunkSize whiteLightSpectrum toonShadowAmbient
+    """.split()),
+    "info": frozenset("""
+        maxsamples type rayepsilon filtersize aodist aoAlphaShadows opacity Z_depth_max
+        UV_max uvSet maxSpeed samplingMode bump highlightBackfaces MaxsubdLevel lodBias
+        alphachannel staticNoise parallelSamples maxTileSamples minimizeNetTraffic
+        whiteLightSpectrum deepEnable deepEnablePasses maxDepthSamples depthTolerance
+    """.split()),
+}
+
+
+def kernel_hidden(kernel):
+    """The Kernel page's keys the kernel has no pin for (to hide them)."""
+    pins = KERNEL_PINS.get(kernel)
+    if pins is None:
+        return []
+    return [f[0] for f in FIELDS["kernel"]
+            if f[5] and not any(p in pins for p in f[5].split("|"))]
+
+
+def chosen_passes(values):
+    """The render passes the Render Passes page turns on, as the "aovs"
+    op's values ({"renderPass<Name>": True}); they are rendered besides
+    the Shader Tree's Render Outputs (or the LXO's passes)."""
+    vals = (values or {}).get("passes", {})
+    return {f[5]: True for f in FIELDS["passes"] if f[4] == PASSES and vals.get(f[0])}
+
+
+def with_passes(op, values):
+    """An "aovs" op with the page's chosen passes added (a new op)."""
+    chosen = chosen_passes(values)
+    if not chosen:
+        return op
+    merged = dict(op.get("values") or {}) if op.get("on") else {}
+    merged.update(chosen)
+    return dict(op, on=True, values=merged)
 
 
 def keys(page):
@@ -134,26 +429,73 @@ def parse(page, values):
     return out
 
 
-def node_ops(values):
+def keep(page, old, new):
+    """What Apply keeps: the panel sends every field, but a SPARSE field
+    left at its default and never set before isn't kept (so not sent)."""
+    out = {}
+    for key, value in new.items():
+        if key in SPARSE and key not in (old or {}) and value == _default(page, key):
+            continue
+        out[key] = value
+    return out
+
+
+def _default(page, key):
+    return next(f[3] for f in FIELDS[page] if f[0] == key)
+
+
+def pin_value(key, value):
+    """The value Octane's pin takes: a choice's own number where it isn't
+    the index."""
+    table = CHOICE_VALUES.get(key)
+    if table is not None and isinstance(value, int) and 0 <= value < len(table):
+        return table[value]
+    return value
+
+
+def node_ops(values, seen=()):
     """One "nodepins" op per Octane node with the values of every page
-    (defaults where a page wasn't applied): {node: op}."""
+    (defaults where a page wasn't applied): {node: op}. A SPARSE field goes
+    in only when it has a value, or was sent before (`seen` holds such
+    keys), then with its default."""
     merged = defaults()
     for page, vals in (values or {}).items():
         if page in merged:
             merged[page].update(vals)
     ops = {}
     for page, fields in FIELDS.items():
+        given = (values or {}).get(page, {})
         for key, _label, _kind, _default, node, pins, _section in fields:
+            if node == PASSES:
+                continue        # the render passes go with the "aovs" op (chosen_passes)
+            if key in SPARSE and key not in given and key not in seen:
+                continue
             op = ops.get(node)
             if op is None:
-                nt, rt_pin = NODES[node]
-                op = {"op": "nodepins", "node": node, "pins": {}}
-                if nt:
-                    op["nt"] = nt
-                    op["rtPin"] = rt_pin
-                ops[node] = op
-            op["pins"][pins] = merged[page][key]
+                op = ops[node] = _node_op(node, merged)
+            if pins:
+                op["pins"][pins] = pin_value(key, merged[page][key])
+    for node, (page, key, _types) in TYPE_FROM.items():
+        # the value that picks the type, set without one of the node's pins
+        if node not in ops and (key in (values or {}).get(page, {}) or key in seen):
+            ops[node] = _node_op(node, merged)
     return ops
+
+
+def _node_op(node, merged):
+    nt, rt_pin = NODES[node]
+    op = {"op": "nodepins", "node": node, "pins": {}}
+    if node in TYPE_FROM:
+        page, key, types = TYPE_FROM[node]
+        i = merged[page][key]
+        nt = types[i] if isinstance(i, int) and 0 <= i < len(types) else types[0]
+    if nt:
+        op["nt"] = nt
+        if node in OWNED:
+            op["owner"], op["ownerPin"] = OWNED[node]
+        else:
+            op["rtPin"] = rt_pin
+    return op
 
 
 def describe(page, values):
@@ -233,6 +575,9 @@ def changed_nodes(values):
     out = set()
     for page, vals in (values or {}).items():
         for f in FIELDS.get(page, ()):
-            if f[0] in vals and vals[f[0]] != f[3]:
+            if f[0] in vals and (vals[f[0]] != f[3] or f[0] in SPARSE):
                 out.add(f[4])
+        for node, (tpage, key, _types) in TYPE_FROM.items():
+            if tpage == page and key in vals:
+                out.add(node)
     return out
