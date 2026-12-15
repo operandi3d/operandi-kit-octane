@@ -78,6 +78,10 @@ class PassPanelTest(unittest.TestCase):
         self.kit._write_view()          # no heartbeat: Octane's list may be old
         with open(os.path.join(viewtools.ui_dir(self.kit._live.exchange.root), "passes.json")) as f:
             self.assertEqual([i["value"] for i in json.load(f)["items"]], ["Beauty"])
+        with open(os.path.join(viewtools.ui_dir(self.kit._live.exchange.root), "view.json")) as f:
+            line = json.load(f)["line"]
+        self.assertEqual(line["state"], viewtools.NOT_RUNNING, "no old samples or sizes")
+        self.assertNotIn("res", line)
 
     def test_the_kernel_choice_switches_octanes_kernel(self):
         kit = self.kit

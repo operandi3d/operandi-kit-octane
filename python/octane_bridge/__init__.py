@@ -1220,7 +1220,7 @@ def _write_view():
             "follow": bool(_live.follow), "instant": bool(_live.instant),
             "scale": viewtools.scale_label(_live.sync.scale),
             "pass": _shown_pass, "clay": _clay, "realtime": _realtime,
-            "kernel": _live.sync.kernel or "pathtracing"})
+            "kernel": _live.sync.kernel or "pathtracing"}, alive=alive)
     except Exception:
         pass
 
