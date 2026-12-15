@@ -112,10 +112,12 @@ class WatchdogTest(unittest.TestCase):
         kit._live.exchange.service_alive = lambda: False
         old = octane_app.running
         octane_app.running = lambda: True
+        grace, kit.QUIT_GRACE = kit.QUIT_GRACE, 0.0
         try:
             kit.launch()
         finally:
             octane_app.running = old
+            kit.QUIT_GRACE = grace
         # the question stays open and says what to do, nothing is started
         self.assertEqual(status["status"], kit.ASK_RUNNING)
         self.assertEqual(self.ran, [("layout.window", {"hash": "kit.octane_bridge.askLaunch"})])

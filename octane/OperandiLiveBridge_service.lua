@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.43"
+SVC.VERSION = "0.8.44"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -3697,16 +3697,21 @@ end
 
 -- Shutter: Octane's animation settings on the render target. 0 = no blur.
 function OPS.motionblur(op)
+  local fresh = not find(PFX .. "Animation")
   local an = find(PFX .. "Animation") or ensure(octane.NT_ANIMATION_SETTINGS, PFX .. "Animation")
   connect(renderTarget(), "animation", an)
   if op.fps then
     pcall(function() octane.project.getProjectSettings():setAttribute(octane.A_FRAMES_PER_SECOND, op.fps) end)
   end
-  if op.alignment then
+  if op.alignment and fresh then
     -- Octane renders the first alignment a new node gets as its default
-    -- (after) though the pin shows it; a real change takes (kit #35,
-    -- measured in Octane 2026-12-15), so another value goes first
+    -- (after) though the pin shows it, and two values set in one go count
+    -- as the last (kit #35, measured in Octane 2026-12-15): another value
+    -- now, the wanted one once that has reached the render
     setPin(an, "shutterAlignment", op.alignment == 2 and 3 or 2)
+    S.alignLater = { value = op.alignment, at = now() }
+  elseif op.alignment then
+    S.alignLater = nil
     setPin(an, "shutterAlignment", op.alignment)
   end
   setPin(an, "shutterTime", op.shutter or 0)
@@ -5210,6 +5215,16 @@ local function settleChanges()
   end
 end
 
+-- The wanted shutter alignment of a new Animation node (OPS.motionblur).
+local ALIGN_AFTER_MS = 300
+local function alignLater()
+  local a = S.alignLater
+  if not a or now() - a.at < ALIGN_AFTER_MS then return end
+  S.alignLater = nil
+  local an = find(PFX .. "Animation")
+  if an then setPin(an, "shutterAlignment", a.value) end
+end
+
 local function pendingSave()
   local op = S.pendingSave
   if not op then
@@ -5520,6 +5535,7 @@ local function tick()
   if S.started then step("frame", saveFrame) end
   if not changed then step("gbuffer", saveGbuffer) end
   if not changed and not S.postDirty then step("thumbs", thumbStep) end
+  step("align", alignLater)
   S.batchJustIn = changed
   step("save", pendingSave)
   if not changed then step("layout", tidy) end

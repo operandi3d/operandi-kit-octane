@@ -9,6 +9,7 @@ that reads operandi.scene_snapshot() and writes batches to the bridge
 folder the Octane service reads (PROTOCOL.md).
 """
 import os
+import time
 
 from . import comp_masks, comp_menu, comp_time, compositor, light_link, light_settings, ocio
 from .exchange import Exchange, default_dir
@@ -941,7 +942,7 @@ def launch(headless="true"):
     reached: the question then says to start it from Octane's Script menu."""
     from . import octane_app
     link = _need_live()
-    if not link.exchange.service_alive() and octane_app.running():
+    if not link.exchange.service_alive() and _still_running(octane_app):
         _ask_status(ASK_RUNNING)
         askLaunch()
         print("Octane: " + ASK_RUNNING)
@@ -952,6 +953,21 @@ def launch(headless="true"):
     print("Octane: " + line)
     if line.startswith("Starting"):
         _wait_for_octane(link.exchange, since)
+
+
+# Seconds an Octane that was just quit may take to be gone.
+QUIT_GRACE = 2.0
+
+
+def _still_running(octane_app):
+    """Whether Octane runs, asking again for a moment: one that was just
+    quit is still listed while it closes."""
+    end = time.time() + QUIT_GRACE
+    while octane_app.running():
+        if time.time() >= end:
+            return True
+        time.sleep(0.25)
+    return False
 
 
 def _wait_for_octane(exchange, since):

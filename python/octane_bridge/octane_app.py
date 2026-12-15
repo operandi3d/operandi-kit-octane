@@ -77,10 +77,22 @@ def running():
         except Exception:
             return False
     try:
-        out = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True, timeout=3).stdout
+        out = subprocess.run(["ps", "-axo", "stat=,command="], capture_output=True, text=True,
+                             timeout=3).stdout
     except Exception:
         return False
-    return any(_is_octane(line) and BATCH_SCRIPT not in line for line in out.splitlines())
+    return any(_alive_octane(line) for line in out.splitlines())
+
+
+def _alive_octane(line):
+    """A `ps -axo stat=,command=` line of a running Octane Standalone: not
+    the batch Octane, not one exiting or a zombie (Z, or E on macOS: an
+    Octane just quit counted as running, and Launch then said it ran
+    without the bridge)."""
+    stat, _, command = line.strip().partition(" ")
+    if stat[:1] in ("Z", "E"):
+        return False
+    return _is_octane(command.strip()) and BATCH_SCRIPT not in command
 
 
 def launch_batch(batch_dir, configured=""):
