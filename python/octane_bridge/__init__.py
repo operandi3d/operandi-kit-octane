@@ -254,6 +254,7 @@ def _tick_once():
         if follow is not None:
             _live.follow = follow
         _live.tick()
+        _follow_comp_undo()
         if _comps and comp_time.timed(_comps):
             _send_comps(_live, quiet=True)
         if _comps is not None:
@@ -1334,6 +1335,26 @@ def _load_comps():
             _comp_live.clear()
             _comps_followed()
     return _comps
+
+
+# How often the live tick looks whether the scene's comps changed under
+# it (an undo or redo): reading the camera's tag is cheap, but not free.
+COMP_UNDO_EVERY = 0.5
+_comp_undo_at = [0.0]
+
+
+def _follow_comp_undo(now=None):
+    """An undo changes the comps in the scene without a comp command:
+    the live tick reads them again, and _load_comps sends what changed."""
+    import time
+    now = time.time() if now is None else now
+    if _comps is None or now - _comp_undo_at[0] < COMP_UNDO_EVERY:
+        return
+    _comp_undo_at[0] = now
+    try:
+        _load_comps()
+    except Exception:
+        _log("comps after undo:\n" + _traceback())
 
 
 def _comps_followed():

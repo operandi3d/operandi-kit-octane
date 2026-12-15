@@ -311,5 +311,25 @@ class CryptomatteTest(unittest.TestCase):
         self.assertTrue(cols["matte"]["whip"])
 
 
+class UndoFollowTest(unittest.TestCase):
+    def test_the_live_tick_reads_the_comps_again_twice_a_second(self):
+        import octane_bridge as ob
+        calls = []
+        old = (ob._load_comps, ob._comps, ob._comp_undo_at[0])
+        try:
+            ob._load_comps = lambda: calls.append(1)
+            ob._comps = []
+            ob._comp_undo_at[0] = 0.0
+            ob._follow_comp_undo(now=10.0)
+            ob._follow_comp_undo(now=10.2)       # too soon
+            ob._follow_comp_undo(now=10.6)
+            self.assertEqual(len(calls), 2)
+            ob._comps = None                      # no comps read yet: nothing
+            ob._follow_comp_undo(now=20.0)
+            self.assertEqual(len(calls), 2)
+        finally:
+            ob._load_comps, ob._comps, ob._comp_undo_at[0] = old
+
+
 if __name__ == "__main__":
     unittest.main()
