@@ -257,7 +257,7 @@ the Octane Render view shows it (see below).
 | `octane_bridge.renderAnimation path: start: end: step: samples:` / `octane_bridge.stopRender` | renders the animation to files |
 | `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
 | `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |
-| `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
+| `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off), kept with the scene on its render camera and given back when the live link starts |
 | `octane_bridge.camera source:view\|render` | camera follows the 3D view or is the render camera (default); also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.pick mode:object\|material\|focus\|whitebalance x: y:` | the render view's pickers (0..1 from the top left) |

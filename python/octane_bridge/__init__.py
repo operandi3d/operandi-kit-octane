@@ -289,6 +289,7 @@ def live(on="true"):
             _send_comps(link)
             _load_light_values(link)
             _load_link_masks(link)
+            _load_blur(link)
             _start_timer()
             _log("live link on")
             askLaunch()
@@ -472,11 +473,53 @@ def motionblur(shutter="0.5", alignment="center"):
     except ValueError:
         raise operandi.CommandError("shutter: frames, such as 0.5")
     link = _need_live()
+    _set_blur(link, frames, alignment)
+    _keep_blur(frames, alignment)
+    print("Octane: motion blur %s" % ("%.2f frames, %s" % (frames, alignment) if frames else "off"))
+
+
+# The render camera's tag that keeps the scene's motion blur ("0.5 center";
+# Leo, 2026-12-15: it was lost with every start of the app).
+BLUR_TAG = "octaneMotionBlur"
+
+
+def _set_blur(link, frames, alignment):
+    from . import timeline as anim_mod
     align = anim_mod.ALIGNMENTS[alignment]
     link.blur = (frames, align) if frames > 0 else None
     fps = (link.scene.snapshot().get("time") or {}).get("fps") or 24.0
     link.send({"op": "motionblur", "shutter": frames, "alignment": align, "fps": fps})
-    print("Octane: motion blur %s" % ("%.2f frames, %s" % (frames, alignment) if frames else "off"))
+
+
+def _keep_blur(frames, alignment):
+    """The motion blur goes with the scene, on its render camera."""
+    import operandi
+    set_tag, camera = getattr(operandi, "set_tag", None), _render_camera()
+    if set_tag is None or camera is None:
+        return
+    try:
+        set_tag(camera, BLUR_TAG, "%g %s" % (frames, alignment) if frames > 0 else "")
+    except Exception:
+        _log("motion blur tag:\n" + _traceback())
+
+
+def _load_blur(link):
+    """The scene's kept motion blur, given to Octane when the link starts."""
+    import operandi
+    from . import timeline as anim_mod
+    tag, camera = getattr(operandi, "tag", None), _render_camera()
+    if tag is None or camera is None:
+        return
+    try:
+        frames, alignment = (tag(camera, BLUR_TAG) or "").split()
+        frames = float(frames)
+    except (ValueError, TypeError):
+        return
+    except Exception:
+        _log("motion blur tag:\n" + _traceback())
+        return
+    if frames > 0 and alignment in anim_mod.ALIGNMENTS:
+        _set_blur(link, frames, alignment)
 
 
 def _passes(link):
