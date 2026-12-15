@@ -475,6 +475,10 @@ def motionblur(shutter="0.5", alignment="center"):
     link = _need_live()
     _set_blur(link, frames, alignment)
     _keep_blur(frames, alignment)
+    # sampled again, so the speeds of bending meshes go over now and not
+    # only at the next time change
+    link.baked = None
+    link.bakes = 0
     print("Octane: motion blur %s" % ("%.2f frames, %s" % (frames, alignment) if frames else "off"))
 
 

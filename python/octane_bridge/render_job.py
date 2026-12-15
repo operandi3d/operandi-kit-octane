@@ -117,7 +117,7 @@ class RenderJob:
         if self.per_frame is not None:
             self.frame_extra = self.per_frame([int(round(t * self.fps)) for t in self.times]) or {}
         times = list(self.times)
-        if getattr(self.live, "blur", None) and times:
+        if times:
             # a frame beyond each end, so the first and last frames blur too
             times = [times[0] - 1.0 / self.fps] + times + [times[-1] + 1.0 / self.fps]
         anim, _ = timeline.sample(self.live.scene, times, self.live.exchange, camera="always")
@@ -131,8 +131,9 @@ class RenderJob:
         frame = int(round(t * self.fps))
         path = frame_path(self.pattern, frame)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        # deformation blur, only with motion blur on (each costs an OBJ read)
-        vel = timeline.velocity_op(self.anim, t) if getattr(self.live, "blur", None) else None
+        # deformation blur: Octane blurs with its shutter whenever the
+        # animators move things, so the speeds always go along
+        vel = timeline.velocity_op(self.anim, t)
         return list(self.frame_extra.get(frame, ())) + [
             {"op": "time", "t": t}] + ([vel] if vel else []) + [
             dict({"op": "saveimage", "when": "done", "id": "job-%d" % frame,

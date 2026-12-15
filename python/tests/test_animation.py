@@ -184,6 +184,12 @@ class LiveAnimationTests(unittest.TestCase):
         self.assertIn("1", data["objects"])
         self.assertNotIn("velocity", self.names(ops), "nothing bends")
 
+    def test_animation_live_blurs_bending_meshes_too(self):
+        self.live.blur = None
+        self.assertTrue(self.live.blurs(), "Octane blurs its animators with its own shutter")
+        self.live.anim_live = False
+        self.assertFalse(self.live.blurs())
+
     def test_motion_blur_sends_the_speeds_of_a_bending_mesh(self):
         self.scene.bend = True
         self.scene.now = 0.25

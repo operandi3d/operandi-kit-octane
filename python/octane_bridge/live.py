@@ -278,6 +278,13 @@ class Live:
             self.batches += 1
         return gen
 
+    def blurs(self):
+        """Whether Octane blurs what moves: the kit's motion blur, or
+        Animation Live, whose animators Octane blurs with its own shutter
+        (Leo, 2026-12-15: a keyed cube blurred, a mesh with velocities
+        didn't, the speeds went only with the kit's motion blur)."""
+        return bool(self.blur) or bool(self.anim_live)
+
     def animated_ops(self, snap):
         """The batch while Octane animates: only the time (and the view's
         camera) while the scene is as it was sampled; else the changes,
@@ -298,7 +305,7 @@ class Live:
             out = self.sync.collect_view(self.prepare(snap))
             if t != self.last_time:
                 out.append({"op": "time", "t": t})
-                vel = animation.velocity_op(self.baked.get("anim"), t) if self.blur else None
+                vel = animation.velocity_op(self.baked.get("anim"), t) if self.blurs() else None
                 if vel:
                     out.append(vel)
                 self.last_time = t
@@ -338,7 +345,7 @@ class Live:
             return out
         out.append({"op": "animate", "file": animation.write(self.exchange, anim), "t": t})
         # deformation blur: the speeds of the bending meshes at t
-        vel = animation.velocity_op(anim, t) if self.blur else None
+        vel = animation.velocity_op(anim, t) if self.blurs() else None
         return out + ([vel] if vel else [])
 
     def keyed_vis(self, anim, snap):
