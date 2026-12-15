@@ -298,6 +298,9 @@ class Live:
             out = self.sync.collect_view(self.prepare(snap))
             if t != self.last_time:
                 out.append({"op": "time", "t": t})
+                vel = animation.velocity_op(self.baked.get("anim"), t) if self.blur else None
+                if vel:
+                    out.append(vel)
                 self.last_time = t
             return out
         if self.baked is not None:
@@ -326,14 +329,17 @@ class Live:
                                       camera="none" if self.follow else "varying")
         self.bakes += 1
         key = animation.frame_key(t, fps)
-        self.baked = {"sigs": sigs if self.anim_live else {key: sig}, "t": t}
+        self.baked = {"sigs": sigs if self.anim_live else {key: sig}, "t": t, "anim": anim}
         if self.anim_live:
             # the current time is sampled too: no new sample for it
             self.baked["sigs"][key] = sig
         out = self.keyed_vis(anim, snap)
         if not animation.is_animated(anim):
             return out
-        return out + [{"op": "animate", "file": animation.write(self.exchange, anim), "t": t}]
+        out.append({"op": "animate", "file": animation.write(self.exchange, anim), "t": t})
+        # deformation blur: the speeds of the bending meshes at t
+        vel = animation.velocity_op(anim, t) if self.blur else None
+        return out + ([vel] if vel else [])
 
     def keyed_vis(self, anim, snap):
         """Gives the meshes whose visibility `anim` keys their switches in

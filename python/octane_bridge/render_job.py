@@ -93,6 +93,7 @@ class RenderJob:
         self.error = None
         self.started = False
         self.was_follow = live.follow
+        self.anim = None
 
     @property
     def note(self):
@@ -116,6 +117,7 @@ class RenderJob:
         if self.per_frame is not None:
             self.frame_extra = self.per_frame([int(round(t * self.fps)) for t in self.times]) or {}
         anim, _ = timeline.sample(self.live.scene, self.times, self.live.exchange, camera="always")
+        self.anim = anim
         if timeline.is_animated(anim):
             out.append({"op": "animate", "file": timeline.write(self.live.exchange, anim, "render.json")})
         return out
@@ -125,8 +127,10 @@ class RenderJob:
         frame = int(round(t * self.fps))
         path = frame_path(self.pattern, frame)
         os.makedirs(os.path.dirname(path), exist_ok=True)
+        # deformation blur, only with motion blur on (each costs an OBJ read)
+        vel = timeline.velocity_op(self.anim, t) if getattr(self.live, "blur", None) else None
         return list(self.frame_extra.get(frame, ())) + [
-            {"op": "time", "t": t},
+            {"op": "time", "t": t}] + ([vel] if vel else []) + [
             dict({"op": "saveimage", "when": "done", "id": "job-%d" % frame,
                   "path": path, "fmt": self.fmt},
                  **({"layers": "DiscreteFiles"} if self.pass_names is not None else {}))]

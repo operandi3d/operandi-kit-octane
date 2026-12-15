@@ -6,7 +6,7 @@ OperandiLiveBridge_service.lua, "animation"):
 
     {fps, times, objects: {id: [matrix per time]}, camera: {pin: [value per
      time]}, lights: {id: {matrix: [...], power: [...], color: [...]}},
-     meshes: {id: {files: [obj per time], subd}}, scatters: {id: {count,
+     meshes: {id: {files: [obj per time], vels: [speeds per time], subd}}, scatters: {id: {count,
      values}}, materials: {tag: {"@root": {pin: {type, values}}}},
      visibility: {"obj": {id: [shown per time]}}}
 
@@ -179,15 +179,7 @@ def sample(scene, times, exchange, camera="varying", progress=None):
         if None not in revs and _varies(revs):
             bending.append(mid)
     if bending:
-        meshes = {}
-        for t in times:
-            snap = scene.snapshot(geometry=bending, time=t)
-            for m in snap.get("meshes") or []:
-                if m["id"] in bending and "points" in m and m.get("polygons"):
-                    text, _ = objfile.to_obj(m)
-                    rel = exchange.write_mesh(objfile.content_key(text), text)
-                    meshes.setdefault(str(m["id"]), {"files": [], "subd": 0})["files"].append(rel)
-        meshes = {k: v for k, v in meshes.items() if len(v["files"]) == len(times)}
+        meshes = _bending_meshes(scene, bending, times, exchange)
         if meshes:
             anim["meshes"] = meshes
 
@@ -206,6 +198,55 @@ def sample(scene, times, exchange, camera="varying", progress=None):
     if scatters:
         anim["scatters"] = scatters
     return anim, sigs
+
+
+def _bending_meshes(scene, bending, times, exchange):
+    """{id: {files: [obj per time], vels: [speeds per time], subd}} for the
+    meshes whose shape changes: an OBJ per sample, and each point's speed
+    (metres per second, the item's own space) for deformation blur."""
+    meshes, last = {}, {}
+    for i, t in enumerate(times):
+        snap = scene.snapshot(geometry=bending, time=t)
+        for m in snap.get("meshes") or []:
+            if m["id"] in bending and "points" in m and m.get("polygons"):
+                text, _ = objfile.to_obj(m)
+                rel = exchange.write_mesh(objfile.content_key(text), text)
+                entry = meshes.setdefault(str(m["id"]), {"files": [], "vels": [], "subd": 0})
+                entry["files"].append(rel)
+                prev = last.get(str(m["id"]))
+                if prev is not None and len(prev[1]) == len(m["points"]) and t > prev[0]:
+                    entry["vels"].append(_speeds(exchange, prev[1], m["points"], t - prev[0]))
+                last[str(m["id"])] = (t, m["points"])
+    out = {}
+    for k, v in meshes.items():
+        if len(v["files"]) != len(times):
+            continue
+        if v["vels"] and len(v["vels"]) == len(times) - 1:
+            v["vels"].append(v["vels"][-1])     # the last sample keeps the speed before it
+        else:
+            del v["vels"]
+        out[k] = v
+    return out
+
+
+def _speeds(exchange, before, after, dt):
+    """Each point's speed from `before` to `after`, dt seconds apart, as a
+    float32 file; its path."""
+    data = objfile.float_bytes([((b[0] - a[0]) / dt, (b[1] - a[1]) / dt, (b[2] - a[2]) / dt)
+                                for a, b in zip(before, after)])
+    return exchange.write_mesh(objfile.bytes_key(data), data, ext="vel")
+
+
+def velocity_op(anim, t):
+    """The velocity op for time `t`: the sample's OBJ with its points'
+    speeds, for Octane's deformation blur. None without bending meshes."""
+    times = (anim or {}).get("times") or []
+    if not times:
+        return None
+    i = min(range(len(times)), key=lambda k: abs(times[k] - t))
+    items = [{"id": mid, "obj": m["files"][i], "vel": m["vels"][i], "subd": m.get("subd", 0)}
+             for mid, m in sorted(((anim or {}).get("meshes") or {}).items()) if m.get("vels")]
+    return {"op": "velocity", "items": items} if items else None
 
 
 def is_animated(anim):

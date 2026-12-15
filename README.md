@@ -96,7 +96,10 @@ shader drives), light colours and visibility go along: a mesh hidden for
 part of the range stays in Octane behind a visibility switch, and a time
 change then only flips the switch. `octane_bridge.motionblur shutter:0.5
 alignment:center` turns on motion blur; without Animation Live the
-moments around the current frame are sampled for it.
+moments around the current frame are sampled for it. A mesh that bends
+(a deformer, a simulation) blurs too: each sample carries its points'
+speeds, worked out from the next sample, which Octane takes as vertex
+speeds.
 `octane_bridge.export path:<file.orbx> animation:true` packs an animated
 ORBX of the time range. Sampling reads `operandi.scene_snapshot(time=…)`,
 one snapshot per frame on Operandi's turn, so a long range takes a
@@ -522,6 +525,9 @@ the UI (each would be an addition to Operandi's kit API):
 - **Deformed meshes as Alembic with subframes**: today a bending mesh is an
   OBJ per sample; an Alembic writer for kits (or a query that writes one
   through `operandi-alembic`) would make long ranges far smaller.
+- **Custom velocities** (for example written by MeshOps): the snapshot
+  would need to pass a per-point vector map, so Octane could take those
+  speeds instead of the ones worked out between samples.
 - **Textures next to the scene**: the snapshot doesn't name the scene's
   file or project folder, so the search can't look beside it.
 - **Visible to Camera off** for the environment, a **visible environment**
