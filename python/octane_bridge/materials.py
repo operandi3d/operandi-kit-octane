@@ -175,7 +175,7 @@ KINDS = {
         "color": [0.6, 0.6, 0.6],
         "fields": [
             _f("tree", "Node Tree", "text", "",
-               hint="The Octane node tree as JSON (from a converted Modo scene, or Copy Node Tree)."),
+               hint="The Octane node graph as JSON, format 1 or 2 (node_graph.py; from a converted Modo scene, or Copy Node Tree)."),
         ],
     },
 }
@@ -225,10 +225,16 @@ def material_op(tag, mat, layer, finder=None):
     values = dict(layer.get("values") or {})
     pin = ops.pin_name(tag)
     if name == "nodes":
+        from . import node_graph
         try:
             tree = _json.loads(values.get("tree") or "")
         except ValueError:
             return None
+        if isinstance(tree, dict) and tree.get("version") == node_graph.VERSION:
+            # format 2 (the Schematic's): checked, then sent as format 1
+            if node_graph.problems(tree):
+                return None
+            tree = node_graph.to_tree(tree)
         if not isinstance(tree, dict) or not tree.get("cm"):
             return None
         return {"op": "material", "tag": pin, "kind": "tree", "tree": tree, "sig": plugin._sig(tree)}

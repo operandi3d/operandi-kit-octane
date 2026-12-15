@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.0"
+version = "0.5.1"
 api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -168,6 +168,11 @@ name = "convertScene"
 label = "Convert Octane Plug-in Scene"
 description = "Turns the Octane materials of a scene made with Octane's plug-in for the reference into Octane materials in the Shader Tree; without apply:true it only lists what it would make."
 args = ["apply"]
+
+[[python.command]]
+name = "nodeCatalog"
+label = "Read Node Types"
+description = "Asks the running Octane for every node type it makes, with their pins and defaults, for the Schematic's Octane nodes (written to the bridge's out/node_catalog.json)."
 
 [[python.command]]
 name = "selftest"
@@ -3388,7 +3393,7 @@ color = [0.6, 0.6, 0.6]
   label = "Node Tree"
   kind = "text"
   default = ""
-  hint = "The Octane node tree as JSON (from a converted Modo scene, or Copy Node Tree)."
+  hint = "The Octane node graph as JSON, format 1 or 2 (node_graph.py; from a converted Modo scene, or Copy Node Tree)."
 
 [[menu]]
 path = "Octane/Add Material/Universal"

@@ -31,6 +31,7 @@ _live = None
 _timer = None
 _job = None         # a RenderJob while an animation renders
 _selftest = None    # (gen, sent at) while a self test waits for Octane
+_catalog_wait = None  # (gen, sent at) while the node catalog is asked for
 _last_tick = 0.0    # time.time() of the last tick that ran
 _restarted = 0.0    # when the watchdog last replaced the timer
 _watchdog = None    # the watchdog thread while the live link is on
@@ -250,6 +251,8 @@ def _tick_once():
     try:
         if _selftest is not None:
             _selftest_result()
+        if _catalog_wait is not None:
+            _catalog_result()
         follow = _panel_follow()
         if follow is not None:
             _live.follow = follow
@@ -2409,6 +2412,46 @@ def _selftest_result():
         _selftest = None
         print("Octane: no answer to the self test (is the service running?)")
 
+
+
+def nodeCatalog():
+    """Asks the running Octane for every node type it makes, with their pins
+    (node_catalog.py); the Schematic's Octane nodes come from this list."""
+    global _catalog_wait
+    import time
+    from . import node_catalog as nc
+    link = _need_live()
+    if not link.exchange.service_alive():
+        print("Octane: the service isn't running; in Octane, Script > OperandiLiveBridge_start")
+        return
+    gen = link.exchange.gen + 1
+    link.send(nc.op(gen))
+    _catalog_wait = (gen, time.time())
+    print("Octane: asking Octane for its node types")
+
+
+def octane_nodes():
+    """The last node catalog Octane wrote ({nt: node kind}), or {}."""
+    from . import node_catalog as nc
+    link = _need_live()
+    doc, _ = nc.read(link.exchange.out)
+    return nc.normalize(doc) if doc else {}
+
+
+def _catalog_result():
+    global _catalog_wait
+    import time
+    from . import node_catalog as nc
+    gen, sent = _catalog_wait
+    doc, _ = nc.read(_live.exchange.out)
+    if doc is not None and doc.get("gen") == gen:
+        _catalog_wait = None
+        kinds = nc.normalize(doc)
+        print("Octane: %d node types from %s (%d Octane couldn't make)"
+              % (len(kinds), doc.get("octane") or "Octane", len(doc.get("failed") or [])))
+    elif time.time() - sent > 30.0:
+        _catalog_wait = None
+        print("Octane: no node catalog from Octane (is the service %s or newer running?)" % "0.8.40")
 
 # -- the settings pages (pages.py; panels kernel, imager, environment) -------
 

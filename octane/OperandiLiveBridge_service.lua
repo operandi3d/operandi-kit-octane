@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.39"
+SVC.VERSION = "0.8.40"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1595,6 +1595,68 @@ function OPS.nodetest(op)
   end
   g:destroy()
   writeAtomic(OUT .. "/nodetest.json", octane.json.encode(res))
+end
+
+-- The node catalog for the Schematic (node_catalog.py): every node type this
+-- Octane makes, with its output type and its input pins (name, label, pin
+-- type, default node type and value). Read from the running Octane, so the
+-- kit ships no list of Octane's nodes; written to out/node_catalog.json.
+local function plain(v, depth)
+  local t = type(v)
+  if t == "number" or t == "string" or t == "boolean" then return v end
+  if t == "table" and (depth or 0) < 2 then
+    local out = {}
+    for k, x in pairs(v) do
+      local px = plain(x, (depth or 0) + 1)
+      if px ~= nil and (type(k) == "number" or type(k) == "string") then out[k] = px end
+    end
+    return out
+  end
+  return nil
+end
+
+function OPS.nodecatalog(op)
+  local ntName, ptName = {}, {}
+  for k, v in pairs(octane) do
+    if type(k) == "string" and type(v) == "number" then
+      if k:sub(1, 3) == "NT_" then if not ntName[v] or k < ntName[v] then ntName[v] = k end
+      elseif k:sub(1, 3) == "PT_" then if not ptName[v] or k < ptName[v] then ptName[v] = k end end
+    end
+  end
+  local keys = {}
+  for v, k in pairs(ntName) do keys[#keys + 1] = k end
+  table.sort(keys)
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge node catalog")
+  local nodes, failed = {}, {}
+  for _, k in ipairs(keys) do
+    local ok, n = pcall(octane.node.create, { type = octane[k], name = "", graphOwner = g })
+    if ok and n then
+      local pr = n:getProperties()
+      local pins = {}
+      for i = 1, n:getPinCount() do
+        local okI, info = pcall(n.getPinInfoIx, n, i)
+        if okI and info then
+          local pin = { name = info.name, label = info.label, description = info.description,
+                        type = ptName[info.type] or tostring(info.type),
+                        node = info.defaultNodeType and ntName[info.defaultNodeType] or nil,
+                        group = info.groupName, dims = info.dimensionCount }
+          local okV, v = pcall(n.getPinValueIx, n, i)
+          if okV then pin.default = plain(v) end
+          pins[#pins + 1] = pin
+        end
+      end
+      nodes[#nodes + 1] = { nt = k, name = pr.name, output = ptName[pr.outputType] or tostring(pr.outputType),
+                            linker = pr.isLinker or nil, pins = pins }
+      n:destroy()
+    else
+      failed[#failed + 1] = k
+    end
+  end
+  g:destroy()
+  local version
+  pcall(function() version = octane.apiinfo.octaneName() .. " " .. octane.apiinfo.octaneVersion() end)
+  writeAtomic(OUT .. "/node_catalog.json", octane.json.encode({
+    gen = op.gen, service = SVC.VERSION, octane = version, nodes = nodes, failed = failed }))
 end
 
 -- Shader-Tree-Stapel (Prototyp, Konzept qkLiveBridge-ShaderTree-Konzept): Modo sendet je Material-Tag

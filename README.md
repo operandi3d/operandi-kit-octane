@@ -418,6 +418,27 @@ lights, Replicators (`scatters`), Render Outputs and the time range;
 physical camera form (`focal_length`, `aperture`, `film_fit`), which
 `tools/push_test_scene.py` uses.
 
+## Octane nodes for the Schematic (groundwork)
+
+Kits > Octane > Read Node Types (`octane_bridge.nodeCatalog`) asks the
+running Octane for every node type it makes, with its output type and its
+input pins, types and defaults (service 0.8.40, `out/node_catalog.json`).
+The kit ships no list of Octane's nodes: the list always matches the Octane
+in use. `node_catalog.py` turns it into node kinds with typed ports in the
+node graph's terms (value pins as `number`, `integer`, `boolean`,
+`vector3`, `color3`, `text`; other pins as kit types `octane.texture`,
+`octane.material` ...) and a header family.
+
+An Octane Node Tree layer now also takes **format 2** (`node_graph.py`):
+flat nodes with ids and positions plus a wire list, so a node can feed
+several pins and the graph keeps its layout. Format 1 (the nested tree the
+plug-in converter writes) is still read and sent as before; format 2 is
+checked (missing nodes, two wires on a pin, loops, and with a catalog
+unknown pins and wrong types) and sent as format 1.
+
+Editing these graphs in the Schematic needs kit node kinds in Operandi
+(operandi3d/operandi#1412), which aren't there yet.
+
 ## Scenes from Octane's plug-in
 
 A `.lxo` made with Octane's own plug-in for the reference opens in
