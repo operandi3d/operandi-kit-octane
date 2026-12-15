@@ -1423,27 +1423,35 @@ def _store():
 
 
 def _render_camera():
+    """The open scene's render camera, read now: the live link's last
+    snapshot may be of the scene open before (Leo, 2026-12-15: a new scene
+    showed the last one's comps with Octane off)."""
     try:
         link = _need_live()
-        snap = link.full if link.full is not None else link.scene.snapshot()
+        try:
+            snap = link.scene.snapshot(transforms=True)
+        except TypeError:       # an Operandi without transforms=
+            snap = link.scene.snapshot()
         return ((snap or {}).get("camera") or {}).get("id")
     except Exception:
         return None
 
 
-_comps_kept = [None]   # the scene's comps text as last read or saved
+_comps_kept = [None]   # (render camera, comps text) as last read or saved
 
 
 def _load_comps():
-    """The comps of the scene that is open: read again whenever its tag
-    changed (another scene, an undo), else the ones in memory."""
+    """The comps of the scene that is open: read again whenever its
+    render camera or that camera's tag changed (another scene, a new one
+    without a camera, an undo), else the ones in memory."""
     global _comps, _comp_index
     store = _store()
-    text = store.text(_render_camera())
-    if _comps is None or (text is not None and text != _comps_kept[0]):
-        _comps = store.load(_render_camera()) if text is None else compositor.decode(text)
+    camera = _render_camera()
+    kept = (camera, store.text(camera))
+    if _comps is None or kept != _comps_kept[0]:
+        _comps = store.load(camera)
         reloaded = _comps_kept[0] is not None
-        _comps_kept[0] = text
+        _comps_kept[0] = kept
         _comp_index = min(_comp_index, max(0, len(_comps) - 1))
         if reloaded:
             # an undo or another scene: Octane and the file follow
@@ -2020,7 +2028,7 @@ def _comp_status():
 def _changed():
     store, camera = _store(), _render_camera()
     store.save(camera, _comps)
-    _comps_kept[0] = store.text(camera)
+    _comps_kept[0] = (camera, store.text(camera))
     _send_comps(_need_live())
     _comp_status()
 

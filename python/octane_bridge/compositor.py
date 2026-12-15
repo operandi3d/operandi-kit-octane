@@ -484,11 +484,14 @@ class Store:
 
     def load(self, camera):
         """The scene's comps: an empty scene has none (Leo, 2026-12-11:
-        a new scene showed comps of earlier sessions). The file is read
-        only without a scene to ask."""
+        a new scene showed comps of earlier sessions), nor one without a
+        render camera (2026-12-15). The file is read only outside Operandi
+        (no tags to ask)."""
         text = self.text(camera)
         if text is not None:
             return decode(text)
+        if self.tag_get is not None:
+            return []
         try:
             with open(self.path) as f:
                 return decode(f.read())
