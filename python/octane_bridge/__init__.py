@@ -1697,7 +1697,7 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         if action == "set":
             if key != "name" or not str(value or "").strip():
                 raise ValueError("a comp takes a name")
-            comps[tab]["name"] = str(value).strip()
+            compositor.rename_comp(comps, comps[tab], str(value).strip())
             return True
         if action == "showcomp":
             comp(action="show")
@@ -1838,7 +1838,11 @@ def _comp_add(comps, value, target, place):
             _comp_index = comps.index(found[0])
             target = found[1]["id"]
     c = comps[_comp_index]
-    if text.startswith("kind:"):
+    inner = _comp_named(comps, text)
+    if inner is not None:
+        # a comp (from the Pre-comp menu, or dragged from the pass row)
+        at = compositor.new_precomp(comps, c, inner)
+    elif text.startswith("kind:"):
         at = compositor.new_layer(c, text[5:])
     else:
         name = _comp_pass_on(text[5:] if text.startswith("pass:") else text)
@@ -1846,6 +1850,16 @@ def _comp_add(comps, value, target, place):
     layer = c["layers"][at]
     comp_stack.place_layer(comps, _comp_index, at, target, place)
     _comp_view["selected"] = layer["id"]
+
+
+def _comp_named(comps, text):
+    """The comp a value names: comp:<id>, or a comp's name; else None."""
+    if text.startswith("comp:"):
+        found = next((c for c in comps if c["id"] == text[5:]), None)
+        if found is None:
+            raise ValueError("no comp %s" % text[5:])
+        return found
+    return next((c for c in comps if c["name"].lower() == text.lower()), None)
 
 
 def _comp_pass_on(name):

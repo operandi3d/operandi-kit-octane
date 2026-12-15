@@ -180,7 +180,7 @@ def tab_menu(comp):
             {"label": "Delete Comp", "action": "deletecomp"}]
 
 
-def stack_menu(rendered):
+def stack_menu(rendered, precomps=()):
     """The stack's own menu (right-click on its empty space)."""
     adjust = []
     for cat in compositor.CATEGORIES:
@@ -190,7 +190,10 @@ def stack_menu(rendered):
                                                    for k in kinds]})
     layers = [pass_menu("add", "Render Pass", rendered)]
     layers += [{"label": k[1], "action": "add", "value": "kind:" + k[0]}
-               for k in compositor.KINDS if k[0] in compositor.SOURCES and k[0] not in ("pass", "image")]
+               for k in compositor.KINDS if k[0] in compositor.SOURCES and k[0] not in ("pass", "image", "comp")]
+    if precomps:
+        layers.append({"label": "Pre-comp", "items": [{"label": c["name"], "action": "add",
+                                                       "value": "comp:" + c["id"]} for c in precomps]})
     return [{"label": "Add Layer", "items": layers},
             {"label": "Add Adjustment Layer", "items": adjust},
             {"separator": True},

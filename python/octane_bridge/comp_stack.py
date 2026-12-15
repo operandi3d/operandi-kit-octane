@@ -29,7 +29,7 @@ COLUMNS = [
 NO_MATTE = "None"
 
 
-NO_PRECOMP = "A comp can't go into a comp (pre-comps aren't there yet)"
+NO_PRECOMP = "A comp can't go into itself, nor into a comp it holds"
 
 ICONS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                      "icons")
@@ -63,7 +63,7 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=(), ch
            "tabs": [{"id": c["id"], "label": c["name"], "menu": comp_menu.tab_menu(c)} for c in comps],
            "menu": comp_menu.stack_menu(rendered),
            # the render view's pass row lists the comps too: not droppable
-           "no_drop": {c["name"]: NO_PRECOMP for c in comps},
+           "no_drop": {},
            "tools": tools(),
            "empty": "No comps yet: right-click here, New Comp."}
     if time:
@@ -72,6 +72,11 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=(), ch
         return out
     c = comps[max(0, min(len(comps) - 1, index))]
     out["tab"] = c["id"]
+    # another comp dragged in becomes a pre-comp; not one that would hold
+    # this comp (itself, or one that has it inside)
+    out["no_drop"] = {o["name"]: NO_PRECOMP for o in comps
+                      if o["id"] == c["id"] or compositor.uses(comps, o, c["id"])}
+    out["menu"] = comp_menu.stack_menu(rendered, [o for o in comps if o["name"] not in out["no_drop"]])
     layers = c["layers"]
     if not layers:
         out["empty"] = ("Comp %s has no layers: drag a pass here from the render view, "

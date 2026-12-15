@@ -289,7 +289,10 @@ def track_mattes(elems, layers):
         tm = {"id": layer["id"] + "#tm", "name": "Track matte", "nt": P + "MASK_WITH_LAYERS", "on": True,
               "pins": {"maskChannel": _MATTE_CHANNEL[MATTE_MODES.index(m["mode"])],
                        "affectOcclusionOnly": False}, "children": [src]}
-        if "blend" in e:
+        if layer.get("kind") == "comp":
+            # a pre-comp's group: the matte goes over its layers
+            e["children"] = (e.get("children") or []) + [tm]
+        elif "blend" in e:
             e["children"] = [tm] + (e.get("children") or [])
         else:
             e.setdefault("_adjmask", []).append(tm)
@@ -320,6 +323,11 @@ def wrap_adjusted(elems):
                     "on": True, "blend": NORMAL, "opacity": 1.0, "pins": {},
                     "children": below + [e] + masks})
     return out
+
+
+def renamed(e, suffix):
+    """A copy of an element with its ids (and its children's) suffixed."""
+    return _renamed(e, suffix)
 
 
 def _renamed(e, suffix):

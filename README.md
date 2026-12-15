@@ -197,7 +197,10 @@ a chosen mask takes the rectangle as its new box. Press Draw Mask again
 to drag render regions. A rectangle or ellipse mask's Left, Top, Right
 and Bottom are values with stopwatches, so the shape can move and grow
 over time; the Graph Editor icon under the layers shows their keys in
-Operandi's graph editor. The icons under the layers make a new comp, show the
+Operandi's graph editor. A comp can be a layer of another (a pre-comp, Octane's layer group):
+drag it from the render view's pass row into the stack, or Add Layer >
+Pre-comp; it has its own mode, opacity, effects, masks and track matte,
+and a comp never goes into itself. The icons under the layers make a new comp, show the
 comp in the render view, open the graph editor for the comp's keys, and
 duplicate or delete the chosen layer; a comp tab's right-click menu
 renames or deletes it. The render view keeps showing the comp (or pass)

@@ -91,7 +91,11 @@ class MenuTest(unittest.TestCase):
     def test_the_stack_file_carries_the_menus(self):
         s = comp_stack.build(comps(), 0, None, set(), TIME, {"c1l2e1": [5]}, ["Beauty"])
         self.assertTrue(s["menu"])
-        self.assertIn("pre-comps", s["no_drop"]["Light Mix"])      # comps don't go into comps
+        self.assertIn("itself", s["no_drop"]["Grade"])     # the shown comp can't go into itself
+        self.assertNotIn("Light Mix", s["no_drop"])         # another one is a pre-comp
+        add = next(e for e in s["menu"] if e.get("label") == "Add Layer")
+        pre = next(e for e in add["items"] if e.get("label") == "Pre-comp")
+        self.assertEqual([e["label"] for e in pre["items"]], ["Light Mix"])
         rows = {r["id"]: r for r in s["rows"]}
         self.assertTrue(rows["c1l2"]["menu"] and rows["c1l2e1"]["menu"] and rows["c1l2m1"]["menu"])
         self.assertEqual(rows["c1l2e1"]["keys"], [5])
