@@ -358,8 +358,12 @@ class Live:
         return self.sync.collect(self.prepare(snap))
 
     def resend(self):
-        """Everything again (another Octane project, a restarted service)."""
+        """Everything again (another Octane project, a restarted service),
+        the animators too: a fresh Octane has none of Animation Live's
+        keys, so the samples are made again on the next tick."""
         self.sync.forget()
+        self.baked = None
+        self.bakes = 0
         return self.sync.push(self.full_snapshot())
 
     def send(self, op):
