@@ -5376,11 +5376,12 @@ function SVC.saveFrameBmp(st, path)
     .. string.pack("<I4i4i4I2I2I4I4i4i4I4I4", 108, w, h, 1, 32, 3, raw.length, 2835, 2835, 0, 0)
     .. string.pack("<I4I4I4I4I4", 0xFF, 0xFF00, 0xFF0000, 0xFF000000, 0x73524742)
     .. string.rep("\0", 48)
-  pcall(SVC.writeShared, ffi, p, raw.length, w, h, OUT .. "/frame.shm")
+  local data = ffi.string(p, raw.length)
+  pcall(SVC.writeShared, data, w, h, OUT .. "/frame.shm")
   local tmp = path .. ".tmp"
   local f = io.open(tmp, "wb")
   if not f then return nil end
-  f:write(head, ffi.string(p, raw.length))
+  f:write(head, data)
   f:close()
   if not replaceFile(tmp, path) then return nil end
   S.blackTries = 0
@@ -5388,71 +5389,51 @@ function SVC.saveFrameBmp(st, path)
 end
 
 -- The frame shared through memory (Operandi's kit view `shared`): out/
--- frame.shm, mapped here once and written in place, two slots so the view
--- always reads a finished frame (the format: Operandi's docs/KITS.md,
--- "Shared frames"). An 8K frame is a 4-13 ms copy and never touches the
--- disk on its own. POSIX only (mmap through Octane's ffi); on Windows, or
--- when anything fails, it stays off and the BMP carries the frame.
--- Every call into C is checked: an unchecked mmap took Octane down once.
+-- frame.shm in Operandi's shared-frame format (its docs/KITS.md, "Shared
+-- frames"): two slots, so the view always reads a finished frame.
+-- Operandi maps the file; here it is written in place with Lua's own io,
+-- which lands in the same pages of the system's file cache Operandi's
+-- mapping shows, so a frame never waits for the disk (the system writes
+-- the latest state back now and then, not every frame). No C calls: an
+-- mmap through Octane's ffi took Octane down twice (2026-12-17).
 SVC.SHM_HEADER, SVC.SHM_SLOT_HEADER = 64, 32
-function SVC.shmOpen(ffi, path, capacity)
-  if SVC.shmOff then return nil end
-  local okDef = SVC.shmDefined or pcall(ffi.cdef, [[
-    typedef struct FILE FILE;
-    FILE *fopen(const char *path, const char *mode);
-    int fclose(FILE *f);
-    int fileno(FILE *f);
-    void *mmap(void *addr, size_t len, int prot, int flags, int fd, long long offset);
-    int munmap(void *addr, size_t len);
-  ]])
-  SVC.shmDefined = okDef
-  if not okDef or ffi.os == "Windows" then SVC.shmOff = true; return nil end
+function SVC.shmOpen(path, capacity)
   local total = SVC.SHM_HEADER + 2 * (SVC.SHM_SLOT_HEADER + capacity)
   -- a new file of the full size, renamed over the old one: a reader's
   -- mapping of the old file keeps its pages (never shortened in place)
   local tmp = path .. ".new"
   local f = io.open(tmp, "wb")
   if not f then return nil end
+  f:write("OPKF", string.pack("<I4I8I4I4I8", 1, 0, 0, 0, capacity), string.rep("\0", 32))
   f:seek("set", total - 1); f:write("\0"); f:close()
-  if not replaceFile(tmp, path) then return nil end
-  local okOpen, fh = pcall(ffi.C.fopen, path, "r+b")
-  if not okOpen or fh == nil then SVC.shmOff = true; return nil end
-  local fd = ffi.C.fileno(fh)
-  local okMap, base = false, nil
-  if fd >= 0 then
-    -- PROT_READ | PROT_WRITE, MAP_SHARED (1 on macOS and Linux)
-    okMap, base = pcall(ffi.C.mmap, nil, total, 3, 1, fd, 0)
-  end
-  ffi.C.fclose(fh)                       -- the mapping outlives the handle
-  if not okMap or base == nil or tonumber(ffi.cast("intptr_t", base)) == -1 then
-    SVC.shmOff = true
-    return nil
-  end
-  local b = ffi.cast("uint8_t*", base)
-  ffi.fill(b, SVC.SHM_HEADER, 0)
-  ffi.copy(b, "OPKF", 4)
-  ffi.cast("uint32_t*", b + 4)[0] = 1
-  ffi.cast("uint64_t*", b + 24)[0] = capacity
-  return { base = b, total = total, capacity = capacity, seq = 0, slot = 1 }
+  if not replaceFile(tmp, path) then os.remove(tmp); return nil end
+  local fh = io.open(path, "r+b")
+  if not fh then return nil end
+  fh:setvbuf("no")
+  return { file = fh, capacity = capacity, seq = 0, slot = 1 }
 end
 
-function SVC.writeShared(ffi, p, len, w, h, path)
+-- `data`: the frame's RGBA bytes, rows bottom first, as a Lua string.
+function SVC.writeShared(data, w, h, path)
   local m = SVC.shm
-  if not m or m.capacity < len then
-    if m then pcall(ffi.C.munmap, m.base, m.total) end
-    SVC.shm = SVC.shmOpen(ffi, path, len)
+  if not m or m.capacity < #data then
+    if m then m.file:close() end
+    SVC.shm = SVC.shmOpen(path, #data)
     m = SVC.shm
     if not m then return false end
   end
   local slot = 1 - m.slot
-  local start = m.base + SVC.SHM_HEADER + slot * (SVC.SHM_SLOT_HEADER + m.capacity)
+  local start = SVC.SHM_HEADER + slot * (SVC.SHM_SLOT_HEADER + m.capacity)
   local seq = m.seq + 1
-  ffi.copy(start + SVC.SHM_SLOT_HEADER, p, len)
-  local sh = ffi.cast("uint32_t*", start)
-  sh[0], sh[1], sh[2] = w, h, 1          -- rows bottom first
-  ffi.cast("uint64_t*", start + 16)[0] = seq
-  ffi.cast("uint32_t*", m.base + 16)[0] = slot
-  ffi.cast("uint64_t*", m.base + 8)[0] = seq
+  local f = m.file
+  -- pixels, then the slot's header, then the header names the slot
+  if not (f:seek("set", start + SVC.SHM_SLOT_HEADER) and f:write(data)
+      and f:seek("set", start) and f:write(string.pack("<I4I4I4I4I8", w, h, 1, 0, seq))
+      and f:seek("set", 8) and f:write(string.pack("<I8I4", seq, slot))) then
+    f:close(); SVC.shm = nil
+    return false
+  end
+  f:flush()
   m.slot, m.seq = slot, seq
   return true
 end
