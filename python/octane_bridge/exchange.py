@@ -43,6 +43,26 @@ def write_atomic(path, data):
     os.replace(tmp, path)
 
 
+FRAME_NAMES = ("frame.bmp", "frame.png")
+
+
+def newest_frame(out):
+    """Octane's last frame in `out`: frame.bmp (the service copies the
+    render buffer as it is, a few ms even at 4K) or frame.png (older
+    services, and the fallback when the buffer can't be read), whichever
+    was written last; frame.png when there is neither."""
+    best, when = None, None
+    for name in FRAME_NAMES:
+        path = os.path.join(out, name)
+        try:
+            t = os.path.getmtime(path)
+        except OSError:
+            continue
+        if when is None or t > when:
+            best, when = path, t
+    return best or os.path.join(out, "frame.png")
+
+
 class Exchange:
     """One bridge folder. Batches are numbered; the service acknowledges a
     batch by writing its gen into status.json. At most one batch should be in
@@ -62,7 +82,7 @@ class Exchange:
 
     @property
     def frame_path(self):
-        return os.path.join(self.out, "frame.png")
+        return newest_frame(self.out)
 
     def send(self, ops):
         if not ops:

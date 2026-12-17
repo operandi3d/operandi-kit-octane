@@ -2660,9 +2660,10 @@ id = "render"
 label = "Octane Render"
 # the drop-downs (size, pass, kernel, clay) under the picture (Leo, 2026-12-10)
 settings_below = true
-# ui/frame.png: Octane's frame while it belongs to the live scene, else black
-# with a play symbol (viewtools.write_display)
-image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.png"
+# ui/frame.bmp: Octane's frame while it belongs to the live scene, else black
+# with a play symbol (viewtools.write_display); a BMP, the render buffer as
+# Octane holds it, so the service doesn't spend 80 ms to 1 s on a PNG
+image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.bmp"
 # the service's status.json with the kit's own state on top (viewtools.py)
 info = "{cache}/OctaneRender/OperandiLiveBridge/ui/view.json"
 info_keys = [

@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.45"
+SVC.VERSION = "0.8.46"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -5330,6 +5330,62 @@ local function renderStats(st)
   }
 end
 
+-- The frame as a BMP: Octane's render buffer (8-bit RGBA, the bottom row
+-- first) written as it is behind a BITMAPV4 header whose channel masks say
+-- that byte order. Measured on an M1 Max, Octane 2027.1: 1 ms at 960 x 540,
+-- 2 ms at 1920 x 1080, 9 ms at 3840 x 2160, where saveImage3's PNG took 80
+-- ms, 260 ms and about 1 s. Needs Octane's ffi module to read the buffer;
+-- returns nil when anything is missing (the PNG path then runs), "black"
+-- for a buffer a first sample hasn't reached yet, else true. A field of
+-- SVC, not a local: the main chunk is at Lua's limit of 200 locals.
+function SVC.saveFrameBmp(st, path)
+  if SVC.ffi == nil then
+    local ok, mod = pcall(require, "ffi")
+    SVC.ffi = ok and mod or false
+  end
+  local ffi = SVC.ffi
+  if not ffi or not octane.render.grabRenderResult then return nil end
+  local ok, results = pcall(octane.render.grabRenderResult)
+  if not ok or type(results) ~= "table" or #results == 0 then return nil end
+  local want = S.displayPass or 0
+  local res
+  for _, r in ipairs(results) do
+    if (r.renderPassId or 0) == want then res = r; break end
+  end
+  res = res or (#results == 1 and want == 0 and results[1]) or nil
+  local img = res and res.image
+  if not img then return nil end
+  local okp, props = pcall(img.getProperties, img)
+  if not okp or props.isHdr or props.bytesPerChannel ~= 1 or props.channelCount ~= 4 then return nil end
+  local w, h = props.size[1], props.size[2]
+  local okr, raw = pcall(img.getRawPixels, img)
+  if not okr or type(raw) ~= "table" or not raw.ptr or raw.length ~= w * h * 4 then return nil end
+  local p = ffi.cast("const uint8_t*", raw.ptr)
+  -- a first sample not yet in the buffer reads as all black: 64 pixels
+  -- spread over the picture tell
+  local lit = false
+  for i = 0, 63 do
+    local at = math.floor(i * (w * h - 1) / 63) * 4
+    if p[at] ~= 0 or p[at + 1] ~= 0 or p[at + 2] ~= 0 then lit = true; break end
+  end
+  if not lit and (S.blackTries or 0) < 8 then
+    S.blackTries = (S.blackTries or 0) + 1
+    return "black"
+  end
+  local head = string.pack("<c2I4I2I2I4", "BM", 122 + raw.length, 0, 0, 122)
+    .. string.pack("<I4i4i4I2I2I4I4i4i4I4I4", 108, w, h, 1, 32, 3, raw.length, 2835, 2835, 0, 0)
+    .. string.pack("<I4I4I4I4I4", 0xFF, 0xFF00, 0xFF0000, 0xFF000000, 0x73524742)
+    .. string.rep("\0", 48)
+  local tmp = path .. ".tmp"
+  local f = io.open(tmp, "wb")
+  if not f then return nil end
+  f:write(head, ffi.string(p, raw.length))
+  f:close()
+  if not replaceFile(tmp, path) then return nil end
+  S.blackTries = 0
+  return true
+end
+
 local function saveFrame()
   local st = octane.render.getRenderResultStatistics()
   local spp = st.beautySamplesPerPixel or 0
@@ -5361,21 +5417,28 @@ local function saveFrame()
   end
   -- the frame is the displayed pass: only when that is the pass Modo shows
   if not ensureDisplay() then return end
+  -- before / after (S.ab) still goes the PNG way: frame_b is Modo's
+  local fast = not S.ab and SVC.saveFrameBmp(st, OUT .. "/frame.bmp")
+  if fast == "black" then return end
   local tmpPath = OUT .. "/frame_tmp.png"
-  if octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
+  if fast or octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
     -- A first sample that has not reached the image buffer yet saves as an
     -- all-black image, which compresses to a tiny PNG. Such a frame is not
     -- shown; the next tick tries again (a scene that really is black gets
     -- through after a few tries).
-    local size = octane.file.getFileSize(tmpPath) or 0
+    local size = fast and 0 or (octane.file.getFileSize(tmpPath) or 0)
     local w = st.size[1]
-    if S.goodSize and S.goodWidth == w and size < S.goodSize * 0.06 and (S.blackTries or 0) < 8 then
+    if fast then
+      -- written and checked for black by saveFrameBmp
+    elseif S.goodSize and S.goodWidth == w and size < S.goodSize * 0.06 and (S.blackTries or 0) < 8 then
       S.blackTries = (S.blackTries or 0) + 1
       return
     end
     S.blackTries = 0
-    if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
-    replaceFile(tmpPath, OUT .. "/frame.png")
+    if not fast then
+      if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
+      replaceFile(tmpPath, OUT .. "/frame.png")
+    end
     S.frame = S.frame + 1
     S.lastSave = t
     S.postDirty = nil

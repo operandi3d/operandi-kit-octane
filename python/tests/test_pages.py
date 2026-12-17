@@ -267,7 +267,7 @@ class DisplayTest(unittest.TestCase):
             os.makedirs(os.path.join(root, "out"))
             with open(os.path.join(root, "out", "frame.png"), "wb") as f:
                 f.write(b"octane frame")
-            shown = os.path.join(root, "ui", "frame.png")
+            shown = os.path.join(root, "ui", "frame.bmp")
             status = {"frameGen": 5, "width": 1920, "height": 1080}
             self.assertFalse(viewtools.frame_current(status, False, True, 5))   # live off
             self.assertFalse(viewtools.frame_current(status, True, False, 5))   # no service
@@ -276,14 +276,29 @@ class DisplayTest(unittest.TestCase):
             self.assertTrue(viewtools.write_display(root, False, status))
             with open(shown, "rb") as f:
                 idle = f.read()
-            self.assertEqual(idle[:8], b"\x89PNG\r\n\x1a\n")
-            self.assertEqual(struct.unpack(">II", idle[16:24]), (960, 540))
+            self.assertEqual(idle[:2], b"BM")
+            self.assertEqual(struct.unpack("<ii", idle[18:26]), (960, 540))
             self.assertEqual(viewtools.png_pixel(shown, 0.1, 0.1), (0, 0, 0))
             self.assertGreater(viewtools.png_pixel(shown, 0.5, 0.5)[0], 128)   # the triangle
             self.assertFalse(viewtools.write_display(root, False, status))      # unchanged
+            # an older service's PNG is turned into a BMP for the view
+            with open(os.path.join(root, "out", "frame.png"), "wb") as f:
+                f.write(viewtools.idle_png(64, 36))
+            self.assertTrue(viewtools.write_display(root, True, status))
+            self.assertEqual(viewtools.png_pixel(shown, 0.1, 0.1), (0, 0, 0))
+            self.assertGreater(viewtools.png_pixel(shown, 0.5, 0.5)[0], 128)
+            self.assertFalse(viewtools.write_display(root, True, status))
+            # the service's BMP is shown as it is, and wins once it is newer
+            frame = viewtools.bmp(2, 1, bytes([10, 20, 30, 255, 40, 50, 60, 255]))
+            bmp_src = os.path.join(root, "out", "frame.bmp")
+            with open(bmp_src, "wb") as f:
+                f.write(frame)
+            later = os.path.getmtime(os.path.join(root, "out", "frame.png")) + 5
+            os.utime(bmp_src, (later, later))
             self.assertTrue(viewtools.write_display(root, True, status))
             with open(shown, "rb") as f:
-                self.assertEqual(f.read(), b"octane frame")
+                self.assertEqual(f.read(), frame)
+            self.assertEqual(viewtools.png_pixel(shown, 0.9, 0.5), (40, 50, 60))
             self.assertFalse(viewtools.write_display(root, True, status))
 
     def test_turning_the_link_off_shows_idle(self):
@@ -296,7 +311,7 @@ class DisplayTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 kit._live = Live(None, Exchange(tmp))
                 kit.stop()
-                self.assertEqual(viewtools.png_pixel(os.path.join(tmp, "ui", "frame.png"), 0.1, 0.1), (0, 0, 0))
+                self.assertEqual(viewtools.png_pixel(os.path.join(tmp, "ui", "frame.bmp"), 0.1, 0.1), (0, 0, 0))
         finally:
             kit._live = None
             if old is None:
