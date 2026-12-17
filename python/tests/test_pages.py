@@ -298,6 +298,7 @@ class DisplayTest(unittest.TestCase):
             self.assertTrue(viewtools.write_display(root, True, status))
             with open(shown, "rb") as f:
                 self.assertEqual(f.read(), frame)
+            self.assertTrue(os.path.samefile(shown, bmp_src))     # linked, not copied
             self.assertEqual(viewtools.png_pixel(shown, 0.9, 0.5), (40, 50, 60))
             self.assertFalse(viewtools.write_display(root, True, status))
 

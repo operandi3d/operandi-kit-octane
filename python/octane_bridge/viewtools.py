@@ -265,6 +265,24 @@ def frame_current(status, live, alive, since_gen):
     return (status.get("frameGen") or 0) >= (since_gen or 0)
 
 
+def _link(src, target):
+    """`target` as a second name of `src` (a hard link; the service replaces
+    its file by renaming a new one over it, so the view keeps this frame
+    until the next). False where the file system has no hard links."""
+    tmp = target + ".lnk"
+    try:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        os.link(src, tmp)
+        os.replace(tmp, target)
+        return True
+    except OSError:
+        return False
+
+
 def write_display(root, current, status=None):
     """ui/frame.bmp: Octane's frame when `current`, else the idle picture.
     Copies only when Octane's frame changed; returns True when it wrote."""
@@ -286,6 +304,11 @@ def write_display(root, current, status=None):
                 return False
     except OSError:
         pass
+    if current and src.endswith(".bmp") and _link(src, target):
+        # the service's BMP as it is, linked, not copied: at 4K a copy would
+        # write 33 MB a frame a second time
+        write_atomic(stamp, mark)
+        return True
     if current:
         try:
             with open(src, "rb") as f:
