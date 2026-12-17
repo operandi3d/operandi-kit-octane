@@ -43,6 +43,12 @@ def scale_label(v):
 # -- the files the view reads -----------------------------------------------------
 
 def ui_dir(root):
+    """The view's files (ui/). kit.toml names them under {cache}, so with
+    the bridge folder moved (OPERANDI_OCTANE_DIR) they stay there: else the
+    Render View showed nothing while Octane rendered (#41)."""
+    from .exchange import cache_dir, default_dir
+    if os.path.normcase(os.path.abspath(root)) == os.path.normcase(os.path.abspath(default_dir())):
+        root = cache_dir()
     return os.path.join(root, "ui")
 
 

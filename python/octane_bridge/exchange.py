@@ -12,19 +12,27 @@ import sys
 import time
 
 
+def cache_dir():
+    """The bridge folder under the system's cache folder, where kit.toml's
+    views read their files ({cache}/OctaneRender/OperandiLiveBridge), with
+    no override."""
+    if sys.platform == "darwin":
+        base = os.path.expanduser("~/Library/Caches/OctaneRender")
+    elif os.name == "nt":
+        base = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "OctaneRender")
+    else:
+        base = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+                            "OctaneRender")
+    return os.path.join(base, "OperandiLiveBridge")
+
+
 def default_dir():
     """Octane's temp directory + /OperandiLiveBridge, where the Lua service looks.
     OPERANDI_OCTANE_DIR (or QKLB_DIR, as in the Modo kit) overrides it."""
     env = os.environ.get("OPERANDI_OCTANE_DIR") or os.environ.get("QKLB_DIR")
     if env:
         return env
-    if sys.platform == "darwin":
-        base = os.path.expanduser("~/Library/Caches/OctaneRender")
-    elif os.name == "nt":
-        base = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "OctaneRender")
-    else:
-        base = os.path.expanduser("~/.cache/OctaneRender")
-    return os.path.join(base, "OperandiLiveBridge")
+    return cache_dir()
 
 
 def write_atomic(path, data):

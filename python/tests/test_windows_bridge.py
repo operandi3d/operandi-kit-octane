@@ -59,5 +59,23 @@ class BridgeFolder(unittest.TestCase):
             self.assertEqual(lua.execute(fn + "\nreturn operandiBridgeDir()"), want)
 
 
+
+class ViewFilesStayInCache(unittest.TestCase):
+    def test_override_keeps_ui_under_cache(self):
+        from octane_bridge import exchange, viewtools
+        old = os.environ.get("OPERANDI_OCTANE_DIR")
+        with tempfile.TemporaryDirectory() as moved:
+            os.environ["OPERANDI_OCTANE_DIR"] = moved
+            try:
+                self.assertEqual(viewtools.ui_dir(moved), os.path.join(exchange.cache_dir(), "ui"))
+                other = os.path.join(moved, "x")
+                self.assertEqual(viewtools.ui_dir(other), os.path.join(other, "ui"))
+            finally:
+                if old is None:
+                    del os.environ["OPERANDI_OCTANE_DIR"]
+                else:
+                    os.environ["OPERANDI_OCTANE_DIR"] = old
+
+
 if __name__ == "__main__":
     unittest.main()
