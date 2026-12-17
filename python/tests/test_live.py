@@ -54,6 +54,28 @@ class LiveTests(unittest.TestCase):
         self.assertIsNone(self.live.tick())
         self.assertIn("OperandiLiveBridge_start", self.live.note)
 
+    def test_a_new_octane_gets_the_whole_scene_again(self):
+        # Live on before Octane runs: the scene goes into the inbox; the
+        # Octane started afterwards answers with its own boot and gets all
+        # of it again, as Sync does (a headless start on Windows, #41)
+        self.live.resend()
+        self.assertEqual(self.scene.asked, [[7]])
+        self.beat()
+        with open(os.path.join(self.ex.out, "status.json"), "w") as f:
+            f.write('{"gen": %d, "boot": "b1"}' % self.ex.gen)
+        self.assertIsNotNone(self.live.tick())
+        self.assertEqual(self.scene.asked, [[7], [7]])
+        # the same Octane: no second resend
+        with open(os.path.join(self.ex.out, "status.json"), "w") as f:
+            f.write('{"gen": %d, "boot": "b1"}' % self.ex.gen)
+        self.live.tick()
+        self.assertEqual(self.scene.asked, [[7], [7]])
+        # Octane restarted
+        with open(os.path.join(self.ex.out, "status.json"), "w") as f:
+            f.write('{"gen": %d, "boot": "b2"}' % self.ex.gen)
+        self.live.tick()
+        self.assertEqual(self.scene.asked, [[7], [7], [7]])
+
     def test_geometry_only_for_new_revisions(self):
         self.beat()
         self.assertIsNotNone(self.live.tick())
