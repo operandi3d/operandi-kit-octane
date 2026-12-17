@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.44"
+SVC.VERSION = "0.8.45"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -34,10 +34,22 @@ local S = {
 
 local function now() return octane.util.getCurrentMillis() end
 
-local function bridgeDir()
-  local sd = octane.file.getSpecialDirectories()
-  return sd.tempDirectory .. "/OperandiLiveBridge"
+-- The bridge folder, the same one the kit picks (exchange.default_dir):
+-- OPERANDI_OCTANE_DIR when set; on Windows %LOCALAPPDATA%\OctaneRender
+-- (Octane's temp folder there is %TEMP%, which the kit doesn't look in);
+-- elsewhere Octane's temp folder (~/Library/Caches/OctaneRender on macOS).
+local function operandiBridgeDir()
+  local getenv = os.getenv or function() return nil end
+  local env = getenv("OPERANDI_OCTANE_DIR")
+  if env and env ~= "" then return env end
+  local temp = octane.file.getSpecialDirectories().tempDirectory
+  local windows = (package and package.config or "/"):sub(1, 1) == "\\" or temp:match("^%a:") ~= nil
+  local appdata = windows and getenv("LOCALAPPDATA")
+  if appdata and appdata ~= "" then return appdata .. "/OctaneRender/OperandiLiveBridge" end
+  return temp .. "/OperandiLiveBridge"
 end
+
+local function bridgeDir() return operandiBridgeDir() end
 
 local DIR = bridgeDir()
 local INBOX, OUT = DIR .. "/inbox", DIR .. "/out"
@@ -47,11 +59,23 @@ local function readFile(p)
   local s = f:read("*a"); f:close(); return s
 end
 
+-- Moves a finished temp file over its target. On Windows rename() fails
+-- when the target exists, so the target is removed first there (a reader may
+-- miss the file for a moment, never see half of it).
+local function replaceFile(t, p)
+  local ok, err = os.rename(t, p)
+  if ok then return ok end
+  os.remove(p)
+  ok, err = os.rename(t, p)
+  if not ok then os.remove(t) end
+  return ok, err
+end
+
 local function writeAtomic(p, s)
   local t = p .. ".tmp"
   local f = io.open(t, "wb"); if not f then return false end
   f:write(s); f:close()
-  return os.rename(t, p)
+  return replaceFile(t, p)
 end
 
 -- One line per operation, flushed at once: after a crash the last line names
@@ -4813,7 +4837,7 @@ function thumbStep()
   if pcall(octane.render.setDisplayRenderPassId, id) then
     local tmp = OUT .. "/thumb_tmp.png"
     if octane.render.saveImage3(tmp, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
-      os.rename(tmp, OUT .. "/thumb_" .. id .. ".png")
+      replaceFile(tmp, OUT .. "/thumb_" .. id .. ".png")
       S.thumbInfo[id] = { spp = st.beautySamplesPerPixel, level = st.changeLevel }
     end
   end
@@ -5351,7 +5375,7 @@ local function saveFrame()
     end
     S.blackTries = 0
     if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
-    os.rename(tmpPath, OUT .. "/frame.png")
+    replaceFile(tmpPath, OUT .. "/frame.png")
     S.frame = S.frame + 1
     S.lastSave = t
     S.postDirty = nil
@@ -5361,7 +5385,7 @@ local function saveFrame()
     if S.ab and S.ab.id ~= shown and pcall(octane.render.setDisplayRenderPassId, S.ab.id) then
       local tmpB = OUT .. "/frame_b_tmp.png"
       if octane.render.saveImage3(tmpB, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
-        os.rename(tmpB, OUT .. "/frame_b.png")
+        replaceFile(tmpB, OUT .. "/frame_b.png")
       end
       ensureDisplay()
     elseif S.ab and S.ab.id == shown then

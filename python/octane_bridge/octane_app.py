@@ -58,6 +58,34 @@ def find_app(configured=""):
     return apps[0]
 
 
+# The Octane Program chosen in the panel, kept in the bridge folder: the
+# panel field starts empty in every session (a Windows user, 2026-12-17).
+PROGRAM_FILE = "octane_program.txt"
+
+
+def saved_program(root):
+    """The Octane Program kept from an earlier session, or ""."""
+    try:
+        with open(os.path.join(root, PROGRAM_FILE), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def save_program(root, path):
+    """Keeps the panel's Octane Program for later sessions ("" forgets it).
+    Must never break the caller."""
+    try:
+        if path:
+            os.makedirs(root, exist_ok=True)
+            with open(os.path.join(root, PROGRAM_FILE), "w", encoding="utf-8") as f:
+                f.write(path)
+        else:
+            os.remove(os.path.join(root, PROGRAM_FILE))
+    except OSError:
+        pass
+
+
 BATCH_SCRIPT = "OperandiBatch.lua"
 
 

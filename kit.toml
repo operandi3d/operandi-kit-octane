@@ -132,7 +132,7 @@ description = "Stops the animation render."
 [[python.command]]
 name = "launch"
 label = "Start Octane"
-description = "Starts Octane Standalone with the bridge service, without its window; headless:false with it."
+description = "Starts Octane Standalone with the bridge service, without its window; headless:false with it. The first start always opens the window, to sign in to OTOY."
 args = ["headless"]
 
 [[python.command]]

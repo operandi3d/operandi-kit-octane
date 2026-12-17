@@ -133,6 +133,10 @@ def _start_link():
 def start(kit):
     global _kit, _idle_timer
     _kit = kit
+    try:
+        _octane_program()       # the Octane Program of the last session
+    except Exception:
+        _log("octane program:\n" + _traceback())
     _show_idle()
     _show_status()
     # the Compositor view's file is of the last session until the comps of
@@ -608,6 +612,29 @@ def _panel_text(key):
     return value if isinstance(value, str) else ""
 
 
+def _octane_program():
+    """The panel's Octane Program, kept in the bridge folder so the next
+    session has it again: an empty field takes the kept path back (and
+    shows it), a filled one is kept."""
+    import operandi
+    from . import octane_app
+    root = _live.exchange.root if _live is not None else default_dir()
+    value = _panel_text("octaneApp").strip()
+    kept = octane_app.saved_program(root)
+    if value:
+        if value != kept:
+            octane_app.save_program(root, value)
+        return value
+    if kept:
+        panel_set = getattr(operandi, "panel_set", None)
+        if panel_set is not None:
+            try:
+                panel_set("octane_bridge.live", "octaneApp", kept)
+            except Exception:
+                pass
+    return kept
+
+
 _ocio = {"config": None, "views": [ocio.NONE], "looks": [ocio.NONE, ocio.VIEW_LOOK]}
 
 
@@ -897,7 +924,7 @@ def _start_batch_octane(b, force=False):
     if not force and now - _batch_state["started"] < BATCH_RESTART:
         return "the batch Octane is starting"
     _batch_state["started"] = now
-    msg = octane_app.launch_batch(b.dir, _panel_text("octaneApp"))
+    msg = octane_app.launch_batch(b.dir, _octane_program())
     _log("batch: " + msg)
     return msg
 
@@ -1027,7 +1054,7 @@ def launch(headless="true"):
         return
     askLaunch("no")
     since = octane_app.log_size(link.exchange)
-    line = octane_app.launch(link.exchange, _flag(headless), _panel_text("octaneApp"))
+    line = octane_app.launch(link.exchange, _flag(headless), _octane_program())
     print("Octane: " + line)
     if line.startswith("Starting"):
         _wait_for_octane(link.exchange, since)
