@@ -30,6 +30,13 @@ class PagesTest(unittest.TestCase):
                 self.assertIn(key, args)
                 self.assertEqual((fields[key]["kind"], fields[key]["default"]), (kind, default), key)
 
+    def test_max_samples_goes_to_the_kernel(self):
+        # the Kernel page's Max Samples, kept with the scene like its other values
+        op = pages.node_ops({"kernel": {"maxSamples": 500}})["Kernel"]
+        self.assertEqual(op["pins"]["maxsamples"], 500)
+        self.assertIn("Kernel", pages.changed_nodes({"kernel": {"maxSamples": 500}}))
+        self.assertEqual(pages.defaults()["kernel"]["maxSamples"], 2048)
+
     def test_the_passes_page(self):
         self.assertEqual(pages.parse("passes", {"layerOn": "true", "layerId": "3",
                                                 "layerMode": "2", "cryptoBins": "8"}),

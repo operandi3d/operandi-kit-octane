@@ -2675,9 +2675,12 @@ def kernel(type=None, samples=None, value=None):
             raise operandi.CommandError("samples: a whole number, such as 2048")
         if n < 1:
             raise operandi.CommandError("samples: 1 or more")
-        link.sync.max_samples = n
-    print("Octane: kernel %s, %s samples" % (link.sync.kernel or "pathtracing",
-                                             link.sync.max_samples or "the render's"))
+        # the Kernel page's Max Samples: kept with the scene and sent as
+        # the page's Kernel pins (pages.FIELDS)
+        settings("kernel", "apply", maxSamples=str(n))
+    _load_settings(link)
+    shown = ((_settings or {}).get("kernel") or {}).get("maxSamples", 2048)
+    print("Octane: kernel %s, %s samples" % (link.sync.kernel or "pathtracing", shown))
     _write_view()
 
 

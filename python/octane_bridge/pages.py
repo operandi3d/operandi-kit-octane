@@ -107,6 +107,8 @@ PASSES = "Passes"
 
 FIELDS = {
     "kernel": (
+        # the service makes every kernel with 2048 (OPS.settings), so that is the default here
+        ("maxSamples", "Max Samples", "count", 2048, "Kernel", "maxsamples", "Kernel"),
         ("diffuseDepth", "Diffuse Depth", "count", 8, "Kernel", "maxDiffuseDepth|diffusedepth", "Kernel"),
         ("glossyDepth", "Specular Depth", "count", 24, "Kernel", "maxGlossyDepth|glossydepth", "Kernel"),
         ("scatterDepth", "Scatter Depth", "count", 8, "Kernel", "maxScatterDepth", "Kernel"),
