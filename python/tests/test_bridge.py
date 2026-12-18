@@ -124,6 +124,27 @@ class SyncTests(unittest.TestCase):
         self.assertTrue(item["file"].endswith(".obj"))
         self.assertNotIn("base", item)
 
+    def test_points_after_an_undo_keep_their_own_polygons(self):
+        # funk, 2026-12-18: a sphere split in two rendered with broken
+        # shading until Sync. An undo gave the mesh an earlier shape's file
+        # (by its revision), but the points path still took the later
+        # shape's polygons and the undone file as its base: Octane got the
+        # other shape's polygons with these points.
+        two = {"points": QUAD["points"] + [(2, 0, 0), (2, 1, 0)],
+               "polygons": [[0, 1, 2, 3], [1, 4, 5, 2]]}
+        self.sync.collect(snapshot([dict(two, id=1, world=IDENT, revision="r1")]))
+        whole = self.sync.mesh_keys[1][1]
+        self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, revision="r2")]))
+        # undo: the whole shape again, by its revision (no geometry asked for)
+        self.sync.collect(snapshot([{"id": 1, "world": IDENT, "revision": "r1"}]))
+        self.assertEqual(self.sync.mesh_keys[1][1], whole)
+        bent = [list(p) for p in QUAD["points"]]
+        bent[0][2] += 0.5
+        batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, points=bent, revision="r3")]))
+        item = next(op for op in batch if op["op"] == "objects")["items"][0]
+        self.assertNotEqual(item.get("base"), whole)
+        self.assertTrue(item["file"].endswith(".obj"))
+
     def test_camera_only(self):
         self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
         self.assertEqual(self.names(self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)], 7.0))), ["camera"])

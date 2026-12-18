@@ -93,6 +93,7 @@ class Sync:
         if shape is not None and shape in self.by_revision and "points" not in m:
             key, rel = self.by_revision[shape]
             self.mesh_keys[m["id"]] = (shape, key, rel)
+            self._forget_topology(m["id"])
             return key, rel
         if "points" not in m:
             raise ValueError("mesh %s: no geometry in the snapshot (see needs_geometry)" % m["id"])
@@ -101,6 +102,7 @@ class Sync:
             # OBJ without faces and stops on a "File Load Error" dialog, and
             # there is nothing to render anyway
             self.mesh_keys[m["id"]] = (shape, None, None)
+            self._forget_topology(m["id"])
             if shape is not None:
                 self.by_revision[shape] = (None, None)
             return None, None
@@ -120,6 +122,14 @@ class Sync:
         if shape is not None:
             self.by_revision[shape] = (key, rel)
         return key, rel
+
+    def _forget_topology(self, mid):
+        """The mesh now shows a file it didn't write itself (another shape's,
+        by its revision: an undo, an instance): its kept polygons and its
+        last file are no longer one shape, so its next points change can't
+        build on them (funk, 2026-12-18: broken shading until Sync)."""
+        self.topology.pop(mid, None)
+        self.deform.pop(str(mid), None)
 
     def _points_only(self, m, cached):
         """(key, file) of a binary points file when the mesh kept its
