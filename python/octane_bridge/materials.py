@@ -22,9 +22,16 @@ material's principled values (`materials[tag]` in the snapshot), and here
 
 Otherwise the colour is the layer's own colour value (a colour field).
 
-`KINDS` is the one place the kinds are described: kit.toml's `[[material]]`
-tables are made from it (`python3 -m octane_bridge.materials` in python/,
-checked by a test).
+Octane nodes on the material board (Operandi's node graph, #1412):
+`NODE_KINDS` are kit node kinds (`output = "octane_bridge.texture"`), Shader
+Tree items that don't shade. Their output wires into the texture pins of
+other kit layers in the same Material Group (fields with a `port`). A
+material with wired pins is sent to Octane as a node tree built from those
+wires (`material_op`, the snapshot's `links`).
+
+`KINDS` and `NODE_KINDS` are the one place the kinds are described:
+kit.toml's `[[material]]` tables are made from them (`python3 -m
+octane_bridge.materials` in python/, checked by a test).
 """
 
 KIT = "octane_bridge"
@@ -40,10 +47,25 @@ DISPERSION = [("Abbe number", 1), ("Cauchy formula", 2)]
 
 ROUGH = 0.0632  # Octane's default roughness
 
+# The kit port type every Octane texture pin and texture node output uses
+# (Operandi NG-21b: a kit type connects only to itself).
+TEXTURE = KIT + ".texture"
 
-def _f(key, label, kind, default, choices=None, hint=None):
+# Material values that are Octane texture pins and take a wired node.
+TEXTURE_PINS = ("color", "roughness", "metallic", "specular", "opacity",
+                "transmission", "sheen", "coating")
+
+
+def _f(key, label, kind, default, choices=None, hint=None, port=None):
+    if port is None and key in TEXTURE_PINS and kind in ("color", "percent"):
+        port = TEXTURE
     return {"key": key, "label": label, "kind": kind, "default": default,
-            "choices": choices, "hint": hint}
+            "choices": choices, "hint": hint, "port": port}
+
+
+def _pin(key, label, kind, default, hint=None):
+    """A node's texture pin: a value of its own, and a port."""
+    return _f(key, label, kind, default, hint=hint, port=TEXTURE)
 
 
 def _colour(label, default):
@@ -181,12 +203,112 @@ KINDS = {
 }
 
 
-def kind_of(layer):
-    """'universal' ... for one of this kit's material layers, else None."""
+# Octane texture nodes as Shader Tree items (kit node kinds). Pin names are
+# the ones the service already drives (Mix: texture1/texture2/amount,
+# tested 20.11.; Image: the filename attribute and gamma).
+NODE_KINDS = {
+    "imageTexture": {
+        "label": "Octane Image Texture", "nt": "NT_TEX_IMAGE",
+        "fields": [
+            _f("filename", "Image", "text", "", hint="The picture file."),
+            _f("gamma", "Gamma", "number", 2.2),
+        ],
+    },
+    "rgbColor": {
+        "label": "Octane RGB Color", "nt": "NT_TEX_RGB",
+        "fields": [_f("value", "Color", "color", [0.7, 0.7, 0.7])],
+    },
+    "floatValue": {
+        "label": "Octane Float", "nt": "NT_TEX_FLOAT",
+        "fields": [_f("value", "Value", "number", 0.5)],
+    },
+    "mixTexture": {
+        "label": "Octane Mix Texture", "nt": "NT_TEX_MIX",
+        "fields": [
+            _pin("amount", "Amount", "percent", 0.5),
+            _pin("texture1", "First", "color", [0.0, 0.0, 0.0]),
+            _pin("texture2", "Second", "color", [1.0, 1.0, 1.0]),
+        ],
+    },
+    "multiplyTexture": {
+        "label": "Octane Multiply Texture", "nt": "NT_TEX_MULTIPLY",
+        "fields": [
+            _pin("texture1", "First", "color", [1.0, 1.0, 1.0]),
+            _pin("texture2", "Second", "color", [1.0, 1.0, 1.0]),
+        ],
+    },
+    "invertTexture": {
+        "label": "Octane Invert Texture", "nt": "NT_TEX_INVERT",
+        "fields": [_pin("texture", "Texture", "color", [0.0, 0.0, 0.0])],
+    },
+}
+
+
+def _name_of(layer):
     if not isinstance(layer, dict) or layer.get("kit") != KIT:
         return None
-    name = str(layer.get("kind", "")).partition(".")[2]
+    return str(layer.get("kind", "")).partition(".")[2]
+
+
+def kind_of(layer):
+    """'universal' ... for one of this kit's material layers, else None."""
+    name = _name_of(layer)
     return name if name in KINDS else None
+
+
+def node_kind_of(layer):
+    """'imageTexture' ... for one of this kit's node layers, else None."""
+    name = _name_of(layer)
+    return name if name in NODE_KINDS else None
+
+
+def _node_values(spec, values):
+    out = {}
+    for f in spec["fields"]:
+        v = values.get(f["key"], f["default"])
+        if f["kind"] == "text":
+            if v:
+                out[f["key"]] = str(v)
+        elif f["kind"] == "color":
+            out[f["key"]] = _rgb({"color": v}, f["default"])
+        else:
+            out[f["key"]] = _value(f, v)
+    return out
+
+
+def node_tree(layer_id, layers, _seen=()):
+    """The format-1 tree of kit node layer `layer_id` and the nodes wired
+    into it (`layers`: the snapshot's kit_layers), or None when it isn't
+    one of this kit's nodes, is switched off or loops."""
+    layer = layers.get(str(layer_id))
+    name = node_kind_of(layer)
+    if name is None or not layer.get("enabled", True) or str(layer_id) in _seen:
+        return None
+    spec = NODE_KINDS[name]
+    tree = {"cm": spec["nt"], "nt": spec["nt"], "label": layer.get("name") or spec["label"],
+            "values": _node_values(spec, dict(layer.get("values") or {})), "links": {}}
+    for pin, src in sorted((layer.get("links") or {}).items()):
+        sub = node_tree(src, layers, _seen + (str(layer_id),))
+        if sub is not None:
+            tree["values"].pop(pin, None)
+            tree["links"][pin] = sub
+    return tree
+
+
+def _wired_tree(name, spec, op, layer, layers):
+    """A material whose pins take kit nodes, as a node tree (format 1)."""
+    values = dict(op["values"])
+    values[spec["pin"]] = op["albedo"]
+    tree = {"cm": spec["nt"], "nt": spec["nt"], "label": layer.get("name") or spec["label"],
+            "values": values, "links": {}}
+    for key, src in sorted((layer.get("links") or {}).items()):
+        sub = node_tree(src, layers)
+        if sub is None:
+            continue
+        pin = spec["pin"] if key == "color" else key
+        tree["values"].pop(pin, None)
+        tree["links"][pin] = sub
+    return tree if tree["links"] else None
 
 
 def _value(field, v):
@@ -211,11 +333,12 @@ def _differs(a, b, eps=1e-4):
         return False
 
 
-def material_op(tag, mat, layer, finder=None):
+def material_op(tag, mat, layer, finder=None, layers=None):
     """The service's material op for a material tag shaded by one of this
     kit's materials (`layer`: its `kit_layers` entry; `mat`: the tag's
-    evaluated values from the snapshot), or None when the layer isn't ours
-    or holds no usable node tree."""
+    evaluated values from the snapshot; `layers`: all of kit_layers, for
+    the nodes wired into its pins), or None when the layer isn't ours or
+    holds no usable node tree."""
     import json as _json
     from . import ops, textures, plugin
     name = kind_of(layer)
@@ -261,6 +384,12 @@ def material_op(tag, mat, layer, finder=None):
     for pin in ("roughness", "metallic", "specular", "opacity"):
         if op.get(pin + "Tex") or op.get(pin + "Osl"):
             out.pop(pin, None)
+    # kit nodes wired into its pins on the material board: sent as a tree
+    if layers and layer.get("links"):
+        tree = _wired_tree(name, spec, op, layer, layers)
+        if tree is not None:
+            return {"op": "material", "tag": op["tag"], "kind": "tree", "tree": tree,
+                    "sig": plugin._sig(tree)}
     return op
 
 
@@ -283,10 +412,14 @@ def manifest_tables():
     """The `[[material]]` and `[[menu]]` tables for kit.toml."""
     lines = ["# Octane materials in the Shader Tree (made by `python3 -m octane_bridge.materials`",
              "# from python/octane_bridge/materials.py; edit there).", ""]
-    for name, spec in KINDS.items():
+    for name, spec in list(KINDS.items()) + list(NODE_KINDS.items()):
         lines += ["[[material]]", "name = %s" % _toml_value(name),
-                  "label = %s" % _toml_value(spec["label"]),
-                  "color = %s" % _toml_value([float(c) for c in spec["color"]]), ""]
+                  "label = %s" % _toml_value(spec["label"])]
+        if name in NODE_KINDS:
+            lines.append("output = %s" % _toml_value(TEXTURE))
+        else:
+            lines.append("color = %s" % _toml_value([float(c) for c in spec["color"]]))
+        lines.append("")
         for f in spec["fields"]:
             lines += ["  [[material.field]]", "  key = %s" % _toml_value(f["key"]),
                       "  label = %s" % _toml_value(f["label"]),
@@ -296,14 +429,18 @@ def manifest_tables():
             lines.append("  default = %s" % _toml_value(f["default"]))
             if f["hint"]:
                 lines.append("  hint = %s" % _toml_value(f["hint"]))
+            if f["port"]:
+                lines.append("  port = %s" % _toml_value(f["port"]))
             lines.append("")
-    first = True
-    for name, spec in KINDS.items():
-        lines += ["[[menu]]", "path = %s" % _toml_value("Octane/Add Material/" + spec["label"][len("Octane "):])]
-        if first:
-            lines.append("separator_before = true")
-            first = False
-        lines += ["command = %s" % _toml_value("operandi.shader.create %s.%s" % (KIT, name)), ""]
+    for menu, kinds in (("Add Material", KINDS), ("Add Node", NODE_KINDS)):
+        first = True
+        for name, spec in kinds.items():
+            lines += ["[[menu]]", "path = %s" % _toml_value(
+                "Octane/%s/%s" % (menu, spec["label"][len("Octane "):]))]
+            if first:
+                lines.append("separator_before = true")
+                first = False
+            lines += ["command = %s" % _toml_value("operandi.shader.create %s.%s" % (KIT, name)), ""]
     return "\n".join(lines)
 
 

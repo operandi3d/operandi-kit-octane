@@ -314,7 +314,7 @@ class Sync:
             # then the plug-in's records, then Operandi's own material
             kid = mat.get("kit_layer")
             layer = (kit_layers.get(str(kid)) or kit_layers.get(kid)) if kid is not None else None
-            op = materials.material_op(tag, mat, layer, self.textures) if layer else None
+            op = materials.material_op(tag, mat, layer, self.textures, kit_layers) if layer else None
             if op is None and pl is not None:
                 op = pl.material_op(tag, ops.pin_name(tag))
             if op is None:

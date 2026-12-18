@@ -436,8 +436,24 @@ plug-in converter writes) is still read and sent as before; format 2 is
 checked (missing nodes, two wires on a pin, loops, and with a catalog
 unknown pins and wrong types) and sent as format 1.
 
-Editing these graphs in the Schematic needs kit node kinds in Operandi
-(operandi3d/operandi#1412), which aren't there yet.
+## Octane nodes on the material board
+
+With an Operandi that has kit nodes (operandi3d/operandi#1412; older
+builds refuse this kit), Kits > Octane > Add Node adds Octane texture
+nodes to the Shader Tree: Image Texture, RGB Color, Float, Mix Texture,
+Multiply Texture and Invert Texture. Each is a Shader Tree item that
+doesn't shade on its own; sort them into Folders inside the Material
+Group if there are many.
+
+On the Material Group's board, drag from a node's output onto a texture
+pin of an Octane material (Albedo/Diffuse, Roughness, Metallic, Specular,
+Opacity, Transmission, Sheen, Coating) or of another node (Mix, Multiply,
+Invert). Pins only take Octane textures (`octane_bridge.texture`). A
+material with wired pins goes to Octane as a node tree: the wired pins
+use the nodes, the others keep the material's values. Texture layers
+above it in the Shader Tree don't reach those trees.
+
+`materials.py` (`NODE_KINDS`) lists the nodes; `kit.toml` is made from it.
 
 ## Scenes from Octane's plug-in
 

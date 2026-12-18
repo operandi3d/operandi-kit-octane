@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.1"
+version = "0.5.2"
 api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -2825,24 +2825,28 @@ color = [0.7, 0.7, 0.7]
   label = "Albedo"
   kind = "color"
   default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "metallic"
   label = "Metallic"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "specular"
   label = "Specular"
   kind = "percent"
   default = 1.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "roughness"
   label = "Roughness"
   kind = "percent"
   default = 0.0632
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "brdf"
@@ -2882,6 +2886,7 @@ color = [0.7, 0.7, 0.7]
   label = "Transmission"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "transmissionType"
@@ -2908,6 +2913,7 @@ color = [0.7, 0.7, 0.7]
   label = "Coating"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "coatingRoughness"
@@ -2938,6 +2944,7 @@ color = [0.7, 0.7, 0.7]
   label = "Sheen"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "sheenRoughness"
@@ -2969,6 +2976,7 @@ color = [0.7, 0.7, 0.7]
   label = "Opacity"
   kind = "percent"
   default = 1.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "bumpHeight"
@@ -2992,12 +3000,14 @@ color = [0.7, 0.7, 0.7]
   label = "Diffuse"
   kind = "color"
   default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "roughness"
   label = "Roughness"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "diffuseBrdf"
@@ -3017,6 +3027,7 @@ color = [0.7, 0.7, 0.7]
   label = "Opacity"
   kind = "percent"
   default = 1.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "bumpHeight"
@@ -3040,18 +3051,21 @@ color = [0.7, 0.7, 0.7]
   label = "Diffuse"
   kind = "color"
   default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "specular"
   label = "Specular"
   kind = "percent"
   default = 1.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "roughness"
   label = "Roughness"
   kind = "percent"
   default = 0.0632
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "brdf"
@@ -3090,6 +3104,7 @@ color = [0.7, 0.7, 0.7]
   label = "Sheen"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "sheenRoughness"
@@ -3115,6 +3130,7 @@ color = [0.7, 0.7, 0.7]
   label = "Opacity"
   kind = "percent"
   default = 1.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "bumpHeight"
@@ -3138,6 +3154,7 @@ color = [1.0, 1.0, 1.0]
   label = "Transmission"
   kind = "color"
   default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "reflection"
@@ -3150,6 +3167,7 @@ color = [1.0, 1.0, 1.0]
   label = "Roughness"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "brdf"
@@ -3218,6 +3236,7 @@ color = [1.0, 1.0, 1.0]
   label = "Opacity"
   kind = "percent"
   default = 1.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "bumpHeight"
@@ -3241,12 +3260,14 @@ color = [0.7, 0.7, 0.7]
   label = "Diffuse"
   kind = "color"
   default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "roughness"
   label = "Roughness"
   kind = "percent"
   default = 0.0632
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "brdf"
@@ -3291,6 +3312,7 @@ color = [0.7, 0.7, 0.7]
   label = "Sheen"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "sheenRoughness"
@@ -3316,6 +3338,7 @@ color = [0.7, 0.7, 0.7]
   label = "Opacity"
   kind = "percent"
   default = 1.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "bumpHeight"
@@ -3339,18 +3362,21 @@ color = [0.7, 0.7, 0.7]
   label = "Diffuse"
   kind = "color"
   default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "specular"
   label = "Specular"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "roughness"
   label = "Roughness"
   kind = "percent"
   default = 0.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "toonLightMode"
@@ -3370,6 +3396,7 @@ color = [0.7, 0.7, 0.7]
   label = "Opacity"
   kind = "percent"
   default = 1.0
+  port = "octane_bridge.texture"
 
   [[material.field]]
   key = "bumpHeight"
@@ -3394,6 +3421,103 @@ color = [0.6, 0.6, 0.6]
   kind = "text"
   default = ""
   hint = "The Octane node graph as JSON, format 1 or 2 (node_graph.py; from a converted Modo scene, or Copy Node Tree)."
+
+[[material]]
+name = "imageTexture"
+label = "Octane Image Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "filename"
+  label = "Image"
+  kind = "text"
+  default = ""
+  hint = "The picture file."
+
+  [[material.field]]
+  key = "gamma"
+  label = "Gamma"
+  kind = "number"
+  default = 2.2
+
+[[material]]
+name = "rgbColor"
+label = "Octane RGB Color"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "value"
+  label = "Color"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+
+[[material]]
+name = "floatValue"
+label = "Octane Float"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "value"
+  label = "Value"
+  kind = "number"
+  default = 0.5
+
+[[material]]
+name = "mixTexture"
+label = "Octane Mix Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "amount"
+  label = "Amount"
+  kind = "percent"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "First"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Second"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "multiplyTexture"
+label = "Octane Multiply Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "First"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Second"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "invertTexture"
+label = "Octane Invert Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Texture"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
 
 [[menu]]
 path = "Octane/Add Material/Universal"
@@ -3423,4 +3547,29 @@ command = "operandi.shader.create octane_bridge.toon"
 [[menu]]
 path = "Octane/Add Material/Node Tree"
 command = "operandi.shader.create octane_bridge.nodes"
+
+[[menu]]
+path = "Octane/Add Node/Image Texture"
+separator_before = true
+command = "operandi.shader.create octane_bridge.imageTexture"
+
+[[menu]]
+path = "Octane/Add Node/RGB Color"
+command = "operandi.shader.create octane_bridge.rgbColor"
+
+[[menu]]
+path = "Octane/Add Node/Float"
+command = "operandi.shader.create octane_bridge.floatValue"
+
+[[menu]]
+path = "Octane/Add Node/Mix Texture"
+command = "operandi.shader.create octane_bridge.mixTexture"
+
+[[menu]]
+path = "Octane/Add Node/Multiply Texture"
+command = "operandi.shader.create octane_bridge.multiplyTexture"
+
+[[menu]]
+path = "Octane/Add Node/Invert Texture"
+command = "operandi.shader.create octane_bridge.invertTexture"
 # --- Octane materials (end)
