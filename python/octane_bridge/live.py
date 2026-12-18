@@ -178,6 +178,10 @@ class Live:
         self.picker = Picker()
         # Instancer copies' matrices, read again only when they changed
         self.scatter_rows = ScatterRows()
+        # The service instance ("boot" in status.json) the scene went to:
+        # a new one (Octane started or restarted after the scene was sent,
+        # as on Windows with a headless start) gets everything again
+        self.boot = None
 
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
@@ -251,6 +255,13 @@ class Live:
         if not ex.service_alive():
             self.note = "Octane isn't listening: in Octane, Script > OperandiLiveBridge_start"
             return None
+        boot = (ex.status() or {}).get("boot")
+        if boot is not None and boot != self.boot:
+            known, self.boot = self.boot, boot
+            if known is not None or ex.sent_at:
+                # the scene went to another Octane, or to none: send it all
+                self.note = "live"
+                return self.resend()
         waiting = not ex.acknowledged() and time.time() - ex.sent_at < ACK_TIMEOUT
         if waiting and ex.sent_at:
             self.note = "Octane is working on the last change"
@@ -364,6 +375,8 @@ class Live:
         self.sync.forget()
         self.baked = None
         self.bakes = 0
+        if self.exchange.service_alive():
+            self.boot = (self.exchange.status() or {}).get("boot")
         return self.sync.push(self.full_snapshot())
 
     def send(self, op):

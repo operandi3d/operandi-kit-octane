@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.44"
+SVC.VERSION = "0.8.46"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -34,10 +34,22 @@ local S = {
 
 local function now() return octane.util.getCurrentMillis() end
 
-local function bridgeDir()
-  local sd = octane.file.getSpecialDirectories()
-  return sd.tempDirectory .. "/OperandiLiveBridge"
+-- The bridge folder, the same one the kit picks (exchange.default_dir):
+-- OPERANDI_OCTANE_DIR when set; on Windows %LOCALAPPDATA%\OctaneRender
+-- (Octane's temp folder there is %TEMP%, which the kit doesn't look in);
+-- elsewhere Octane's temp folder (~/Library/Caches/OctaneRender on macOS).
+local function operandiBridgeDir()
+  local getenv = os.getenv or function() return nil end
+  local env = getenv("OPERANDI_OCTANE_DIR")
+  if env and env ~= "" then return env end
+  local temp = octane.file.getSpecialDirectories().tempDirectory
+  local windows = (package and package.config or "/"):sub(1, 1) == "\\" or temp:match("^%a:") ~= nil
+  local appdata = windows and getenv("LOCALAPPDATA")
+  if appdata and appdata ~= "" then return appdata .. "/OctaneRender/OperandiLiveBridge" end
+  return temp .. "/OperandiLiveBridge"
 end
+
+local function bridgeDir() return operandiBridgeDir() end
 
 local DIR = bridgeDir()
 local INBOX, OUT = DIR .. "/inbox", DIR .. "/out"
@@ -47,11 +59,23 @@ local function readFile(p)
   local s = f:read("*a"); f:close(); return s
 end
 
+-- Moves a finished temp file over its target. On Windows rename() fails
+-- when the target exists, so the target is removed first there (a reader may
+-- miss the file for a moment, never see half of it).
+local function replaceFile(t, p)
+  local ok, err = os.rename(t, p)
+  if ok then return ok end
+  os.remove(p)
+  ok, err = os.rename(t, p)
+  if not ok then os.remove(t) end
+  return ok, err
+end
+
 local function writeAtomic(p, s)
   local t = p .. ".tmp"
   local f = io.open(t, "wb"); if not f then return false end
   f:write(s); f:close()
-  return os.rename(t, p)
+  return replaceFile(t, p)
 end
 
 -- One line per operation, flushed at once: after a crash the last line names
@@ -4813,7 +4837,7 @@ function thumbStep()
   if pcall(octane.render.setDisplayRenderPassId, id) then
     local tmp = OUT .. "/thumb_tmp.png"
     if octane.render.saveImage3(tmp, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
-      os.rename(tmp, OUT .. "/thumb_" .. id .. ".png")
+      replaceFile(tmp, OUT .. "/thumb_" .. id .. ".png")
       S.thumbInfo[id] = { spp = st.beautySamplesPerPixel, level = st.changeLevel }
     end
   end
@@ -5306,6 +5330,114 @@ local function renderStats(st)
   }
 end
 
+-- The frame as a BMP: Octane's render buffer (8-bit RGBA, the bottom row
+-- first) written as it is behind a BITMAPV4 header whose channel masks say
+-- that byte order. Measured on an M1 Max, Octane 2027.1: 1 ms at 960 x 540,
+-- 2 ms at 1920 x 1080, 9 ms at 3840 x 2160, where saveImage3's PNG took 80
+-- ms, 260 ms and about 1 s. Needs Octane's ffi module to read the buffer;
+-- returns nil when anything is missing (the PNG path then runs), "black"
+-- for a buffer a first sample hasn't reached yet, else true. A field of
+-- SVC, not a local: the main chunk is at Lua's limit of 200 locals.
+function SVC.saveFrameBmp(st, path)
+  if SVC.ffi == nil then
+    local ok, mod = pcall(require, "ffi")
+    SVC.ffi = ok and mod or false
+  end
+  local ffi = SVC.ffi
+  if not ffi or not octane.render.grabRenderResult then return nil end
+  local ok, results = pcall(octane.render.grabRenderResult)
+  if not ok or type(results) ~= "table" or #results == 0 then return nil end
+  local want = S.displayPass or 0
+  local res
+  for _, r in ipairs(results) do
+    if (r.renderPassId or 0) == want then res = r; break end
+  end
+  res = res or (#results == 1 and want == 0 and results[1]) or nil
+  local img = res and res.image
+  if not img then return nil end
+  local okp, props = pcall(img.getProperties, img)
+  if not okp or props.isHdr or props.bytesPerChannel ~= 1 or props.channelCount ~= 4 then return nil end
+  local w, h = props.size[1], props.size[2]
+  local okr, raw = pcall(img.getRawPixels, img)
+  if not okr or type(raw) ~= "table" or not raw.ptr or raw.length ~= w * h * 4 then return nil end
+  local p = ffi.cast("const uint8_t*", raw.ptr)
+  -- a first sample not yet in the buffer reads as all black: 64 pixels
+  -- spread over the picture tell
+  local lit = false
+  for i = 0, 63 do
+    local at = math.floor(i * (w * h - 1) / 63) * 4
+    if p[at] ~= 0 or p[at + 1] ~= 0 or p[at + 2] ~= 0 then lit = true; break end
+  end
+  if not lit and (S.blackTries or 0) < 8 then
+    S.blackTries = (S.blackTries or 0) + 1
+    return "black"
+  end
+  local head = string.pack("<c2I4I2I2I4", "BM", 122 + raw.length, 0, 0, 122)
+    .. string.pack("<I4i4i4I2I2I4I4i4i4I4I4", 108, w, h, 1, 32, 3, raw.length, 2835, 2835, 0, 0)
+    .. string.pack("<I4I4I4I4I4", 0xFF, 0xFF00, 0xFF0000, 0xFF000000, 0x73524742)
+    .. string.rep("\0", 48)
+  local data = ffi.string(p, raw.length)
+  pcall(SVC.writeShared, data, w, h, OUT .. "/frame.shm")
+  local tmp = path .. ".tmp"
+  local f = io.open(tmp, "wb")
+  if not f then return nil end
+  f:write(head, data)
+  f:close()
+  if not replaceFile(tmp, path) then return nil end
+  S.blackTries = 0
+  return true
+end
+
+-- The frame shared through memory (Operandi's kit view `shared`): out/
+-- frame.shm in Operandi's shared-frame format (its docs/KITS.md, "Shared
+-- frames"): two slots, so the view always reads a finished frame.
+-- Operandi maps the file; here it is written in place with Lua's own io,
+-- which lands in the same pages of the system's file cache Operandi's
+-- mapping shows, so a frame never waits for the disk (the system writes
+-- the latest state back now and then, not every frame). No C calls: an
+-- mmap through Octane's ffi took Octane down twice (2026-12-17).
+SVC.SHM_HEADER, SVC.SHM_SLOT_HEADER = 64, 32
+function SVC.shmOpen(path, capacity)
+  local total = SVC.SHM_HEADER + 2 * (SVC.SHM_SLOT_HEADER + capacity)
+  -- a new file of the full size, renamed over the old one: a reader's
+  -- mapping of the old file keeps its pages (never shortened in place)
+  local tmp = path .. ".new"
+  local f = io.open(tmp, "wb")
+  if not f then return nil end
+  f:write("OPKF", string.pack("<I4I8I4I4I8", 1, 0, 0, 0, capacity), string.rep("\0", 32))
+  f:seek("set", total - 1); f:write("\0"); f:close()
+  if not replaceFile(tmp, path) then os.remove(tmp); return nil end
+  local fh = io.open(path, "r+b")
+  if not fh then return nil end
+  fh:setvbuf("no")
+  return { file = fh, capacity = capacity, seq = 0, slot = 1 }
+end
+
+-- `data`: the frame's RGBA bytes, rows bottom first, as a Lua string.
+function SVC.writeShared(data, w, h, path)
+  local m = SVC.shm
+  if not m or m.capacity < #data then
+    if m then m.file:close() end
+    SVC.shm = SVC.shmOpen(path, #data)
+    m = SVC.shm
+    if not m then return false end
+  end
+  local slot = 1 - m.slot
+  local start = SVC.SHM_HEADER + slot * (SVC.SHM_SLOT_HEADER + m.capacity)
+  local seq = m.seq + 1
+  local f = m.file
+  -- pixels, then the slot's header, then the header names the slot
+  if not (f:seek("set", start + SVC.SHM_SLOT_HEADER) and f:write(data)
+      and f:seek("set", start) and f:write(string.pack("<I4I4I4I4I8", w, h, 1, 0, seq))
+      and f:seek("set", 8) and f:write(string.pack("<I8I4", seq, slot))) then
+    f:close(); SVC.shm = nil
+    return false
+  end
+  f:flush()
+  m.slot, m.seq = slot, seq
+  return true
+end
+
 local function saveFrame()
   local st = octane.render.getRenderResultStatistics()
   local spp = st.beautySamplesPerPixel or 0
@@ -5337,21 +5469,28 @@ local function saveFrame()
   end
   -- the frame is the displayed pass: only when that is the pass Modo shows
   if not ensureDisplay() then return end
+  -- before / after (S.ab) still goes the PNG way: frame_b is Modo's
+  local fast = not S.ab and SVC.saveFrameBmp(st, OUT .. "/frame.bmp")
+  if fast == "black" then return end
   local tmpPath = OUT .. "/frame_tmp.png"
-  if octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
+  if fast or octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
     -- A first sample that has not reached the image buffer yet saves as an
     -- all-black image, which compresses to a tiny PNG. Such a frame is not
     -- shown; the next tick tries again (a scene that really is black gets
     -- through after a few tries).
-    local size = octane.file.getFileSize(tmpPath) or 0
+    local size = fast and 0 or (octane.file.getFileSize(tmpPath) or 0)
     local w = st.size[1]
-    if S.goodSize and S.goodWidth == w and size < S.goodSize * 0.06 and (S.blackTries or 0) < 8 then
+    if fast then
+      -- written and checked for black by saveFrameBmp
+    elseif S.goodSize and S.goodWidth == w and size < S.goodSize * 0.06 and (S.blackTries or 0) < 8 then
       S.blackTries = (S.blackTries or 0) + 1
       return
     end
     S.blackTries = 0
-    if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
-    os.rename(tmpPath, OUT .. "/frame.png")
+    if not fast then
+      if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
+      replaceFile(tmpPath, OUT .. "/frame.png")
+    end
     S.frame = S.frame + 1
     S.lastSave = t
     S.postDirty = nil
@@ -5361,7 +5500,7 @@ local function saveFrame()
     if S.ab and S.ab.id ~= shown and pcall(octane.render.setDisplayRenderPassId, S.ab.id) then
       local tmpB = OUT .. "/frame_b_tmp.png"
       if octane.render.saveImage3(tmpB, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
-        os.rename(tmpB, OUT .. "/frame_b.png")
+        replaceFile(tmpB, OUT .. "/frame_b.png")
       end
       ensureDisplay()
     elseif S.ab and S.ab.id == shown then

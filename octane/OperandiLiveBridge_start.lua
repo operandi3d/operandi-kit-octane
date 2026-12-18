@@ -16,6 +16,21 @@ local function scriptDir()
   return nil
 end
 
+-- The bridge folder, the same one the kit picks (exchange.default_dir):
+-- OPERANDI_OCTANE_DIR when set; on Windows %LOCALAPPDATA%\OctaneRender
+-- (Octane's temp folder there is %TEMP%, which the kit doesn't look in);
+-- elsewhere Octane's temp folder (~/Library/Caches/OctaneRender on macOS).
+local function operandiBridgeDir()
+  local getenv = os.getenv or function() return nil end
+  local env = getenv("OPERANDI_OCTANE_DIR")
+  if env and env ~= "" then return env end
+  local temp = octane.file.getSpecialDirectories().tempDirectory
+  local windows = (package and package.config or "/"):sub(1, 1) == "\\" or temp:match("^%a:") ~= nil
+  local appdata = windows and getenv("LOCALAPPDATA")
+  if appdata and appdata ~= "" then return appdata .. "/OctaneRender/OperandiLiveBridge" end
+  return temp .. "/OperandiLiveBridge"
+end
+
 local headless = false
 local candidates = {}
 local here = scriptDir()
@@ -84,7 +99,7 @@ if headless then
   -- not reach this loop, so the loop watches the file "quit" itself (Modo
   -- writes it, qklb.octane_app.quit_headless). With --no-gui Octane stops
   -- once this script ends.
-  local quitFile = octane.file.getSpecialDirectories().tempDirectory .. "/OperandiLiveBridge/quit"
+  local quitFile = operandiBridgeDir() .. "/quit"
   _G.__qkLiveBridgeStay = true
   while _G.__qkLiveBridgeStay do
     octane.gui.dispatchGuiEvents(100)

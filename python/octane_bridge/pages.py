@@ -60,7 +60,8 @@ CHOICES = {
                  "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID",
                  "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity",
                  "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter",
-                 "Refraction Filter", "Transmission Filter", "Object Layer Color"),
+                 "Refraction Filter", "Transmission Filter", "Object Layer Color",
+                 "Gaussian Splat", "Metalness"),
     "layerMode": ("Normal", "Hide Inactive Layers", "Only Side Effects", "Hide From Camera"),
     "lightIdAction": ("Enable", "Disable"),
     "order": ("Response, Gamma, LUT", "Gamma, Response, LUT", "LUT, Response, Gamma",
@@ -78,6 +79,9 @@ CHOICES = {
 CHOICE_VALUES = {
     "adaptiveGroup": (1, 2, 4),
     "giMode": (0, 3, 4),
+    # Octane's info channel numbers: the list above is in their order, then
+    # Gaussian Splat (25) and Metalness (28)
+    "infoType": tuple(range(26)) + (28,),
     "order": (0, 5, 2, 3, 4, 1),
     # the imager's upsamplerEnabled
     "upsampler": (False, True, True),
@@ -100,13 +104,24 @@ SPARSE = frozenset((
     "skyModel", "skyPower", "spectralIntensity", "spectralShift", "specularDepthDl",
     "staticNoise", "sunIntensity", "sunSize", "tileSamples", "turbidity",
     "upsamplePercent", "upsampler", "lightSampler", "lightRays", "neuralCache", "lodBias", "uvMax", "whiteLight", "zDepthMax", "irradiance", "chromatic",
+    "lightIds", "lightLinkInvert", "nrcTraining", "nrcSamples", "workChunk", "accurateColor",
+    "aoAlphaShadows", "opacityThreshold", "uvSet", "bump", "backfaces", "toonAmbient",
 ))
+
+# Text fields naming light IDs ("s e 1 3-5": sunlight, environment, light
+# pass IDs 1 to 20), sent as Octane's bit mask (its LightPassMask enum)
+LIGHT_ID_KEYS = frozenset(("lightIds", "lightLinkInvert"))
+
+# Colour pins the page sets as one grey value (a panel field has no colour)
+GREY_KEYS = frozenset(("toonAmbient",))
 
 # the node name of the passes' fields: no Octane node of its own
 PASSES = "Passes"
 
 FIELDS = {
     "kernel": (
+        # the service makes every kernel with 2048 (OPS.settings), so that is the default here
+        ("maxSamples", "Max Samples", "count", 2048, "Kernel", "maxsamples", "Kernel"),
         ("diffuseDepth", "Diffuse Depth", "count", 8, "Kernel", "maxDiffuseDepth|diffusedepth", "Kernel"),
         ("glossyDepth", "Specular Depth", "count", 24, "Kernel", "maxGlossyDepth|glossydepth", "Kernel"),
         ("scatterDepth", "Scatter Depth", "count", 8, "Kernel", "maxScatterDepth", "Kernel"),
@@ -127,47 +142,61 @@ FIELDS = {
         ("pathTermPower", "Path Termination Power", "number", 0.3, "Kernel", "pathTermPower", "Path Tracing"),
         ("coherentRatio", "Coherent Ratio", "number", 0.0, "Kernel", "coherentRatio", "Path Tracing"),
         ("staticNoise", "Static Noise", "check", False, "Kernel", "staticNoise", "Path Tracing"),
-        ("causticBlur", "Caustic Blur", "number", 0.0, "Kernel", "caustic_blur", "Path Tracing"),
+        ("causticBlur", "Caustic Blur", "number", 0.01, "Kernel", "caustic_blur", "Path Tracing"),
         ("irradiance", "Irradiance Mode", "check", False, "Kernel", "irradiance", "Path Tracing"),
         ("nestedDielectrics", "Nested Dielectrics", "check", True, "Kernel", "nestedDielectrics", "Path Tracing"),
         ("maxOverlapping", "Max Overlapping Volumes", "count", 4, "Kernel", "maxOverlappingVolumes",
          "Path Tracing"),
         ("whiteLight", "White Light Spectrum", "choice", 1, "Kernel", "whiteLightSpectrum", "Path Tracing"),
-        ("giMode", "GI Mode", "choice", 2, "Kernel", "GI_mode", "Direct Lighting"),
+        ("giMode", "GI Mode", "choice", 1, "Kernel", "GI_mode", "Direct Lighting"),
         ("specularDepthDl", "Specular Depth", "count", 5, "Kernel", "speculardepth", "Direct Lighting"),
         ("explorationStrength", "Exploration Strength", "number", 0.7, "Kernel", "exploration_strength", "PMC"),
         ("directImportance", "Direct Light Importance", "number", 0.1, "Kernel", "direct_light_importance",
          "PMC"),
         ("maxRejects", "Max Rejects", "count", 500, "Kernel", "maxrejects", "PMC"),
         ("parallelism", "Parallelism", "count", 4, "Kernel", "parallelism", "PMC"),
+        ("workChunk", "Work Chunk Size", "count", 16, "Kernel", "workChunkSize", "PMC"),
         ("photonDepth", "Photon Depth", "count", 8, "Kernel", "maxPhotonDepth", "Photon Tracing"),
         ("gatherRadius", "Gather Radius", "number", 0.01, "Kernel", "gatherRadius", "Photon Tracing"),
-        ("photonCount", "Photon Count Multiplier", "number", 1.0, "Kernel", "photonCountMultiplier",
+        ("photonCount", "Photon Count Multiplier", "number", 4.0, "Kernel", "photonCountMultiplier",
          "Photon Tracing"),
-        ("gatherSamples", "Photon Gather Samples", "count", 8, "Kernel", "photonGatherSamples",
+        ("gatherSamples", "Photon Gather Samples", "count", 4, "Kernel", "photonGatherSamples",
          "Photon Tracing"),
-        ("photonExploration", "Exploration Strength", "number", 0.7, "Kernel", "photonExplorationStrength",
+        ("photonExploration", "Exploration Strength", "number", 0.8, "Kernel", "photonExplorationStrength",
          "Photon Tracing"),
-        ("infoType", "Info Channel", "choice", 0, "Kernel", "type", "Info Channels"),
+        ("accurateColor", "Accurate Colors", "check", False, "Kernel", "accurateColor", "Photon Tracing"),
+        ("infoType", "Info Channel", "choice", 7, "Kernel", "type", "Info Channels"),
         ("samplingMode", "Sampling Mode", "choice", 0, "Kernel", "samplingMode", "Info Channels"),
         ("zDepthMax", "Max Z-Depth", "number", 5.0, "Kernel", "Z_depth_max", "Info Channels"),
         ("uvMax", "UV Max", "number", 1.0, "Kernel", "UV_max", "Info Channels"),
         ("maxSpeed", "Max Speed", "number", 1.0, "Kernel", "maxSpeed", "Info Channels"),
+        ("aoAlphaShadows", "AO Alpha Shadows", "check", False, "Kernel", "aoAlphaShadows", "Info Channels"),
+        ("opacityThreshold", "Opacity Threshold", "number", 1.0, "Kernel", "opacity", "Info Channels"),
+        ("uvSet", "UV Set", "count", 1, "Kernel", "uvSet", "Info Channels"),
+        ("bump", "Bump and Normal Mapping", "check", False, "Kernel", "bump", "Info Channels"),
+        ("backfaces", "Wireframe Backface Highlighting", "check", False, "Kernel", "highlightBackfaces",
+         "Info Channels"),
         ("aiLightUpdate", "AI Light Update", "check", True, "Kernel", "aiLightUpdate", "Light"),
         ("lightIdAction", "Light ID Mask Action", "choice", 1, "Kernel", "globalLightIdMaskAction", "Light"),
-        ("lightSampler", "Light Sampler", "choice", 1, "Kernel", "lightSampler", "Light"),
+        ("lightIds", "Light IDs", "text", "", "Kernel", "globalLightIdMask", "Light"),
+        ("lightLinkInvert", "Light Linking Invert", "text", "", "Kernel", "lightPassMask", "Light"),
+        ("lightSampler", "Light Sampler", "choice", 0, "Kernel", "lightSampler", "Light"),
         ("lightRays", "Direct Light Rays", "count", 1, "Kernel", "directLightRayCount", "Light"),
         ("neuralCache", "Neural Radiance Cache", "check", False, "Kernel", "neuralRadianceCache", "Light"),
+        ("nrcTraining", "NRC Online Training", "check", True, "Kernel", "neuralRadianceCacheOnlineTraining",
+         "Light"),
+        ("nrcSamples", "NRC Samples", "count", 24, "Kernel", "neuralRadianceCacheSpp", "Light"),
         ("lodBias", "LOD Bias", "number", 0.0, "Kernel", "lodBias", "Performance"),
         ("deepEnable", "Deep Image", "check", False, "Kernel", "deepEnable", "Deep Image"),
         ("deepPasses", "Deep Render Passes", "check", False, "Kernel", "deepEnablePasses", "Deep Image"),
         ("depthSamples", "Max Depth Samples", "count", 8, "Kernel", "maxDepthSamples", "Deep Image"),
         ("depthTolerance", "Depth Tolerance", "number", 0.05, "Kernel", "depthTolerance", "Deep Image"),
-        ("parallelSamples", "Parallel Samples", "count", 16, "Kernel", "parallelSamples", "Performance"),
+        ("parallelSamples", "Parallel Samples", "count", 32, "Kernel", "parallelSamples", "Performance"),
         ("tileSamples", "Max Tile Samples", "count", 32, "Kernel", "maxTileSamples", "Performance"),
         ("minimizeTraffic", "Minimize Net Traffic", "check", True, "Kernel", "minimizeNetTraffic",
          "Performance"),
         ("maxSubd", "Max Subdivision Level", "count", 10, "Kernel", "MaxsubdLevel", "Performance"),
+        ("toonAmbient", "Toon Shadow Ambient", "number", 0.5, "Kernel", "toonShadowAmbient", "Toon Shading"),
     ),
     "imager": (
         ("exposure", "Exposure", "number", 1.0, "Imager", "exposure", "Imager"),
@@ -417,6 +446,8 @@ def parse(page, values):
                 if not 0 <= n < len(names):
                     raise ValueError
                 out[key] = n
+            elif kind == "text":
+                out[key] = light_ids_text(text) if key in LIGHT_ID_KEYS else text
             elif kind == "count":
                 n = int(float(text))
                 if n < 0:
@@ -427,6 +458,40 @@ def parse(page, values):
         except ValueError:
             raise ValueError(key)
     return out
+
+
+def _light_ids(text):
+    """The light IDs a text names, as Octane's bits; raises ValueError."""
+    bits = set()
+    for word in (text or "").replace(",", " ").lower().split():
+        if word in ("s", "sun", "sunlight"):
+            bits.add(0)
+        elif word in ("e", "env", "environment"):
+            bits.add(1)
+        else:
+            lo, _, hi = word.partition("-")
+            a, b = int(lo), int(hi or lo)
+            if not 1 <= a <= b <= 20:
+                raise ValueError(word)
+            bits.update(n + 1 for n in range(a, b + 1))
+    return bits
+
+
+def light_ids_text(text):
+    """A Light IDs field's text, tidied: "s e 1 2 3" (raises ValueError)."""
+    bits = _light_ids(text)
+    names = ["s"] * (0 in bits) + ["e"] * (1 in bits)
+    return " ".join(names + [str(b - 1) for b in sorted(bits) if b > 1])
+
+
+def light_id_mask(text):
+    """The Light IDs field as Octane's mask: sunlight 1, environment 2,
+    light pass ID n 2^(n+1). Text that names none is 0."""
+    try:
+        bits = _light_ids(text)
+    except ValueError:
+        return 0
+    return sum(1 << b for b in bits)
 
 
 def keep(page, old, new):
@@ -447,6 +512,10 @@ def _default(page, key):
 def pin_value(key, value):
     """The value Octane's pin takes: a choice's own number where it isn't
     the index."""
+    if key in LIGHT_ID_KEYS:
+        return light_id_mask(value)
+    if key in GREY_KEYS and isinstance(value, (int, float)):
+        return [float(value)] * 3
     table = CHOICE_VALUES.get(key)
     if table is not None and isinstance(value, int) and 0 <= value < len(table):
         return table[value]
@@ -516,6 +585,29 @@ def _fmt(v, key=None):
     return str(v)
 
 
+# Kept beside the pages: the render view's kernel, clay mode and preview
+# size (Leo, 2026-12-18: saved with the scene like the pages' values)
+VIEW = "view"
+KERNEL_TYPES = ("pathtracing", "directlighting", "photontracing", "pmc", "info")   # ops.KERNELS
+CLAY_MODES = ("normal", "clay", "color")                                         # viewtools.CLAY
+
+
+def view_values(view):
+    """The known, valid entries of a stored "view" dict."""
+    if not isinstance(view, dict):
+        return {}
+    out = {}
+    if view.get("kernel") in KERNEL_TYPES:
+        out["kernel"] = view["kernel"]
+    if view.get("clay") in CLAY_MODES:
+        out["clay"] = view["clay"]
+    scale = view.get("scale")
+    if isinstance(scale, (int, float)) and not isinstance(scale, bool) and scale != 0 \
+            and -16384 <= scale <= 4:
+        out["scale"] = float(scale)
+    return out
+
+
 def encode(values):
     return json.dumps(values, sort_keys=True)
 
@@ -528,6 +620,9 @@ def decode(text):
     if not isinstance(doc, dict):
         return {}
     out = {}
+    view = view_values(doc.get(VIEW))
+    if view:
+        out[VIEW] = view
     for page in PAGES:
         vals = doc.get(page)
         if isinstance(vals, dict):

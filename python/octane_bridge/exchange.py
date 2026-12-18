@@ -12,19 +12,27 @@ import sys
 import time
 
 
+def cache_dir():
+    """The bridge folder under the system's cache folder, where kit.toml's
+    views read their files ({cache}/OctaneRender/OperandiLiveBridge), with
+    no override."""
+    if sys.platform == "darwin":
+        base = os.path.expanduser("~/Library/Caches/OctaneRender")
+    elif os.name == "nt":
+        base = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "OctaneRender")
+    else:
+        base = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+                            "OctaneRender")
+    return os.path.join(base, "OperandiLiveBridge")
+
+
 def default_dir():
     """Octane's temp directory + /OperandiLiveBridge, where the Lua service looks.
     OPERANDI_OCTANE_DIR (or QKLB_DIR, as in the Modo kit) overrides it."""
     env = os.environ.get("OPERANDI_OCTANE_DIR") or os.environ.get("QKLB_DIR")
     if env:
         return env
-    if sys.platform == "darwin":
-        base = os.path.expanduser("~/Library/Caches/OctaneRender")
-    elif os.name == "nt":
-        base = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "OctaneRender")
-    else:
-        base = os.path.expanduser("~/.cache/OctaneRender")
-    return os.path.join(base, "OperandiLiveBridge")
+    return cache_dir()
 
 
 def write_atomic(path, data):
@@ -33,6 +41,26 @@ def write_atomic(path, data):
     with open(tmp, "wb" if isinstance(data, bytes) else "w") as f:
         f.write(data)
     os.replace(tmp, path)
+
+
+FRAME_NAMES = ("frame.bmp", "frame.png")
+
+
+def newest_frame(out):
+    """Octane's last frame in `out`: frame.bmp (the service copies the
+    render buffer as it is, a few ms even at 4K) or frame.png (older
+    services, and the fallback when the buffer can't be read), whichever
+    was written last; frame.png when there is neither."""
+    best, when = None, None
+    for name in FRAME_NAMES:
+        path = os.path.join(out, name)
+        try:
+            t = os.path.getmtime(path)
+        except OSError:
+            continue
+        if when is None or t > when:
+            best, when = path, t
+    return best or os.path.join(out, "frame.png")
 
 
 class Exchange:
@@ -54,7 +82,7 @@ class Exchange:
 
     @property
     def frame_path(self):
-        return os.path.join(self.out, "frame.png")
+        return newest_frame(self.out)
 
     def send(self, ops):
         if not ops:
