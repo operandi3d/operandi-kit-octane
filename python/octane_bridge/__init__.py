@@ -1356,7 +1356,9 @@ def scale(value="-1280"):
     except ValueError:
         raise operandi.CommandError("value: -960, -1280, -1920 (fit) or 0.25, 0.5, 1")
     link = _need_live()
+    _load_settings(link)
     link.sync.scale = v
+    _remember_view(link)
     print("Octane: preview %s" % next((l for l, x in viewtools.SCALES if float(x) == v), value))
     _write_view()
 
@@ -1369,8 +1371,11 @@ def clay(value="normal"):
     modes = [v for _, v in viewtools.CLAY]
     if value not in modes:
         raise operandi.CommandError("value: " + ", ".join(modes))
-    _need_live().send({"op": "clay", "mode": value})
+    link = _need_live()
+    _load_settings(link)
+    link.send({"op": "clay", "mode": value})
     _clay = value
+    _remember_view(link)
     print("Octane: clay mode %s" % value)
     _write_view()
 
@@ -2664,6 +2669,7 @@ def kernel(type=None, samples=None, value=None):
     from . import ops
     type = type or value
     link = _need_live()
+    _load_settings(link)
     if type is not None:
         if type not in ops.KERNELS:
             raise operandi.CommandError("type: " + ", ".join(ops.KERNELS))
@@ -2678,7 +2684,7 @@ def kernel(type=None, samples=None, value=None):
         # the Kernel page's Max Samples: kept with the scene and sent as
         # the page's Kernel pins (pages.FIELDS)
         settings("kernel", "apply", maxSamples=str(n))
-    _load_settings(link)
+    _remember_view(link)
     shown = ((_settings or {}).get("kernel") or {}).get("maxSamples", 2048)
     print("Octane: kernel %s, %s samples" % (link.sync.kernel or "pathtracing", shown))
     _write_view()
@@ -2760,14 +2766,39 @@ def _settings_store():
 
 
 def _load_settings(link):
-    """The stored pages into the live link (once per session)."""
+    """The stored pages into the live link (once per session), and the
+    render view's kernel, clay mode and preview size kept with them."""
     global _settings
     if _settings is None:
         try:
             _settings = _settings_store().load(_render_camera())
         except Exception:
             _settings = {}
+        _restore_view(link, _settings.get("view") or {})
     link.sync.node_values = _settings
+
+
+def _restore_view(link, view):
+    global _clay
+    if "kernel" in view:
+        link.sync.kernel = view["kernel"]
+    if "scale" in view:
+        link.sync.scale = view["scale"]
+    if view.get("clay", "normal") != _clay:
+        _clay = view["clay"]
+        link.send({"op": "clay", "mode": _clay})
+
+
+def _remember_view(link):
+    """Keeps the kernel, clay mode and preview size with the scene."""
+    _load_settings(link)
+    view = {"kernel": link.sync.kernel or "pathtracing", "clay": _clay, "scale": link.sync.scale}
+    if _settings.get("view") != view:
+        _settings["view"] = view
+        try:
+            _settings_store().save(_render_camera(), _settings)
+        except Exception:
+            _log("view settings:\n" + _traceback())
 
 
 def _settings_panel(page):

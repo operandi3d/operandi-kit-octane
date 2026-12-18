@@ -391,8 +391,15 @@ nodes into the imager).
 Apply sends the page and keeps it with the scene (on the render camera,
 like the comps); Octane Defaults goes back. The defaults are Octane's
 own: a node is only touched once one of its values differs, so a kernel
-keeps its own depths until you change them. Kernel type and samples stay
-in the tool row. Needs the service 0.8.16, which also gives the render
+keeps its own depths until you change them. The kernel type, the clay
+mode and the preview size are kept with the scene too, and come back
+when it is opened again. Kernel type and samples stay in the tool row.
+
+The Kernel page has every value pin of Standalone's five kernels, except
+Direct Lighting's AO ambient texture, which takes a texture node. Light IDs
+and Light Linking Invert are text: `s` (sunlight), `e` (environment) and the
+light pass IDs 1 to 20, for example `s e 1 3-5`. Toon Shadow Ambient is one
+grey value (a panel field has no colour). Needs the service 0.8.16, which also gives the render
 target its camera imager (before, OCIO, the LUT and the white balance
 picker had no imager to work on).
 

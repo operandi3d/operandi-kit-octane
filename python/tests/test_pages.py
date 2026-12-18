@@ -111,7 +111,7 @@ class PagesTest(unittest.TestCase):
         self.assertNotIn("pathTermPower", ops["Kernel"]["pins"])
         self.assertNotIn("GI_mode", ops["Kernel"]["pins"])
         # Apply sends the whole panel: a sparse field left at its default isn't kept
-        kept = pages.keep("kernel", {}, pages.parse("kernel", {"pathTermPower": "0.3", "giMode": "diffuse",
+        kept = pages.keep("kernel", {}, pages.parse("kernel", {"pathTermPower": "0.3", "giMode": "ambient occlusion",
                                                                 "coherentRatio": "0.5"}))
         self.assertEqual(kept, {"coherentRatio": 0.5})
         self.assertEqual(pages.keep("kernel", {"coherentRatio": 0.5}, {"coherentRatio": 0.0}),
@@ -120,6 +120,29 @@ class PagesTest(unittest.TestCase):
         # once sent, a reset sends its default
         ops = pages.node_ops({}, seen={"coherentRatio"})
         self.assertEqual(ops["Kernel"]["pins"]["coherentRatio"], 0.0)
+
+    def test_every_kernel_pin_has_a_field(self):
+        # every value pin of Standalone's kernels (Octane 2027.1) is on the page;
+        # aoTexture is a texture input (a node), not a value
+        pins = {p for f in pages.FIELDS["kernel"] if f[5] for p in f[5].split("|")}
+        for kernel, kpins in pages.KERNEL_PINS.items():
+            self.assertEqual(sorted(kpins - pins - {"aoTexture"}), [], kernel)
+
+    def test_light_ids_go_as_octanes_mask(self):
+        self.assertEqual(pages.parse("kernel", {"lightIds": "E, sun 3-5 1"}), {"lightIds": "s e 1 3 4 5"})
+        with self.assertRaises(ValueError):
+            pages.parse("kernel", {"lightIds": "21"})
+        pins = pages.node_ops({"kernel": {"lightIds": "s e 1 3-5", "lightLinkInvert": "20"}})["Kernel"]["pins"]
+        self.assertEqual(pins["globalLightIdMask"], 1 + 2 + 4 + 16 + 32 + 64)
+        self.assertEqual(pins["lightPassMask"], 1 << 21)
+        # not sent until set: a kernel keeps its own
+        self.assertNotIn("globalLightIdMask", pages.node_ops({"kernel": {"diffuseDepth": 4}})["Kernel"]["pins"])
+
+    def test_toon_ambient_and_new_info_channels(self):
+        pins = pages.node_ops({"kernel": {"toonAmbient": 0.25, "infoType": 26}})["Kernel"]["pins"]
+        self.assertEqual(pins["toonShadowAmbient"], [0.25, 0.25, 0.25])
+        self.assertEqual(pins["type"], 28)      # Metalness
+        self.assertEqual(pages.pin_value("infoType", 7), 7)
 
     def test_choices_send_octanes_own_numbers(self):
         vals = pages.parse("kernel", {"giMode": "ambient occlusion", "adaptiveGroup": "4x4"})
@@ -237,6 +260,33 @@ class SettingsCommandTest(unittest.TestCase):
         self.assertEqual(self.ran, [("operandi.panel.popover",
                                      {"check": False, "panel": "kit.octane_bridge.kernel"})])
         self.assertEqual(self.panel[("octane_bridge.kernel", "diffuseDepth")], 8)
+
+    def test_kernel_clay_and_preview_size_are_kept_with_the_scene(self):
+        kit = self.kit
+        kit._clay = "normal"
+        kit.kernel("directlighting")
+        kit.clay("clay")
+        kit.scale("-1920")
+        with open(os.path.join(kit._live.exchange.root, "settings.json")) as f:
+            self.assertEqual(json.load(f)["view"],
+                             {"kernel": "directlighting", "clay": "clay", "scale": -1920.0})
+        # a new session (a reopened scene) gets them back
+        root = kit._live.exchange.root
+        kit._live = Live(None, Exchange(root))
+        kit._settings = None
+        kit._clay = "normal"
+        kit._load_settings(kit._live)
+        self.assertEqual((kit._live.sync.kernel, kit._live.sync.scale, kit._clay),
+                         ("directlighting", -1920.0, "clay"))
+        self.assertIn({"op": "clay", "mode": "clay"}, self.sent())
+        kit._clay = "normal"
+
+    def test_the_stored_view_is_checked(self):
+        from octane_bridge import ops
+        self.assertEqual(pages.KERNEL_TYPES, ops.KERNELS)
+        self.assertEqual(pages.CLAY_MODES, tuple(v for _, v in viewtools.CLAY))
+        doc = pages.decode(json.dumps({"view": {"kernel": "nope", "clay": "clay", "scale": 0}}))
+        self.assertEqual(doc, {"view": {"clay": "clay"}})
 
     def test_bad_values_are_refused(self):
         with self.assertRaises(Exception):
