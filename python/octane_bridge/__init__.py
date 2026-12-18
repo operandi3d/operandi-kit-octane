@@ -130,9 +130,35 @@ def _start_link():
     _live = Live(_Scene(), follow=False)
 
 
+_host_beat = None
+
+
+def _beat_host():
+    """Tells a headless Octane that Operandi still runs (octane_app.beat_host),
+    until Operandi quits (a daemon thread). Must never raise."""
+    import time
+    from . import exchange, octane_app
+    while True:
+        try:
+            root = _live.exchange.root if _live is not None else exchange.default_dir()
+            octane_app.beat_host(root)
+        except Exception:
+            pass
+        time.sleep(octane_app.HOST_EVERY)
+
+
+def _start_host_beat():
+    global _host_beat
+    import threading
+    if _host_beat is None or not _host_beat.is_alive():
+        _host_beat = threading.Thread(target=_beat_host, name="octane-kit-host", daemon=True)
+        _host_beat.start()
+
+
 def start(kit):
     global _kit, _idle_timer
     _kit = kit
+    _start_host_beat()
     try:
         _octane_program()       # the Octane Program of the last session
     except Exception:

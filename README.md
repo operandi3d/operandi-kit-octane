@@ -69,7 +69,10 @@ before / after split is on, the service writes a PNG as before (service
 starts Octane Standalone with the kit's own `OperandiLiveBridge_start.lua`, so
 the service runs without the Script menu, headless by default (the render
 view shows the picture); Start Octane With Window opens Octane's own
-window too, and Quit Octane ends a headless one. An Octane already
+window too, and Quit Octane ends a headless one. A headless Octane also
+quits by itself about a minute after Operandi is closed (the kit writes
+`host` into the bridge folder every 10 s; an Octane with a window stays
+open). An Octane already
 running without the service can't be reached: the question then names
 Script > OperandiLiveBridge_start. The newest Octane in the usual places is used, or
 the panel's Octane Program. The kit declares this under `[permissions]
