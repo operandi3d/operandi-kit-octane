@@ -30,6 +30,13 @@ class PagesTest(unittest.TestCase):
                 self.assertIn(key, args)
                 self.assertEqual((fields[key]["kind"], fields[key]["default"]), (kind, default), key)
 
+    def test_max_samples_goes_to_the_kernel(self):
+        # the Kernel page's Max Samples, kept with the scene like its other values
+        op = pages.node_ops({"kernel": {"maxSamples": 500}})["Kernel"]
+        self.assertEqual(op["pins"]["maxsamples"], 500)
+        self.assertIn("Kernel", pages.changed_nodes({"kernel": {"maxSamples": 500}}))
+        self.assertEqual(pages.defaults()["kernel"]["maxSamples"], 2048)
+
     def test_the_passes_page(self):
         self.assertEqual(pages.parse("passes", {"layerOn": "true", "layerId": "3",
                                                 "layerMode": "2", "cryptoBins": "8"}),
@@ -104,7 +111,7 @@ class PagesTest(unittest.TestCase):
         self.assertNotIn("pathTermPower", ops["Kernel"]["pins"])
         self.assertNotIn("GI_mode", ops["Kernel"]["pins"])
         # Apply sends the whole panel: a sparse field left at its default isn't kept
-        kept = pages.keep("kernel", {}, pages.parse("kernel", {"pathTermPower": "0.3", "giMode": "diffuse",
+        kept = pages.keep("kernel", {}, pages.parse("kernel", {"pathTermPower": "0.3", "giMode": "ambient occlusion",
                                                                 "coherentRatio": "0.5"}))
         self.assertEqual(kept, {"coherentRatio": 0.5})
         self.assertEqual(pages.keep("kernel", {"coherentRatio": 0.5}, {"coherentRatio": 0.0}),
@@ -113,6 +120,29 @@ class PagesTest(unittest.TestCase):
         # once sent, a reset sends its default
         ops = pages.node_ops({}, seen={"coherentRatio"})
         self.assertEqual(ops["Kernel"]["pins"]["coherentRatio"], 0.0)
+
+    def test_every_kernel_pin_has_a_field(self):
+        # every value pin of Standalone's kernels (Octane 2027.1) is on the page;
+        # aoTexture is a texture input (a node), not a value
+        pins = {p for f in pages.FIELDS["kernel"] if f[5] for p in f[5].split("|")}
+        for kernel, kpins in pages.KERNEL_PINS.items():
+            self.assertEqual(sorted(kpins - pins - {"aoTexture"}), [], kernel)
+
+    def test_light_ids_go_as_octanes_mask(self):
+        self.assertEqual(pages.parse("kernel", {"lightIds": "E, sun 3-5 1"}), {"lightIds": "s e 1 3 4 5"})
+        with self.assertRaises(ValueError):
+            pages.parse("kernel", {"lightIds": "21"})
+        pins = pages.node_ops({"kernel": {"lightIds": "s e 1 3-5", "lightLinkInvert": "20"}})["Kernel"]["pins"]
+        self.assertEqual(pins["globalLightIdMask"], 1 + 2 + 4 + 16 + 32 + 64)
+        self.assertEqual(pins["lightPassMask"], 1 << 21)
+        # not sent until set: a kernel keeps its own
+        self.assertNotIn("globalLightIdMask", pages.node_ops({"kernel": {"diffuseDepth": 4}})["Kernel"]["pins"])
+
+    def test_toon_ambient_and_new_info_channels(self):
+        pins = pages.node_ops({"kernel": {"toonAmbient": 0.25, "infoType": 26}})["Kernel"]["pins"]
+        self.assertEqual(pins["toonShadowAmbient"], [0.25, 0.25, 0.25])
+        self.assertEqual(pins["type"], 28)      # Metalness
+        self.assertEqual(pages.pin_value("infoType", 7), 7)
 
     def test_choices_send_octanes_own_numbers(self):
         vals = pages.parse("kernel", {"giMode": "ambient occlusion", "adaptiveGroup": "4x4"})
@@ -231,6 +261,33 @@ class SettingsCommandTest(unittest.TestCase):
                                      {"check": False, "panel": "kit.octane_bridge.kernel"})])
         self.assertEqual(self.panel[("octane_bridge.kernel", "diffuseDepth")], 8)
 
+    def test_kernel_clay_and_preview_size_are_kept_with_the_scene(self):
+        kit = self.kit
+        kit._clay = "normal"
+        kit.kernel("directlighting")
+        kit.clay("clay")
+        kit.scale("-1920")
+        with open(os.path.join(kit._live.exchange.root, "settings.json")) as f:
+            self.assertEqual(json.load(f)["view"],
+                             {"kernel": "directlighting", "clay": "clay", "scale": -1920.0})
+        # a new session (a reopened scene) gets them back
+        root = kit._live.exchange.root
+        kit._live = Live(None, Exchange(root))
+        kit._settings = None
+        kit._clay = "normal"
+        kit._load_settings(kit._live)
+        self.assertEqual((kit._live.sync.kernel, kit._live.sync.scale, kit._clay),
+                         ("directlighting", -1920.0, "clay"))
+        self.assertIn({"op": "clay", "mode": "clay"}, self.sent())
+        kit._clay = "normal"
+
+    def test_the_stored_view_is_checked(self):
+        from octane_bridge import ops
+        self.assertEqual(pages.KERNEL_TYPES, ops.KERNELS)
+        self.assertEqual(pages.CLAY_MODES, tuple(v for _, v in viewtools.CLAY))
+        doc = pages.decode(json.dumps({"view": {"kernel": "nope", "clay": "clay", "scale": 0}}))
+        self.assertEqual(doc, {"view": {"clay": "clay"}})
+
     def test_bad_values_are_refused(self):
         with self.assertRaises(Exception):
             self.kit.settings("kernel", "apply", diffuseDepth="deep")
@@ -260,7 +317,7 @@ class DisplayTest(unittest.TestCase):
             os.makedirs(os.path.join(root, "out"))
             with open(os.path.join(root, "out", "frame.png"), "wb") as f:
                 f.write(b"octane frame")
-            shown = os.path.join(root, "ui", "frame.png")
+            shown = os.path.join(root, "ui", "frame.bmp")
             status = {"frameGen": 5, "width": 1920, "height": 1080}
             self.assertFalse(viewtools.frame_current(status, False, True, 5))   # live off
             self.assertFalse(viewtools.frame_current(status, True, False, 5))   # no service
@@ -269,14 +326,30 @@ class DisplayTest(unittest.TestCase):
             self.assertTrue(viewtools.write_display(root, False, status))
             with open(shown, "rb") as f:
                 idle = f.read()
-            self.assertEqual(idle[:8], b"\x89PNG\r\n\x1a\n")
-            self.assertEqual(struct.unpack(">II", idle[16:24]), (960, 540))
+            self.assertEqual(idle[:2], b"BM")
+            self.assertEqual(struct.unpack("<ii", idle[18:26]), (960, 540))
             self.assertEqual(viewtools.png_pixel(shown, 0.1, 0.1), (0, 0, 0))
             self.assertGreater(viewtools.png_pixel(shown, 0.5, 0.5)[0], 128)   # the triangle
             self.assertFalse(viewtools.write_display(root, False, status))      # unchanged
+            # an older service's PNG is turned into a BMP for the view
+            with open(os.path.join(root, "out", "frame.png"), "wb") as f:
+                f.write(viewtools.idle_png(64, 36))
+            self.assertTrue(viewtools.write_display(root, True, status))
+            self.assertEqual(viewtools.png_pixel(shown, 0.1, 0.1), (0, 0, 0))
+            self.assertGreater(viewtools.png_pixel(shown, 0.5, 0.5)[0], 128)
+            self.assertFalse(viewtools.write_display(root, True, status))
+            # the service's BMP is shown as it is, and wins once it is newer
+            frame = viewtools.bmp(2, 1, bytes([10, 20, 30, 255, 40, 50, 60, 255]))
+            bmp_src = os.path.join(root, "out", "frame.bmp")
+            with open(bmp_src, "wb") as f:
+                f.write(frame)
+            later = os.path.getmtime(os.path.join(root, "out", "frame.png")) + 5
+            os.utime(bmp_src, (later, later))
             self.assertTrue(viewtools.write_display(root, True, status))
             with open(shown, "rb") as f:
-                self.assertEqual(f.read(), b"octane frame")
+                self.assertEqual(f.read(), frame)
+            self.assertTrue(os.path.samefile(shown, bmp_src))     # linked, not copied
+            self.assertEqual(viewtools.png_pixel(shown, 0.9, 0.5), (40, 50, 60))
             self.assertFalse(viewtools.write_display(root, True, status))
 
     def test_turning_the_link_off_shows_idle(self):
@@ -289,7 +362,7 @@ class DisplayTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 kit._live = Live(None, Exchange(tmp))
                 kit.stop()
-                self.assertEqual(viewtools.png_pixel(os.path.join(tmp, "ui", "frame.png"), 0.1, 0.1), (0, 0, 0))
+                self.assertEqual(viewtools.png_pixel(os.path.join(tmp, "ui", "frame.bmp"), 0.1, 0.1), (0, 0, 0))
         finally:
             kit._live = None
             if old is None:

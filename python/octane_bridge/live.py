@@ -97,6 +97,8 @@ def merge_transforms(full, moves):
         snap["camera"] = moves["camera"]
     if "lights" in moves and "lights" in full:
         snap["lights"] = moves["lights"]
+    if "locators" in moves:
+        snap["locators"] = moves["locators"]
     by_id = {m["id"]: m for m in moves.get("meshes") or []}
     meshes = []
     for m in full.get("meshes") or []:
@@ -176,6 +178,10 @@ class Live:
         self.picker = Picker()
         # Instancer copies' matrices, read again only when they changed
         self.scatter_rows = ScatterRows()
+        # The service instance ("boot" in status.json) the scene went to:
+        # a new one (Octane started or restarted after the scene was sent,
+        # as on Windows with a headless start) gets everything again
+        self.boot = None
 
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
@@ -249,6 +255,13 @@ class Live:
         if not ex.service_alive():
             self.note = "Octane isn't listening: in Octane, Script > OperandiLiveBridge_start"
             return None
+        boot = (ex.status() or {}).get("boot")
+        if boot is not None and boot != self.boot:
+            known, self.boot = self.boot, boot
+            if known is not None or ex.sent_at:
+                # the scene went to another Octane, or to none: send it all
+                self.note = "live"
+                return self.resend()
         waiting = not ex.acknowledged() and time.time() - ex.sent_at < ACK_TIMEOUT
         if waiting and ex.sent_at:
             self.note = "Octane is working on the last change"
@@ -276,6 +289,13 @@ class Live:
             self.batches += 1
         return gen
 
+    def blurs(self):
+        """Whether Octane blurs what moves: the kit's motion blur, or
+        Animation Live, whose animators Octane blurs with its own shutter
+        (Leo, 2026-12-15: a keyed cube blurred, a mesh with velocities
+        didn't, the speeds went only with the kit's motion blur)."""
+        return bool(self.blur) or bool(self.anim_live)
+
     def animated_ops(self, snap):
         """The batch while Octane animates: only the time (and the view's
         camera) while the scene is as it was sampled; else the changes,
@@ -296,6 +316,9 @@ class Live:
             out = self.sync.collect_view(self.prepare(snap))
             if t != self.last_time:
                 out.append({"op": "time", "t": t})
+                vel = animation.velocity_op(self.baked.get("anim"), t) if self.blurs() else None
+                if vel:
+                    out.append(vel)
                 self.last_time = t
             return out
         if self.baked is not None:
@@ -324,14 +347,17 @@ class Live:
                                       camera="none" if self.follow else "varying")
         self.bakes += 1
         key = animation.frame_key(t, fps)
-        self.baked = {"sigs": sigs if self.anim_live else {key: sig}, "t": t}
+        self.baked = {"sigs": sigs if self.anim_live else {key: sig}, "t": t, "anim": anim}
         if self.anim_live:
             # the current time is sampled too: no new sample for it
             self.baked["sigs"][key] = sig
         out = self.keyed_vis(anim, snap)
         if not animation.is_animated(anim):
             return out
-        return out + [{"op": "animate", "file": animation.write(self.exchange, anim), "t": t}]
+        out.append({"op": "animate", "file": animation.write(self.exchange, anim), "t": t})
+        # deformation blur: the speeds of the bending meshes at t
+        vel = animation.velocity_op(anim, t) if self.blurs() else None
+        return out + ([vel] if vel else [])
 
     def keyed_vis(self, anim, snap):
         """Gives the meshes whose visibility `anim` keys their switches in
@@ -343,8 +369,14 @@ class Live:
         return self.sync.collect(self.prepare(snap))
 
     def resend(self):
-        """Everything again (another Octane project, a restarted service)."""
+        """Everything again (another Octane project, a restarted service),
+        the animators too: a fresh Octane has none of Animation Live's
+        keys, so the samples are made again on the next tick."""
         self.sync.forget()
+        self.baked = None
+        self.bakes = 0
+        if self.exchange.service_alive():
+            self.boot = (self.exchange.status() or {}).get("boot")
         return self.sync.push(self.full_snapshot())
 
     def send(self, op):

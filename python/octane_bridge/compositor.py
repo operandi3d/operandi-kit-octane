@@ -36,8 +36,11 @@ KINDS = (
     ("hue", "Hue", "ADJUST_HUE", "hue", "Colour"),
     ("lightmixer", "Light Mixer", "BLEND_LIGHT_MIXER", None, "Layers"),
     ("solid", "Solid Colour", "BLEND_SOLID_COLOR", None, "Layers"),
-    ("image", "Image", "BLEND_IMAGE", None, "Layers"),
+    # a texture layer: the image placed, moved, scaled and turned (comp_image)
+    ("image", "Image", "BLEND_TEXTURE", None, "Layers"),
     ("cryptomatte", "Cryptomatte Matte", "BLEND_CRYPTOMATTE_MASK", None, "Layers"),
+    # another comp as one layer (Leo, 2026-12-15): Octane's layer group
+    ("comp", "Pre-comp", "BLEND_LAYERS", None, "Layers"),
     ("whitebalance", "White Balance", "ADJUST_WHITE_BALANCE", None, "Colour"),
     ("gamma", "Gamma", "APPLY_GAMMA_CURVE", None, "Colour"),
     ("response", "Camera Response Curve", "APPLY_CAMERA_RESPONSE_CURVE", None, "Colour"),
@@ -67,7 +70,7 @@ CATEGORIES = tuple(dict.fromkeys(k[4] for k in KINDS))
 # Kinds that blend over the layers below (they have a mode and opacity);
 # the others change everything below them (adjustment layers), or only
 # their own layer when they are one of its effects.
-SOURCES = ("pass", "lightmixer", "solid", "image", "cryptomatte")
+SOURCES = ("pass", "lightmixer", "solid", "image", "cryptomatte", "comp")
 # Octane's blend modes (the Blending Settings node's blendMode enum, from
 # qkLiveBridge's comp schema, Octane 2027.1): (label, value). Physical and
 # non-spectral ones first, then the SDR-only modes After Effects users know.
@@ -120,6 +123,43 @@ def new_layer(comp, kind="pass", pass_name="Beauty", blend="Normal",
     return at
 
 
+def new_precomp(comps, comp, inner, at=None):
+    """`inner` (a comp of `comps`) as a layer of `comp`; returns its index.
+    A comp can't hold itself, nor a comp that holds it."""
+    if inner["id"] == comp["id"] or uses(comps, inner, comp["id"]):
+        raise ValueError("%s can't go into %s: it would hold itself" % (inner["name"], comp["name"]))
+    at = new_layer(comp, "comp", inner["name"], at=at)
+    comp["layers"][at]["comp"] = inner["id"]
+    return at
+
+
+def uses(comps, comp, other_id, seen=None):
+    """Whether `comp` holds the comp `other_id`, through pre-comps too."""
+    seen = set() if seen is None else seen
+    if comp["id"] in seen:
+        return False
+    seen.add(comp["id"])
+    by_id = {c["id"]: c for c in comps}
+    for layer in comp["layers"]:
+        if layer.get("kind") != "comp":
+            continue
+        if layer.get("comp") == other_id:
+            return True
+        inner = by_id.get(layer.get("comp"))
+        if inner is not None and uses(comps, inner, other_id, seen):
+            return True
+    return False
+
+
+def rename_comp(comps, comp, name):
+    """A new name, on the pre-comp layers that show it too."""
+    comp["name"] = name
+    for c in comps:
+        for layer in c["layers"]:
+            if layer.get("kind") == "comp" and layer.get("comp") == comp["id"]:
+                layer["pass"] = name
+
+
 def update_layer(layer, **values):
     for key in ("kind", "pass", "blend", "opacity", "amount", "on", "file"):
         if values.get(key) is None:
@@ -138,7 +178,10 @@ def update_layer(layer, **values):
         elif key == "on":
             v = bool(v)
         elif key == "file":
-            v = str(v)
+            from . import comp_image
+            v = os.path.expanduser(str(v).strip())
+            # the image's own size places it pixel for pixel (comp_image)
+            layer["size"] = comp_image.image_size(v)
         layer[key] = v
 
 
@@ -271,6 +314,8 @@ def layer_text(i, layer, detail=True):
         text = "%d %s, %s %d%%" % (i + 1, layer["pass"], layer["blend"], round(layer["opacity"] * 100))
     elif layer["kind"] in SOURCES:
         what = os.path.basename(layer.get("file", "")) if layer["kind"] == "image" else label
+        if layer["kind"] == "comp":
+            what = "%s %s" % (label, layer.get("pass", ""))
         text = "%d %s, %s %d%%" % (i + 1, what or label, layer.get("blend", "Normal"),
                                    round(layer.get("opacity", 1.0) * 100))
     elif _kind(layer["kind"])[3]:
@@ -327,32 +372,52 @@ def comps_op(comps, passes, masks_folder=None, size=(1920, 1080)):
     (Octane's list, out/aovs.json); one Octane doesn't have is left out
     and named in the second value. Masks drawn as shapes are written to
     masks_folder at the render size."""
-    from . import comp_masks
     out, missing = [], []
     for c in comps:
-        elems, kept = [], []
-        for layer in c["layers"]:
-            e = _element(layer, passes, missing)
-            if e is None:
-                continue
-            fx = [x for x in (_element(f, passes, missing) for f in layer.get("effects") or ()) if x]
-            if masks_folder and layer.get("masks"):
-                m = comp_masks.mask_element(layer, masks_folder, size)
-                if m is not None and "blend" not in e:
-                    e["_adjmask"] = [m]          # comp_masks.wrap_adjusted
-                elif m is not None:
-                    fx = [m] + fx
-            if fx:
-                e["children"] = fx
-            elems.append(e)
-            kept.append(layer)
-        comp_masks.track_mattes(elems, kept)
-        elems = comp_masks.wrap_adjusted(elems)
+        elems = _comp_elements(c, comps, passes, missing, (masks_folder, size), ())
         out.append({"id": c["id"], "name": c["name"], "on": c.get("on", True), "layers": elems})
     return {"op": "comps", "comps": out}, missing
 
 
-def _element(layer, passes, missing):
+def _comp_elements(c, comps, passes, missing, masks, inside):
+    """A comp's layers as the service's elements, bottom first; a pre-comp
+    layer is a layer group of its comp's elements (`inside`: the comps
+    being built around this one, which it can't hold)."""
+    from . import comp_masks
+    masks_folder, size = masks
+    elems, kept = [], []
+    for layer in c["layers"]:
+        e = _element(layer, passes, missing, size)
+        if e is None:
+            continue
+        group = layer["kind"] == "comp"
+        if group:
+            inner = next((x for x in comps if x["id"] == layer.get("comp")), None)
+            if inner is None or inner["id"] in inside + (c["id"],):
+                missing.append("comp %s" % layer.get("pass", "?"))
+                continue
+            kids = _comp_elements(inner, comps, passes, missing, masks, inside + (c["id"],))
+            e["children"] = [comp_masks.renamed(x, "@" + layer["id"]) for x in kids]
+        fx = [x for x in (_element(f, passes, missing) for f in layer.get("effects") or ()) if x]
+        if masks_folder and layer.get("masks"):
+            m = comp_masks.mask_element(layer, masks_folder, size)
+            if m is not None and "blend" not in e:
+                e["_adjmask"] = [m]          # comp_masks.wrap_adjusted
+            elif m is not None:
+                fx = [m] + fx
+        if group:
+            # over the group's own layers: effects, then its masks cut all
+            e["children"] += [x for x in fx if x["id"] != layer["id"] + "#mask"] + \
+                [x for x in fx if x["id"] == layer["id"] + "#mask"]
+        elif fx:
+            e["children"] = fx
+        elems.append(e)
+        kept.append(layer)
+    comp_masks.track_mattes(elems, kept)
+    return comp_masks.wrap_adjusted(elems)
+
+
+def _element(layer, passes, missing, frame_size=None):
     kind = _kind(layer["kind"])
     e = {"id": layer["id"], "name": layer_text(0, layer, detail=False)[2:], "nt": P + kind[2],
          "on": layer.get("on", True), "pins": dict(layer.get("pins") or {})}
@@ -363,7 +428,15 @@ def _element(layer, passes, missing):
             return None
         e["pins"]["input"] = pid
     if layer["kind"] == "image":
-        e["file"] = layer.get("file", "")
+        from . import comp_image
+        e["imageFile"] = layer.get("file", "")
+        e["uvMatrix"] = comp_image.uv_matrix(layer, frame_size or (1920, 1080), layer.get("size"))
+    if layer["kind"] == "cryptomatte":
+        # the type always goes along: the service turns on the Cryptomatte
+        # pass a comp reads by it (a layer with nothing picked yet left it
+        # off, and Show Cryptomatte Pass stayed on Beauty)
+        from . import comp_masks
+        e["pins"]["cryptomatteType"] = comp_masks.crypto_type(layer)
     if layer["kind"] in SOURCES:
         e["blendName"] = layer.get("blend", "Normal")
         # Octane's own number: the service's name lookup found no constants
@@ -411,11 +484,14 @@ class Store:
 
     def load(self, camera):
         """The scene's comps: an empty scene has none (Leo, 2026-12-11:
-        a new scene showed comps of earlier sessions). The file is read
-        only without a scene to ask."""
+        a new scene showed comps of earlier sessions), nor one without a
+        render camera (2026-12-15). The file is read only outside Operandi
+        (no tags to ask)."""
         text = self.text(camera)
         if text is not None:
             return decode(text)
+        if self.tag_get is not None:
+            return []
         try:
             with open(self.path) as f:
                 return decode(f.read())

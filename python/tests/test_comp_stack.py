@@ -83,5 +83,49 @@ class StackTest(unittest.TestCase):
                          {"start": 0, "end": 100, "now": 25})
 
 
+class ToolBarTest(unittest.TestCase):
+    def test_the_bar_under_the_layers_has_its_icons_and_row_tools(self):
+        from octane_bridge import comp_stack as cs
+        tools = cs.tools()
+        self.assertEqual([t["action"] for t in tools],
+                         ["newcomp", "showcomp", "grapheditor", "duplicate", "delete"])
+        for t in tools:
+            self.assertTrue(os.path.isfile(t["icon"]), t["icon"])
+        self.assertEqual([t["action"] for t in tools if t["row"]], ["duplicate", "delete"])
+        self.assertEqual(cs.build([], 0, None, set(), None)["tools"], tools)
+
+
+class MenuBesideTest(unittest.TestCase):
+    def test_a_mask_menu_leaves_out_what_its_row_shows(self):
+        from octane_bridge import comp_menu
+        layer = {"id": "c1l1", "kind": "pass", "pass": "Beauty", "layers": []}
+        mask = comp_masks.new_mask(layer, "ellipse", box="0.2 0.2 0.8 0.8")
+        menu = comp_stack._menu_beside(comp_menu.mask_menu(mask), mask,
+                                       {"on": True, "name": "", "mode": "Add", "opacity": 100})
+        keys = [e["field"]["key"] for e in menu if "field" in e]
+        self.assertEqual(keys, ["invert"])
+        self.assertIn("Delete Mask", [e.get("label") for e in menu])
+        self.assertFalse(menu[0].get("separator"))
+
+
+
+class AnimatedBoxTest(unittest.TestCase):
+    def test_a_drawn_masks_sides_are_values_with_stopwatches_and_follow_keys(self):
+        from octane_bridge import comp_menu, comp_time
+        layer = {"id": "c1l1", "kind": "pass", "pass": "Beauty"}
+        comps_ = [{"id": "c1", "name": "Comp 1", "layers": [layer]}]
+        mask = comp_masks.new_mask(layer, "rect", box="0.1 0.2 0.5 0.6")
+        keys = [f["key"] for f in comp_menu.property_fields(mask)]
+        for k in comp_time.BOX_KEYS:
+            self.assertIn(k, keys)
+        comp_stack.set_value(comps_, mask["id"], "boxRight", 80)
+        self.assertAlmostEqual(mask["box"][2], 0.8)
+        mask["keys"] = ["boxLeft"]
+        later = comp_time.at_time(comps_, 10, {comp_time.channel(mask["id"], "boxLeft"): 0.3})
+        self.assertAlmostEqual(later[0]["layers"][0]["masks"][0]["box"][0], 0.3)
+        self.assertAlmostEqual(comp_time.get(mask, "boxTop"), 0.2)
+
+
+
 if __name__ == "__main__":
     unittest.main()

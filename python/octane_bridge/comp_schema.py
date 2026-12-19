@@ -73,6 +73,8 @@ PINS = {
     "APPLY_GAMMA_CURVE": [_pin("gamma", "Gamma", F, 1.0, 0.01, 100.0)],
     "APPLY_IMAGER_AND_POST_PROCESSING": [_pin("applyTonemapping", "Convert for SDR display", B, True)],
     "BLEND_CRYPTOMATTE_MASK": [_pin("cryptomatteType", "Type", E, 2001, choices=_CRYPTO_TYPES)],
+    "BLEND_LAYERS": [],      # a pre-comp: a layer group
+    "BLEND_TEXTURE": [],     # an image layer (comp_image): its placement is the kit's
     "BLEND_IMAGE": [_pin("premultiplied_alpha", "Premultiplied alpha", B, True)],
     "BLEND_LIGHT_MIXER": _light_mixer(),
     "BLEND_RENDER_AOV": [],

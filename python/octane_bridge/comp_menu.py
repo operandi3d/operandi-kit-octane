@@ -119,6 +119,8 @@ def layer_menu(layer, rendered):
         out.append(_field("mode", "Mode", "choice", layer.get("blend", "Normal"), layer,
                           choices=compositor.blend_names()))
     out += pin_fields(layer)
+    if layer["kind"] == "image":
+        out += image_fields(layer)
     if comp_masks.is_crypto(layer):
         out += _crypto_fields(layer)
     if layer.get("matte"):
@@ -139,6 +141,34 @@ def layer_menu(layer, rendered):
     return out
 
 
+# The scene's locators (id, name), from the last snapshot: what a layer can
+# follow (comp_image.follow). Set before the stack file is written.
+LOCATORS = []
+NO_FOLLOW = "None"
+
+
+def locator_id(name):
+    """A locator's id by its name in the Follow Item list; None for None."""
+    if name in (None, "", NO_FOLLOW):
+        return None
+    return next((i for i, n in LOCATORS if n == name or i == str(name)), None)
+
+
+def image_fields(layer):
+    """An image layer's file and placement (comp_image), the placement
+    with stopwatches."""
+    from . import comp_image
+    p = comp_image.placement(layer)
+    return [_field("file", "File", "label", layer.get("file", ""), layer),
+            _number("posX", "Position X", round(p["posX"], 2), layer, None, None, "%", 1),
+            _number("posY", "Position Y", round(p["posY"], 2), layer, None, None, "%", 1),
+            _number("scale", "Scale", round(p["scale"], 2), layer, 0, None, "%", 1),
+            _number("rotation", "Rotation", round(p["rotation"], 2), layer, None, None, "°", 1),
+            _field("follow", "Follow Item", "choice",
+                   dict(LOCATORS).get(str(layer.get("follow")), NO_FOLLOW), layer,
+                   choices=[NO_FOLLOW] + [n for _, n in LOCATORS])]
+
+
 def effect_menu(effect):
     return ([_field("on", "On", "check", bool(effect.get("on", True)), effect)] + pin_fields(effect)
             + [{"separator": True}, {"label": "Remove Effect", "action": "delete"}])
@@ -152,6 +182,10 @@ def mask_menu(mask):
            _number("opacity", "Opacity", round(mask.get("opacity", 1.0) * 100.0, 1), mask, 0, 100, "%", 0),
            _number("feather", "Feather", mask.get("feather", 0.0), mask, 0, 500, " px", 1),
            _number("expand", "Expand", mask.get("expand", 0.0), mask, -500, 500, " px", 1)]
+    if mask["src"] in ("rect", "ellipse"):
+        box = mask.get("box") or [0.0, 0.0, 1.0, 1.0]
+        for i, (key, label) in enumerate(zip(comp_time.BOX_KEYS, ("Left", "Top", "Right", "Bottom"))):
+            out.append(_number(key, label, round(float(box[i]) * 100.0, 2), mask, 0, 100, "%", 1))
     if mask["src"] == "crypto":
         out.append(_field("type", "Cryptomatte", "choice", mask.get("type", "material").title(), mask,
                           choices=[t.title() for t in sorted(comp_masks.CRYPTO_TYPES)]))
@@ -176,7 +210,7 @@ def tab_menu(comp):
             {"label": "Delete Comp", "action": "deletecomp"}]
 
 
-def stack_menu(rendered):
+def stack_menu(rendered, precomps=()):
     """The stack's own menu (right-click on its empty space)."""
     adjust = []
     for cat in compositor.CATEGORIES:
@@ -186,7 +220,11 @@ def stack_menu(rendered):
                                                    for k in kinds]})
     layers = [pass_menu("add", "Render Pass", rendered)]
     layers += [{"label": k[1], "action": "add", "value": "kind:" + k[0]}
-               for k in compositor.KINDS if k[0] in compositor.SOURCES and k[0] not in ("pass", "image")]
+               for k in compositor.KINDS if k[0] in compositor.SOURCES and k[0] not in ("pass", "image", "comp")]
+    layers.append({"label": "Image…", "action": "imagepanel"})
+    if precomps:
+        layers.append({"label": "Pre-comp", "items": [{"label": c["name"], "action": "add",
+                                                       "value": "comp:" + c["id"]} for c in precomps]})
     return [{"label": "Add Layer", "items": layers},
             {"label": "Add Adjustment Layer", "items": adjust},
             {"separator": True},

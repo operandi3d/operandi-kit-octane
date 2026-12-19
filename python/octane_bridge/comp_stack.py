@@ -15,7 +15,7 @@ import os
 
 import copy
 
-from . import comp_masks, comp_menu, comp_time, compositor
+from . import comp_image, comp_masks, comp_menu, comp_time, compositor
 
 COLUMNS = [
     {"key": "on", "label": "", "kind": "check", "width": 22},
@@ -29,7 +29,23 @@ COLUMNS = [
 NO_MATTE = "None"
 
 
-NO_PRECOMP = "A comp can't go into a comp (pre-comps aren't there yet)"
+NO_PRECOMP = "A comp can't go into itself, nor into a comp it holds"
+
+ICONS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                     "icons")
+
+
+def tools():
+    """The icon bar under the layers (Leo, 2026-12-15: as in AE, the comp's
+    and the layer's commands as icons under the layers). row: acts on the
+    chosen row."""
+    def tool(label, icon, action, row=False):
+        return {"label": label, "icon": os.path.join(ICONS, icon), "action": action, "row": row}
+    return [tool("New Comp", "comp_new.svg", "newcomp"),
+            tool("Show Comp in Render View", "comp_show.svg", "showcomp"),
+            tool("Graph Editor: the comp's keys", "graph.svg", "grapheditor"),
+            tool("Duplicate Layer", "layer_duplicate.svg", "duplicate", row=True),
+            tool("Delete the chosen layer, effect or mask", "delete.svg", "delete", row=True)]
 
 
 def build(comps, index, selected, closed, time, key_frames=None, rendered=(), channel_frames=None,
@@ -47,7 +63,8 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=(), ch
            "tabs": [{"id": c["id"], "label": c["name"], "menu": comp_menu.tab_menu(c)} for c in comps],
            "menu": comp_menu.stack_menu(rendered),
            # the render view's pass row lists the comps too: not droppable
-           "no_drop": {c["name"]: NO_PRECOMP for c in comps},
+           "no_drop": {},
+           "tools": tools(),
            "empty": "No comps yet: right-click here, New Comp."}
     if time:
         out["time"] = time
@@ -55,6 +72,11 @@ def build(comps, index, selected, closed, time, key_frames=None, rendered=(), ch
         return out
     c = comps[max(0, min(len(comps) - 1, index))]
     out["tab"] = c["id"]
+    # another comp dragged in becomes a pre-comp; not one that would hold
+    # this comp (itself, or one that has it inside)
+    out["no_drop"] = {o["name"]: NO_PRECOMP for o in comps
+                      if o["id"] == c["id"] or compositor.uses(comps, o, c["id"])}
+    out["menu"] = comp_menu.stack_menu(rendered, [o for o in comps if o["name"] not in out["no_drop"]])
     layers = c["layers"]
     if not layers:
         out["empty"] = ("Comp %s has no layers: drag a pass here from the render view, "
@@ -106,7 +128,7 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
     row = {"id": layer["id"], "depth": 0, "cells": cells, "selected": layer["id"] == selected,
            "dim": not layer.get("on", True) or layer["id"] in mattes,
            "keys": _keys_of(layer, key_frames, layer["id"] in closed),
-           "menu": comp_menu.layer_menu(layer, rendered)}
+           "menu": _menu_beside(comp_menu.layer_menu(layer, rendered), layer, cells)}
     notes = []
     if comp_masks.is_crypto(layer):
         notes.append(comp_masks.crypto_note(layer))
@@ -126,7 +148,8 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
         cells = {"on": bool(e.get("on", True)), "name": "fx " + compositor.layer_text(0, e, detail=False)[2:]}
         rows.append({"id": e["id"], "depth": 1, "cells": cells, "fixed": True,
                      "selected": e["id"] == selected, "dim": not e.get("on", True),
-                     "keys": key_frames.get(e["id"], []), "menu": comp_menu.effect_menu(e)})
+                     "keys": key_frames.get(e["id"], []),
+                     "menu": _menu_beside(comp_menu.effect_menu(e), e, cells)})
         _child_props(rows, e, layer["id"])
     for m in layer.get("masks") or ():
         cells = {"on": bool(m.get("on", True)), "name": "mask " + comp_masks.describe(m),
@@ -134,9 +157,25 @@ def _layer_rows(layer, layers, names, mattes, selected, closed, time, key_frames
                  "opacity": round(m.get("opacity", 1.0) * 100.0, 1)}
         rows.append({"id": m["id"], "depth": 1, "cells": cells, "fixed": True,
                      "selected": m["id"] == selected, "dim": not m.get("on", True),
-                     "keys": key_frames.get(m["id"], []), "menu": comp_menu.mask_menu(m)})
+                     "keys": key_frames.get(m["id"], []),
+                     "menu": _menu_beside(comp_menu.mask_menu(m), m, cells)})
         _child_props(rows, m, layer["id"])
     return rows
+
+
+def _menu_beside(menu, target, cells):
+    """A row's right-click menu without the values its row already shows,
+    in its cells or as its value rows (Leo, 2026-12-15: the same channels
+    twice); leading and doubled separators go too."""
+    shown = set(cells) | {f["key"] for f in comp_menu.property_fields(target)}
+    out = []
+    for e in menu:
+        if "field" in e and e["field"].get("key") in shown:
+            continue
+        if e.get("separator") and (not out or out[-1].get("separator")):
+            continue
+        out.append(e)
+    return out
 
 
 def _child_props(rows, child, layer_id):
@@ -188,6 +227,19 @@ def set_value(comps, row_id, key, value):
         comp_masks.update_mask(child, type=str(value).lower())
     elif key == "opacity":
         target["opacity"] = max(0.0, min(1.0, float(value) / 100.0))
+    elif key in comp_image.PLACEMENT_KEYS and child is None:
+        comp_time.put(layer, key, float(value))
+    elif key == "follow" and child is None:
+        lid = comp_menu.locator_id(value)
+        if lid is None:
+            layer.pop("follow", None)
+        else:
+            layer["follow"] = lid
+    elif key == "file" and child is None and layer["kind"] == "image":
+        compositor.update_layer(layer, file=value)
+    elif key in comp_time.BOX_KEYS and child is not None:
+        # percent in the stack, a part of the picture in the box
+        comp_time.put(child, key, float(value) / 100.0)
     elif key == "mode" and child is None:
         compositor.update_layer(layer, blend=value)
     elif key == "mode":

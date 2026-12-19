@@ -8,6 +8,7 @@ with `usemtl <pin>`), same naming (first 16 hex digits of the SHA-1 of the
 text), so identical shapes share one file and one mesh node in Octane.
 """
 import hashlib
+import sys
 
 
 def pin_name(tag):
@@ -92,3 +93,18 @@ def to_obj(mesh):
 
 def content_key(text):
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+
+
+def bytes_key(data):
+    return hashlib.sha1(data).hexdigest()[:16]
+
+
+def float_bytes(vectors):
+    """(x, y, z) vectors as little-endian float32, x y z after each other:
+    the points-only file the service reads with string.unpack."""
+    import array
+    import itertools
+    a = array.array("f", itertools.chain.from_iterable(vectors))
+    if sys.byteorder != "little":
+        a.byteswap()
+    return a.tobytes()

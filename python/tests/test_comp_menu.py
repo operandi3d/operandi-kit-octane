@@ -91,7 +91,11 @@ class MenuTest(unittest.TestCase):
     def test_the_stack_file_carries_the_menus(self):
         s = comp_stack.build(comps(), 0, None, set(), TIME, {"c1l2e1": [5]}, ["Beauty"])
         self.assertTrue(s["menu"])
-        self.assertIn("pre-comps", s["no_drop"]["Light Mix"])      # comps don't go into comps
+        self.assertIn("itself", s["no_drop"]["Grade"])     # the shown comp can't go into itself
+        self.assertNotIn("Light Mix", s["no_drop"])         # another one is a pre-comp
+        add = next(e for e in s["menu"] if e.get("label") == "Add Layer")
+        pre = next(e for e in add["items"] if e.get("label") == "Pre-comp")
+        self.assertEqual([e["label"] for e in pre["items"]], ["Light Mix"])
         rows = {r["id"]: r for r in s["rows"]}
         self.assertTrue(rows["c1l2"]["menu"] and rows["c1l2e1"]["menu"] and rows["c1l2m1"]["menu"])
         self.assertEqual(rows["c1l2e1"]["keys"], [5])
@@ -309,6 +313,102 @@ class CryptomatteTest(unittest.TestCase):
         self.assertEqual(c[0]["layers"][0]["matte"], {"layer": matte["id"], "mode": "alpha"})
         cols = {col["key"]: col for col in comp_stack.build(c, 0, None, set(), TIME)["columns"]}
         self.assertTrue(cols["matte"]["whip"])
+
+
+class UndoFollowTest(unittest.TestCase):
+    def test_the_live_tick_reads_the_comps_again_twice_a_second(self):
+        import octane_bridge as ob
+        calls = []
+        old = (ob._load_comps, ob._comps, ob._comp_undo_at[0])
+        try:
+            ob._load_comps = lambda: calls.append(1)
+            ob._comps = []
+            ob._comp_undo_at[0] = 0.0
+            ob._follow_comp_undo(now=10.0)
+            ob._follow_comp_undo(now=10.2)       # too soon
+            ob._follow_comp_undo(now=10.6)
+            self.assertEqual(len(calls), 2)
+            ob._comps = None                      # no comps read yet: nothing
+            ob._follow_comp_undo(now=20.0)
+            self.assertEqual(len(calls), 2)
+        finally:
+            ob._load_comps, ob._comps, ob._comp_undo_at[0] = old
+
+
+class DisplayAfterReloadTest(unittest.TestCase):
+    def test_a_reloaded_kit_shows_the_comp_again_and_names_what_is_shown(self):
+        import tempfile
+        import octane_bridge as ob
+        from octane_bridge import Exchange
+        tmp = tempfile.TemporaryDirectory()
+        sent = []
+
+        class Link:
+            exchange = Exchange(tmp.name)
+
+            def send(self, op):
+                sent.append(op)
+        old = (ob._comp_sent[0], ob._display_restored[0], ob._passes)
+        try:
+            link = Link()
+            ob._passes = lambda _l: ([{"id": 0, "name": "Beauty"}, {"id": 2001, "name": "Crypto"},
+                                      {"id": 10000, "name": "Comp 1"}], 0)
+            ob._display(link, 10000)
+            self.assertEqual(sent, [{"op": "display", "id": 10000}])
+            ob._display_restored[0] = False       # the kit was reloaded
+            ob._comp_sent[0] = None
+            ob._restore_display(link, 0)          # comps not sent yet: waits
+            self.assertEqual(len(sent), 1)
+            ob._comp_sent[0] = "{}"
+            ob._restore_display(link, 0)
+            self.assertEqual(sent[-1], {"op": "display", "id": 10000})
+            ob._restore_display(link, 0)          # once per start
+            self.assertEqual(len(sent), 2)
+            passes, _ = ob._passes(link)
+            self.assertEqual(ob._shown_name(passes, 2001), "Crypto")
+            self.assertIsNone(ob._shown_name(passes, 5))
+        finally:
+            ob._comp_sent[0], ob._display_restored[0], ob._passes = old
+            tmp.cleanup()
+
+
+
+class DrawMaskTest(unittest.TestCase):
+    def test_a_region_drag_draws_a_mask_while_draw_mask_is_on(self):
+        import octane_bridge as ob
+        layer = {"id": "c1l1", "kind": "pass", "pass": "Beauty"}
+        comps_ = [{"id": "c1", "name": "Comp 1", "layers": [layer]}]
+        changed, sent = [], []
+        old = (ob._load_comps, ob._changed, ob._write_view, ob._need_live, dict(ob._comp_view),
+               ob._draw_mask[0])
+
+        class Link:
+            def send(self, op):
+                sent.append(op)
+        try:
+            ob._load_comps = lambda: comps_
+            ob._changed = lambda: changed.append(1)
+            ob._write_view = lambda: None
+            ob._need_live = lambda: Link()
+            ob._comp_view["selected"] = "c1l1"
+            ob.drawMask("true")
+            ob.region("0.1", "0.2", "0.5", "0.6")
+            mask = layer["masks"][0]
+            self.assertEqual((mask["src"], mask["box"]), ("rect", [0.1, 0.2, 0.5, 0.6]))
+            self.assertEqual(ob._comp_view["selected"], mask["id"])
+            ob.region("0.0", "0.0", "1.0", "0.5")      # the chosen mask takes the new box
+            self.assertEqual(len(layer["masks"]), 1)
+            self.assertEqual(mask["box"], [0.0, 0.0, 1.0, 0.5])
+            self.assertEqual(sent, [])                  # no render region meanwhile
+            ob.drawMask("false")
+            ob.region("0.1", "0.1", "0.2", "0.2")
+            self.assertEqual(sent[-1]["op"], "region")
+        finally:
+            (ob._load_comps, ob._changed, ob._write_view, ob._need_live, view,
+             ob._draw_mask[0]) = old
+            ob._comp_view.clear()
+            ob._comp_view.update(view)
+
 
 
 if __name__ == "__main__":

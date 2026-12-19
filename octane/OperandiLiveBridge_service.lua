@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.40"
+SVC.VERSION = "0.8.47"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -34,10 +34,22 @@ local S = {
 
 local function now() return octane.util.getCurrentMillis() end
 
-local function bridgeDir()
-  local sd = octane.file.getSpecialDirectories()
-  return sd.tempDirectory .. "/OperandiLiveBridge"
+-- The bridge folder, the same one the kit picks (exchange.default_dir):
+-- OPERANDI_OCTANE_DIR when set; on Windows %LOCALAPPDATA%\OctaneRender
+-- (Octane's temp folder there is %TEMP%, which the kit doesn't look in);
+-- elsewhere Octane's temp folder (~/Library/Caches/OctaneRender on macOS).
+local function operandiBridgeDir()
+  local getenv = os.getenv or function() return nil end
+  local env = getenv("OPERANDI_OCTANE_DIR")
+  if env and env ~= "" then return env end
+  local temp = octane.file.getSpecialDirectories().tempDirectory
+  local windows = (package and package.config or "/"):sub(1, 1) == "\\" or temp:match("^%a:") ~= nil
+  local appdata = windows and getenv("LOCALAPPDATA")
+  if appdata and appdata ~= "" then return appdata .. "/OctaneRender/OperandiLiveBridge" end
+  return temp .. "/OperandiLiveBridge"
 end
+
+local function bridgeDir() return operandiBridgeDir() end
 
 local DIR = bridgeDir()
 local INBOX, OUT = DIR .. "/inbox", DIR .. "/out"
@@ -47,11 +59,23 @@ local function readFile(p)
   local s = f:read("*a"); f:close(); return s
 end
 
+-- Moves a finished temp file over its target. On Windows rename() fails
+-- when the target exists, so the target is removed first there (a reader may
+-- miss the file for a moment, never see half of it).
+local function replaceFile(t, p)
+  local ok, err = os.rename(t, p)
+  if ok then return ok end
+  os.remove(p)
+  ok, err = os.rename(t, p)
+  if not ok then os.remove(t) end
+  return ok, err
+end
+
 local function writeAtomic(p, s)
   local t = p .. ".tmp"
   local f = io.open(t, "wb"); if not f then return false end
   f:write(s); f:close()
-  return os.rename(t, p)
+  return replaceFile(t, p)
 end
 
 -- One line per operation, flushed at once: after a crash the last line names
@@ -432,9 +456,95 @@ local function applySubd(mesh, path, level)
   pcall(mesh.evaluate, mesh)
 end
 
+-- A points-only file (the kit's objfile.float_bytes): little-endian float32
+-- x y z after each other, as Octane's {x, y, z} list. Unpacked in runs, as
+-- one string.unpack call per value costs most of the time.
+-- An image texture's border mode "Black color" (Octane 2027.1, read in
+-- Octane): an image layer is clear outside the image.
+local IMAGE_BORDER_BLACK = 1
+local UNPACK_RUN = 255   -- vectors per string.unpack call (3 floats each)
+local function readVectors(path)
+  local f = io.open(path, "rb")
+  if not f then error("can't read " .. path) end
+  local data = f:read("a"); f:close()
+  local n = #data // 12
+  local out, pos, i = {}, 1, 0
+  local fmt = "<" .. string.rep("fff", UNPACK_RUN)
+  while i + UNPACK_RUN <= n do
+    local v = table.pack(string.unpack(fmt, data, pos))
+    for k = 0, UNPACK_RUN - 1 do
+      out[i + k + 1] = { v[3 * k + 1], v[3 * k + 2], v[3 * k + 3] }
+    end
+    i, pos = i + UNPACK_RUN, v[v.n]
+  end
+  while i < n do
+    local x, y, z, nxt = string.unpack("<fff", data, pos)
+    i, pos = i + 1, nxt
+    out[i] = { x, y, z }
+  end
+  return out
+end
+
+local SEQUENCE = {}      -- count -> {0, 1, ..., count - 1}, kept: corners stay the same
+local function sequence(n)
+  local s = SEQUENCE[n]
+  if s then return s end
+  s = {}
+  for i = 1, n do s[i] = i - 1 end
+  SEQUENCE = { [n] = s }
+  return s
+end
+
+-- A mesh that only moved its points (a deforming mesh, kit 0.5.1): the
+-- polygons, UVs and materials come from the mesh sent before (op.base),
+-- else from the OBJ of its shape (op.obj); the points (and per-corner
+-- normals) from the points files. A fifth of an OBJ's cost per frame.
+local function pointsMesh(m, op)
+  local base = op.base and find(PFX .. "mesh " .. op.base)
+  if base then
+    for _, a in ipairs(MESH_DATA) do
+      if a ~= "vertices" and a ~= "normals" and a ~= "polyNormalIndices" then
+        local okA, v = pcall(base.getAttribute, base, a)
+        if okA then pcall(m.setAttribute, m, a, v, false) end
+      end
+    end
+    if not op.nrm then
+      for _, a in ipairs({ "normals", "polyNormalIndices" }) do
+        local okA, v = pcall(base.getAttribute, base, a)
+        if okA then pcall(m.setAttribute, m, a, v, false) end
+      end
+    end
+  else
+    loadInline(m, DIR .. "/" .. op.obj)
+  end
+  local verts = readVectors(DIR .. "/" .. op.file)
+  if op.count and #verts ~= op.count then error("points file: " .. #verts .. " points for " .. op.count) end
+  m:setAttribute("vertices", verts, false)
+  if op.nrm then
+    local nrm = readVectors(DIR .. "/" .. op.nrm)
+    m:setAttribute("normals", nrm, false)
+    m:setAttribute("polyNormalIndices", sequence(#nrm), false)
+  end
+  local attrs = attrHeader(DIR .. "/" .. op.obj)
+  if attrs then applyAttrs(m, attrs) end
+  if op.subd and op.subd > 0 then applySubd(m, DIR .. "/" .. op.obj, op.subd) end
+  m:evaluate()
+end
+
 local function meshNode(op)
   local name = PFX .. "mesh " .. op.key
   local m = find(name)
+  if not m and op.obj and op.file and op.file:match("%.pts$") then
+    m = ensure(octane.NT_GEO_MESH, name)
+    local ok, err = pcall(pointsMesh, m, op)
+    if not ok then
+      logError("points-only mesh " .. tostring(op.id) .. ": " .. tostring(err) .. "; its shape as sent first")
+      pcall(loadInline, m, DIR .. "/" .. op.obj)
+    end
+    wireMeshMaterials(m)
+    if op.emitter then WIRE_EMITTER(m, EMITTER_MATERIAL(op.emitter)) end
+    return m
+  end
   if m then
     -- the same cage with another level (the plugin's oc_octaneSubd)
     local okL, cur = pcall(m.getAttribute, m, "subdLevel")
@@ -1601,21 +1711,22 @@ end
 -- Octane makes, with its output type and its input pins (name, label, pin
 -- type, default node type and value). Read from the running Octane, so the
 -- kit ships no list of Octane's nodes; written to out/node_catalog.json.
-local function plain(v, depth)
-  local t = type(v)
-  if t == "number" or t == "string" or t == "boolean" then return v end
-  if t == "table" and (depth or 0) < 2 then
-    local out = {}
-    for k, x in pairs(v) do
-      local px = plain(x, (depth or 0) + 1)
-      if px ~= nil and (type(k) == "number" or type(k) == "string") then out[k] = px end
-    end
-    return out
-  end
-  return nil
-end
-
 function OPS.nodecatalog(op)
+  -- a pin's default as plain JSON values (nested inside: the main chunk is
+  -- at Lua's limit of 200 locals)
+  local function plain(v, depth)
+    local t = type(v)
+    if t == "number" or t == "string" or t == "boolean" then return v end
+    if t == "table" and (depth or 0) < 2 then
+      local out = {}
+      for k, x in pairs(v) do
+        local px = plain(x, (depth or 0) + 1)
+        if px ~= nil and (type(k) == "number" or type(k) == "string") then out[k] = px end
+      end
+      return out
+    end
+    return nil
+  end
   local ntName, ptName = {}, {}
   for k, v in pairs(octane) do
     if type(k) == "string" and type(v) == "number" then
@@ -3673,13 +3784,24 @@ end
 
 -- Shutter: Octane's animation settings on the render target. 0 = no blur.
 function OPS.motionblur(op)
+  local fresh = not find(PFX .. "Animation")
   local an = find(PFX .. "Animation") or ensure(octane.NT_ANIMATION_SETTINGS, PFX .. "Animation")
-  setPin(an, "shutterTime", op.shutter or 0)
+  connect(renderTarget(), "animation", an)
   if op.fps then
     pcall(function() octane.project.getProjectSettings():setAttribute(octane.A_FRAMES_PER_SECOND, op.fps) end)
   end
-  if op.alignment then setPin(an, "shutterAlignment", op.alignment) end
-  connect(renderTarget(), "animation", an)
+  if op.alignment and fresh then
+    -- Octane renders the first alignment a new node gets as its default
+    -- (after) though the pin shows it, and two values set in one go count
+    -- as the last (kit #35, measured in Octane 2026-12-15): another value
+    -- now, the wanted one once that has reached the render
+    setPin(an, "shutterAlignment", op.alignment == 2 and 3 or 2)
+    S.alignLater = { value = op.alignment, at = now() }
+  elseif op.alignment then
+    S.alignLater = nil
+    setPin(an, "shutterAlignment", op.alignment)
+  end
+  setPin(an, "shutterTime", op.shutter or 0)
 end
 
 -- ---------------------------------------------------------------- self test
@@ -4541,6 +4663,40 @@ function COMP.node(e, used)
       n:setAttribute(octane.A_IMAGE_CHOSEN_LAYER_NAME, e.layerName); n:evaluate()
     end
   end
+  if e.imageFile ~= nil then
+    -- an image layer that moves (kit comp_image.py): the image as colour and
+    -- alpha textures, black (and clear) outside, placed by a UV transform
+    -- from the frame onto the image
+    local f = e.imageFile
+    if f ~= "" and not usableFile(f) then logError("comp image left out (missing or empty): " .. f); f = "" end
+    local fresh = false
+    for _, part in ipairs({ { "cimg ", octane.NT_TEX_IMAGE, "rgbTexture" },
+                            { "calpha ", octane.NT_TEX_ALPHAIMAGE, "alphaTexture" } }) do
+      local tname = PFX .. part[1] .. e.id
+      local t = ensure(part[2], tname)
+      used[tname] = true
+      local okA, cur = pcall(t.getAttribute, t, octane.A_FILENAME)
+      if okA and (cur or "") ~= f then t:setAttribute(octane.A_FILENAME, f); fresh = true end
+      pcall(setPin, t, "borderModeU", IMAGE_BORDER_BLACK)
+      pcall(setPin, t, "borderModeV", IMAGE_BORDER_BLACK)
+      pcall(t.evaluate, t)
+      COMP.link(n, part[3], t)
+    end
+    if e.uvMatrix then
+      local xname = PFX .. "cuv " .. e.id
+      local x = ensure(octane.NT_TRANSFORM_VALUE, xname)
+      used[xname] = true
+      local m = e.uvMatrix
+      local ok = pcall(x.setAttribute, x, octane.A_TRANSFORM,
+                       { { m[1][1], m[1][2], 0, m[1][3] }, { m[2][1], m[2][2], 0, m[2][3] }, { 0, 0, 1, 0 } }, true)
+      if not ok then
+        ok = pcall(x.setAttribute, x, octane.A_TRANSFORM, { m[1], m[2] }, true)
+      end
+      if not ok then logError("comp image " .. tostring(e.name) .. ": its placement wasn't taken") end
+      COMP.link(n, "uvTransform", x)
+    end
+    if fresh then pcall(n.evaluate, n); S.compsRestart = true end
+  end
   if e.texFile ~= nil then
     -- a drawn mask: an image texture over the whole frame (resolution-free,
     -- unlike an image layer, which is placed pixel for pixel)
@@ -4744,7 +4900,7 @@ function thumbStep()
   if pcall(octane.render.setDisplayRenderPassId, id) then
     local tmp = OUT .. "/thumb_tmp.png"
     if octane.render.saveImage3(tmp, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
-      os.rename(tmp, OUT .. "/thumb_" .. id .. ".png")
+      replaceFile(tmp, OUT .. "/thumb_" .. id .. ".png")
       S.thumbInfo[id] = { spp = st.beautySamplesPerPixel, level = st.changeLevel }
     end
   end
@@ -5120,6 +5276,11 @@ function OPS.saveimage(op)
     -- (no change since the last save: nothing to wait for)
     local cur = octane.render.getRenderResultStatistics().changeLevel
     op.level = S.levelBeforeChange and math.min(cur, S.levelBeforeChange) or -1
+    -- 0.8.42: something changed, so the image must be seen rendering again
+    -- before it is saved. A finished image whose resolution then changed
+    -- kept reporting its old, full sample count and the first frame of an
+    -- animation render was saved black (kit issue #37)
+    op.fresh = S.levelBeforeChange == nil
     S.levelBeforeChange = nil
     op.at = now()
     S.pendingSave = op
@@ -5128,14 +5289,45 @@ function OPS.saveimage(op)
   end
 end
 
+-- The changes since the last save, once the image has rendered them to the
+-- end, no longer count: a later save need not wait for them (0.8.42; a level
+-- left from long ago let the first frame of an animation render save black)
+local function settleChanges()
+  if not S.levelBeforeChange then return end
+  local st = octane.render.getRenderResultStatistics()
+  local max = st.beautyMaxSamplesPerPixel or 0
+  if not st.hasPendingUpdates and st.changeLevel > S.levelBeforeChange and max > 0
+      and (st.beautySamplesPerPixel or 0) >= max then
+    S.levelBeforeChange = nil
+  end
+end
+
+-- The wanted shutter alignment of a new Animation node (OPS.motionblur).
+local ALIGN_AFTER_MS = 300
+local function alignLater()
+  local a = S.alignLater
+  if not a or now() - a.at < ALIGN_AFTER_MS then return end
+  S.alignLater = nil
+  local an = find(PFX .. "Animation")
+  if an then setPin(an, "shutterAlignment", a.value) end
+end
+
 local function pendingSave()
   local op = S.pendingSave
-  if not op then return end
+  if not op then
+    -- not in the same step as a batch: its changes haven't reached the image
+    if not S.batchJustIn then settleChanges() end
+    return
+  end
   local st = octane.render.getRenderResultStatistics()
+  local max = st.beautyMaxSamplesPerPixel or 0
+  if st.hasPendingUpdates or (max > 0 and (st.beautySamplesPerPixel or 0) < max) then
+    op.fresh = true
+  end
   if st.hasPendingUpdates then return end
   -- the new state must have reached the image (or nothing changed at all)
   if st.changeLevel <= op.level and now() - op.at < 10000 then return end
-  local max = st.beautyMaxSamplesPerPixel or 0
+  if not op.fresh and now() - op.at < 10000 then return end
   if max > 0 and (st.beautySamplesPerPixel or 0) < max then return end
   S.pendingSave = nil
   doSave(op)
@@ -5201,6 +5393,114 @@ local function renderStats(st)
   }
 end
 
+-- The frame as a BMP: Octane's render buffer (8-bit RGBA, the bottom row
+-- first) written as it is behind a BITMAPV4 header whose channel masks say
+-- that byte order. Measured on an M1 Max, Octane 2027.1: 1 ms at 960 x 540,
+-- 2 ms at 1920 x 1080, 9 ms at 3840 x 2160, where saveImage3's PNG took 80
+-- ms, 260 ms and about 1 s. Needs Octane's ffi module to read the buffer;
+-- returns nil when anything is missing (the PNG path then runs), "black"
+-- for a buffer a first sample hasn't reached yet, else true. A field of
+-- SVC, not a local: the main chunk is at Lua's limit of 200 locals.
+function SVC.saveFrameBmp(st, path)
+  if SVC.ffi == nil then
+    local ok, mod = pcall(require, "ffi")
+    SVC.ffi = ok and mod or false
+  end
+  local ffi = SVC.ffi
+  if not ffi or not octane.render.grabRenderResult then return nil end
+  local ok, results = pcall(octane.render.grabRenderResult)
+  if not ok or type(results) ~= "table" or #results == 0 then return nil end
+  local want = S.displayPass or 0
+  local res
+  for _, r in ipairs(results) do
+    if (r.renderPassId or 0) == want then res = r; break end
+  end
+  res = res or (#results == 1 and want == 0 and results[1]) or nil
+  local img = res and res.image
+  if not img then return nil end
+  local okp, props = pcall(img.getProperties, img)
+  if not okp or props.isHdr or props.bytesPerChannel ~= 1 or props.channelCount ~= 4 then return nil end
+  local w, h = props.size[1], props.size[2]
+  local okr, raw = pcall(img.getRawPixels, img)
+  if not okr or type(raw) ~= "table" or not raw.ptr or raw.length ~= w * h * 4 then return nil end
+  local p = ffi.cast("const uint8_t*", raw.ptr)
+  -- a first sample not yet in the buffer reads as all black: 64 pixels
+  -- spread over the picture tell
+  local lit = false
+  for i = 0, 63 do
+    local at = math.floor(i * (w * h - 1) / 63) * 4
+    if p[at] ~= 0 or p[at + 1] ~= 0 or p[at + 2] ~= 0 then lit = true; break end
+  end
+  if not lit and (S.blackTries or 0) < 8 then
+    S.blackTries = (S.blackTries or 0) + 1
+    return "black"
+  end
+  local head = string.pack("<c2I4I2I2I4", "BM", 122 + raw.length, 0, 0, 122)
+    .. string.pack("<I4i4i4I2I2I4I4i4i4I4I4", 108, w, h, 1, 32, 3, raw.length, 2835, 2835, 0, 0)
+    .. string.pack("<I4I4I4I4I4", 0xFF, 0xFF00, 0xFF0000, 0xFF000000, 0x73524742)
+    .. string.rep("\0", 48)
+  local data = ffi.string(p, raw.length)
+  pcall(SVC.writeShared, data, w, h, OUT .. "/frame.shm")
+  local tmp = path .. ".tmp"
+  local f = io.open(tmp, "wb")
+  if not f then return nil end
+  f:write(head, data)
+  f:close()
+  if not replaceFile(tmp, path) then return nil end
+  S.blackTries = 0
+  return true
+end
+
+-- The frame shared through memory (Operandi's kit view `shared`): out/
+-- frame.shm in Operandi's shared-frame format (its docs/KITS.md, "Shared
+-- frames"): two slots, so the view always reads a finished frame.
+-- Operandi maps the file; here it is written in place with Lua's own io,
+-- which lands in the same pages of the system's file cache Operandi's
+-- mapping shows, so a frame never waits for the disk (the system writes
+-- the latest state back now and then, not every frame). No C calls: an
+-- mmap through Octane's ffi took Octane down twice (2026-12-17).
+SVC.SHM_HEADER, SVC.SHM_SLOT_HEADER = 64, 32
+function SVC.shmOpen(path, capacity)
+  local total = SVC.SHM_HEADER + 2 * (SVC.SHM_SLOT_HEADER + capacity)
+  -- a new file of the full size, renamed over the old one: a reader's
+  -- mapping of the old file keeps its pages (never shortened in place)
+  local tmp = path .. ".new"
+  local f = io.open(tmp, "wb")
+  if not f then return nil end
+  f:write("OPKF", string.pack("<I4I8I4I4I8", 1, 0, 0, 0, capacity), string.rep("\0", 32))
+  f:seek("set", total - 1); f:write("\0"); f:close()
+  if not replaceFile(tmp, path) then os.remove(tmp); return nil end
+  local fh = io.open(path, "r+b")
+  if not fh then return nil end
+  fh:setvbuf("no")
+  return { file = fh, capacity = capacity, seq = 0, slot = 1 }
+end
+
+-- `data`: the frame's RGBA bytes, rows bottom first, as a Lua string.
+function SVC.writeShared(data, w, h, path)
+  local m = SVC.shm
+  if not m or m.capacity < #data then
+    if m then m.file:close() end
+    SVC.shm = SVC.shmOpen(path, #data)
+    m = SVC.shm
+    if not m then return false end
+  end
+  local slot = 1 - m.slot
+  local start = SVC.SHM_HEADER + slot * (SVC.SHM_SLOT_HEADER + m.capacity)
+  local seq = m.seq + 1
+  local f = m.file
+  -- pixels, then the slot's header, then the header names the slot
+  if not (f:seek("set", start + SVC.SHM_SLOT_HEADER) and f:write(data)
+      and f:seek("set", start) and f:write(string.pack("<I4I4I4I4I8", w, h, 1, 0, seq))
+      and f:seek("set", 8) and f:write(string.pack("<I8I4", seq, slot))) then
+    f:close(); SVC.shm = nil
+    return false
+  end
+  f:flush()
+  m.slot, m.seq = slot, seq
+  return true
+end
+
 local function saveFrame()
   local st = octane.render.getRenderResultStatistics()
   local spp = st.beautySamplesPerPixel or 0
@@ -5232,21 +5532,28 @@ local function saveFrame()
   end
   -- the frame is the displayed pass: only when that is the pass Modo shows
   if not ensureDisplay() then return end
+  -- before / after (S.ab) still goes the PNG way: frame_b is Modo's
+  local fast = not S.ab and SVC.saveFrameBmp(st, OUT .. "/frame.bmp")
+  if fast == "black" then return end
   local tmpPath = OUT .. "/frame_tmp.png"
-  if octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
+  if fast or octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
     -- A first sample that has not reached the image buffer yet saves as an
     -- all-black image, which compresses to a tiny PNG. Such a frame is not
     -- shown; the next tick tries again (a scene that really is black gets
     -- through after a few tries).
-    local size = octane.file.getFileSize(tmpPath) or 0
+    local size = fast and 0 or (octane.file.getFileSize(tmpPath) or 0)
     local w = st.size[1]
-    if S.goodSize and S.goodWidth == w and size < S.goodSize * 0.06 and (S.blackTries or 0) < 8 then
+    if fast then
+      -- written and checked for black by saveFrameBmp
+    elseif S.goodSize and S.goodWidth == w and size < S.goodSize * 0.06 and (S.blackTries or 0) < 8 then
       S.blackTries = (S.blackTries or 0) + 1
       return
     end
     S.blackTries = 0
-    if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
-    os.rename(tmpPath, OUT .. "/frame.png")
+    if not fast then
+      if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
+      replaceFile(tmpPath, OUT .. "/frame.png")
+    end
     S.frame = S.frame + 1
     S.lastSave = t
     S.postDirty = nil
@@ -5256,7 +5563,7 @@ local function saveFrame()
     if S.ab and S.ab.id ~= shown and pcall(octane.render.setDisplayRenderPassId, S.ab.id) then
       local tmpB = OUT .. "/frame_b_tmp.png"
       if octane.render.saveImage3(tmpB, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
-        os.rename(tmpB, OUT .. "/frame_b.png")
+        replaceFile(tmpB, OUT .. "/frame_b.png")
       end
       ensureDisplay()
     elseif S.ab and S.ab.id == shown then
@@ -5430,6 +5737,8 @@ local function tick()
   if S.started then step("frame", saveFrame) end
   if not changed then step("gbuffer", saveGbuffer) end
   if not changed and not S.postDirty then step("thumbs", thumbStep) end
+  step("align", alignLater)
+  S.batchJustIn = changed
   step("save", pendingSave)
   if not changed then step("layout", tidy) end
   local t = now()

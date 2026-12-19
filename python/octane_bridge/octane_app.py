@@ -58,12 +58,43 @@ def find_app(configured=""):
     return apps[0]
 
 
+# The Octane Program chosen in the panel, kept in the bridge folder: the
+# panel field starts empty in every session (a Windows user, 2026-12-17).
+PROGRAM_FILE = "octane_program.txt"
+
+
+def saved_program(root):
+    """The Octane Program kept from an earlier session, or ""."""
+    try:
+        with open(os.path.join(root, PROGRAM_FILE), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def save_program(root, path):
+    """Keeps the panel's Octane Program for later sessions ("" forgets it).
+    Must never break the caller."""
+    try:
+        if path:
+            os.makedirs(root, exist_ok=True)
+            with open(os.path.join(root, PROGRAM_FILE), "w", encoding="utf-8") as f:
+                f.write(path)
+        else:
+            os.remove(os.path.join(root, PROGRAM_FILE))
+    except OSError:
+        pass
+
+
 BATCH_SCRIPT = "OperandiBatch.lua"
 
 
 def _is_octane(line):
+    """Whether a process's command line starts with Octane's program: not
+    a grep or an editor that only names its path among its arguments."""
     import re
-    return re.search(r"(\.app/Contents/MacOS/octane|/octane)( |$)", line) is not None
+    m = re.match(r"(/.*?)(\.app/Contents/MacOS/octane|/octane)( |$)", line)
+    return m is not None and " -" not in m.group(1) and " /" not in m.group(1)
 
 
 def running():
@@ -77,10 +108,22 @@ def running():
         except Exception:
             return False
     try:
-        out = subprocess.run(["ps", "-axo", "command"], capture_output=True, text=True, timeout=3).stdout
+        out = subprocess.run(["ps", "-axo", "stat=,command="], capture_output=True, text=True,
+                             timeout=3).stdout
     except Exception:
         return False
-    return any(_is_octane(line) and BATCH_SCRIPT not in line for line in out.splitlines())
+    return any(_alive_octane(line) for line in out.splitlines())
+
+
+def _alive_octane(line):
+    """A `ps -axo stat=,command=` line of a running Octane Standalone: not
+    the batch Octane, not one exiting or a zombie (Z, or E on macOS: an
+    Octane just quit counted as running, and Launch then said it ran
+    without the bridge)."""
+    stat, _, command = line.strip().partition(" ")
+    if stat[:1] in ("Z", "E"):
+        return False
+    return _is_octane(command.strip()) and BATCH_SCRIPT not in command
 
 
 def launch_batch(batch_dir, configured=""):
@@ -186,12 +229,35 @@ def wait_for_service(exchange, since=0, wait=CONNECT_WAIT, poll=1.0,
     return text + (" Octane said: " + tail if tail else "")
 
 
+def _heartbeat(exchange):
+    try:
+        return os.path.getmtime(os.path.join(exchange.out, "heartbeat"))
+    except OSError:
+        return None
+
+
+# Seconds an Octane that was just quit may take to be gone.
+QUIT_GRACE = 2.0
+
+
 def launch(exchange, headless=False, configured=""):
     """Starts Octane with the service. Returns a line for the user. Until
     Octane has answered once it starts with its window, for the sign-in."""
+    alive = running()
     if exchange.service_alive():
-        return "Octane is connected already"
-    if running():
+        # the heartbeat of an Octane that was just quit is still young
+        # while it closes (about 0.7 s): ask again until it is gone or
+        # beats again (once a second while it runs)
+        beat = _heartbeat(exchange)
+        end = time.time() + QUIT_GRACE
+        while alive and time.time() < end and not sys.platform.startswith("win"):
+            time.sleep(0.2)
+            if _heartbeat(exchange) != beat:
+                break
+            alive = running()
+        if alive or sys.platform.startswith("win"):
+            return "Octane is connected already"
+    if alive:
         return "Octane runs without the bridge: start it from Octane's Script menu (OperandiLiveBridge_start)"
     app = find_app(configured)
     script = start_script()

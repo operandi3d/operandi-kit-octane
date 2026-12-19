@@ -52,7 +52,18 @@ Replicators become Octane scatters (the source mesh once, a matrix per
 copy), Mesh Instances share one Octane mesh, and a shader's Visible to
 Camera and Cast Shadows off become an object layer. Mesh stacks,
 deformers and animation are rendered as they evaluate at the current
-frame; subdivision is baked at its render level.
+frame; subdivision is baked at its render level. A mesh that keeps its
+polygons and only moves its points (a deformer, a simulation, sculpting)
+goes over as a binary points file after its first OBJ, about five times
+faster per frame (service 0.8.40).
+
+**The live frame.** The service hands Octane's render buffer to the view
+as a BMP, the bytes as Octane holds them behind a small header: 1 to 2 ms
+a frame at HD and about 10 ms at 4K, where a PNG took 80 ms at 960 x 540
+and about a second at 4K (measured on an M1 Max with Octane 2027.1). It
+needs the `ffi` module of Octane's Lua; without it, and while the
+before / after split is on, the service writes a PNG as before (service
+0.8.46).
 
 **Starting Octane.** Kits > Octane > Start Octane (`octane_bridge.launch`)
 starts Octane Standalone with the kit's own `OperandiLiveBridge_start.lua`, so
@@ -93,7 +104,14 @@ shader drives), light colours and visibility go along: a mesh hidden for
 part of the range stays in Octane behind a visibility switch, and a time
 change then only flips the switch. `octane_bridge.motionblur shutter:0.5
 alignment:center` turns on motion blur; without Animation Live the
-moments around the current frame are sampled for it.
+moments around the current frame are sampled for it. A mesh that bends
+(a deformer, a simulation) blurs too: each sample carries its points'
+speeds, worked out from the next sample, which Octane takes as vertex
+speeds. A mesh with its own speeds blurs with those instead, even when it
+holds still: a MeshOp writes them as a morph map named `velocity`
+(`m.morphs["velocity"] = {point: (vx, vy, vz)}`, metres per second in the
+item's own space). This needs an Operandi whose scene snapshot passes
+`velocities`.
 `octane_bridge.export path:<file.orbx> animation:true` packs an animated
 ORBX of the time range. Sampling reads `operandi.scene_snapshot(time=…)`,
 one snapshot per frame on Operandi's turn, so a long range takes a
@@ -190,7 +208,29 @@ at it, or choose Show Cryptomatte Pass in its menu. An adjustment layer
 takes masks and a track matte too and then works only inside them, as
 in After Effects (Octane composites the layers below it twice). Drag a layer's
 name to restack it, its bar's ends or middle to change its frames, and a
-key to move it. Needs the stack view of Operandi's kit API (PR #1030).
+key to move it. To draw a mask, choose a layer (or a rectangle or ellipse mask) in
+the compositor, press Draw Mask above the render, turn on Region and
+drag a rectangle over the picture: the layer gets a new rectangle mask,
+a chosen mask takes the rectangle as its new box. Press Draw Mask again
+to drag render regions. A rectangle or ellipse mask's Left, Top, Right
+and Bottom are values with stopwatches, so the shape can move and grow
+over time; the Graph Editor icon under the layers shows their keys in
+Operandi's graph editor. Add Layer > Image… adds an image file (PNG, JPEG, EXR, TIFF) at its own
+pixel size; its Position X and Y (percent of the frame from its centre),
+Scale and Rotation are in its menu and its value rows, with stopwatches
+(service 0.8.41: a texture layer with a UV transform). Its Follow Item
+pins it to a locator of the scene: the layer sits where the render camera
+sees the locator, frame by frame, as a 3D tracker does (needs an Operandi
+whose scene snapshot lists locators). A comp can be a layer of another (a pre-comp, Octane's layer group):
+drag it from the render view's pass row into the stack, or Add Layer >
+Pre-comp; it has its own mode, opacity, effects, masks and track matte,
+and a comp never goes into itself. The icons under the layers make a new comp, show the
+comp in the render view, open the graph editor for the comp's keys, and
+duplicate or delete the chosen layer; a comp tab's right-click menu
+renames or deletes it. The render view keeps showing the comp (or pass)
+it showed when the kit is reloaded. Needs the stack view of Operandi's
+kit API (PR #1030); the icons under the layers and the striped rows need
+operandi3d/operandi#1081 and its follow-up.
 
 **Compositor over time.** A layer's opacity, amount and on/off can hold
 keys: pick the value in the panel's Timeline section and press Key Value
@@ -225,7 +265,7 @@ the Octane Render view shows it (see below).
 | `octane_bridge.renderAnimation path: start: end: step: samples:` / `octane_bridge.stopRender` | renders the animation to files |
 | `octane_bridge.showPass name:next\|previous\|beauty\|<pass>` | the pass the render view shows |
 | `octane_bridge.color view: look: lut: strength:` | OCIO view and look, LUT file |
-| `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off) |
+| `octane_bridge.motionblur shutter:<frames> alignment:before\|center\|after` | motion blur (shutter 0 = off), kept with the scene on its render camera and given back when the live link starts |
 | `octane_bridge.camera source:view\|render` | camera follows the 3D view or is the render camera (default); also the panel's "Camera Follows 3D View" |
 | `octane_bridge.region x0: y0: x1: y1:` | render region (0..1); no values renders all |
 | `octane_bridge.pick mode:object\|material\|focus\|whitebalance x: y:` | the render view's pickers (0..1 from the top left) |
@@ -351,8 +391,15 @@ nodes into the imager).
 Apply sends the page and keeps it with the scene (on the render camera,
 like the comps); Octane Defaults goes back. The defaults are Octane's
 own: a node is only touched once one of its values differs, so a kernel
-keeps its own depths until you change them. Kernel type and samples stay
-in the tool row. Needs the service 0.8.16, which also gives the render
+keeps its own depths until you change them. The kernel type, the clay
+mode and the preview size are kept with the scene too, and come back
+when it is opened again. Kernel type and samples stay in the tool row.
+
+The Kernel page has every value pin of Standalone's five kernels, except
+Direct Lighting's AO ambient texture, which takes a texture node. Light IDs
+and Light Linking Invert are text: `s` (sunlight), `e` (environment) and the
+light pass IDs 1 to 20, for example `s e 1 3-5`. Toon Shadow Ambient is one
+grey value (a panel field has no colour). Needs the service 0.8.16, which also gives the render
 target its camera imager (before, OCIO, the LUT and the white balance
 picker had no imager to work on).
 
@@ -375,7 +422,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset) |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
 | `python/octane_bridge/batch_queue.py` | the render batch's queue, jobs and states (`batch/` in the bridge folder) |
@@ -422,7 +469,7 @@ physical camera form (`focal_length`, `aperture`, `film_fit`), which
 
 Kits > Octane > Read Node Types (`octane_bridge.nodeCatalog`) asks the
 running Octane for every node type it makes, with its output type and its
-input pins, types and defaults (service 0.8.40, `out/node_catalog.json`).
+input pins, types and defaults (service 0.8.47, `out/node_catalog.json`).
 The kit ships no list of Octane's nodes: the list always matches the Octane
 in use. `node_catalog.py` turns it into node kinds with typed ports in the
 node graph's terms (value pins as `number`, `integer`, `boolean`,

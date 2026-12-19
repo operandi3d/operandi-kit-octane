@@ -74,7 +74,8 @@ class CompositorTest(unittest.TestCase):
                                      lambda i, k, v: tags.__setitem__((i, k), v))
             store.save(5, comps)
             self.assertEqual(store.load(5), comps)
-            self.assertEqual(store.load(None), comps)       # the file, with no scene
+            self.assertEqual(store.load(None), [], "a scene without a render camera has none")
+            self.assertEqual(compositor.Store(d).load(None), comps, "outside Operandi: the file")
             self.assertEqual(compositor.Store(os.path.join(d, "x")).load(None), [])
             self.assertEqual(store.load(6), [])             # another scene: none of these
 
@@ -96,6 +97,12 @@ class CompositorTest(unittest.TestCase):
                 self.assertEqual(ob._load_comps(), [])
                 ob._load_comps().append({"id": "c1", "name": "x", "layers": []})
                 self.assertEqual(len(ob._load_comps()), 1)      # in memory until saved
+                # back to the scene with comps, then a new one without a camera
+                tags.clear()
+                store.save(5, self.comp())
+                self.assertEqual(len(ob._load_comps()), 1)
+                camera[0] = None
+                self.assertEqual(ob._load_comps(), [], "no render camera: no comps")
             finally:
                 (ob._store, ob._render_camera, ob._comps, ob._comps_kept[0], ob._comp_index) = saved
 
@@ -325,6 +332,32 @@ class CompKeysTest(CompCommandsTest):
         kit.comp("timeline")
         self.assertIn(("select.item", {"item": 9}), self.lines)
         self.assertIn(("operandi.panel.popover", {"panel": "graphEditor"}), self.lines)
+
+
+class PrecompTest(unittest.TestCase):
+    def test_a_comp_goes_into_another_as_a_layer_group_but_never_into_itself(self):
+        from octane_bridge import compositor as cx
+        comps = []
+        a = comps[cx.new_comp(comps)]
+        cx.new_layer(a, "pass", "Beauty")
+        b = comps[cx.new_comp(comps)]
+        cx.new_layer(b, "pass", "Diffuse")
+        at = cx.new_precomp(comps, b, a)
+        pre = b["layers"][at]
+        self.assertEqual((pre["kind"], pre["comp"], pre["pass"]), ("comp", a["id"], a["name"]))
+        with self.assertRaises(ValueError):
+            cx.new_precomp(comps, a, b)                 # b holds a already
+        with self.assertRaises(ValueError):
+            cx.new_precomp(comps, a, a)
+        passes = [{"id": 0, "name": "Beauty"}, {"id": 3, "name": "Diffuse"}]
+        op, missing = cx.comps_op(comps, passes)
+        group = op["comps"][1]["layers"][-1]
+        self.assertEqual(group["nt"], cx.P + "BLEND_LAYERS")
+        self.assertEqual([e["id"] for e in group["children"]], [a["layers"][0]["id"] + "@" + pre["id"]])
+        self.assertEqual(missing, [])
+        cx.rename_comp(comps, a, "Shot")
+        self.assertEqual(pre["pass"], "Shot")
+
 
 
 if __name__ == "__main__":
