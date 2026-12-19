@@ -1,7 +1,7 @@
--- qkLiveBridge service for Octane Standalone
--- Lives inside a scripted node graph ("qkLiveBridge Service") so that its Lua
+-- Operandi LiveBridge service for Octane Standalone (from qkLiveBridge)
+-- Lives inside a scripted node graph ("Operandi LiveBridge Service") so that its Lua
 -- state and timer survive between script calls. Reads command files written by
--- the Modo kit from <bridge dir>/inbox, keeps the "qkLB ..." nodes in the scene
+-- the Modo kit from <bridge dir>/inbox, keeps the "Operandi ..." nodes in the scene
 -- graph in step, saves the current render to <bridge dir>/out/frame.png and
 -- packs ORBX files on request.
 --
@@ -10,9 +10,18 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.14"
+SVC.VERSION = "0.8.47"
 
-local PFX = "qkLB "
+-- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
+-- migrateOldPrefix() renames such nodes when the service starts.
+local PFX = "Operandi "
+local OLD_PFX = "qkLB "
+-- the service's own graphs ("Operandi LiveBridge Service", "... loader")
+-- share the prefix since 0.8.18 but are not scene nodes: a reset that took
+-- them for ours destroyed the running service and Octane with it
+local function isOurs(name)
+  return name:sub(1, #PFX) == PFX and name:sub(1, 20) ~= "Operandi LiveBridge "
+end
 local TICK = 0.025                 -- seconds between timer callbacks
 
 local S = {
@@ -25,10 +34,22 @@ local S = {
 
 local function now() return octane.util.getCurrentMillis() end
 
-local function bridgeDir()
-  local sd = octane.file.getSpecialDirectories()
-  return sd.tempDirectory .. "/qkLiveBridge"
+-- The bridge folder, the same one the kit picks (exchange.default_dir):
+-- OPERANDI_OCTANE_DIR when set; on Windows %LOCALAPPDATA%\OctaneRender
+-- (Octane's temp folder there is %TEMP%, which the kit doesn't look in);
+-- elsewhere Octane's temp folder (~/Library/Caches/OctaneRender on macOS).
+local function operandiBridgeDir()
+  local getenv = os.getenv or function() return nil end
+  local env = getenv("OPERANDI_OCTANE_DIR")
+  if env and env ~= "" then return env end
+  local temp = octane.file.getSpecialDirectories().tempDirectory
+  local windows = (package and package.config or "/"):sub(1, 1) == "\\" or temp:match("^%a:") ~= nil
+  local appdata = windows and getenv("LOCALAPPDATA")
+  if appdata and appdata ~= "" then return appdata .. "/OctaneRender/OperandiLiveBridge" end
+  return temp .. "/OperandiLiveBridge"
 end
+
+local function bridgeDir() return operandiBridgeDir() end
 
 local DIR = bridgeDir()
 local INBOX, OUT = DIR .. "/inbox", DIR .. "/out"
@@ -38,11 +59,23 @@ local function readFile(p)
   local s = f:read("*a"); f:close(); return s
 end
 
+-- Moves a finished temp file over its target. On Windows rename() fails
+-- when the target exists, so the target is removed first there (a reader may
+-- miss the file for a moment, never see half of it).
+local function replaceFile(t, p)
+  local ok, err = os.rename(t, p)
+  if ok then return ok end
+  os.remove(p)
+  ok, err = os.rename(t, p)
+  if not ok then os.remove(t) end
+  return ok, err
+end
+
 local function writeAtomic(p, s)
   local t = p .. ".tmp"
   local f = io.open(t, "wb"); if not f then return false end
   f:write(s); f:close()
-  return os.rename(t, p)
+  return replaceFile(t, p)
 end
 
 -- One line per operation, flushed at once: after a crash the last line names
@@ -59,7 +92,7 @@ end
 
 local function root() return octane.project.getSceneGraph() end
 
--- Readable graph: every node of ours has a fixed internal name ("qkLB obj
+-- Readable graph: every node of ours has a fixed internal name ("Operandi obj
 -- mesh283"), which all of this service uses to find it. In the readable mode
 -- the node itself carries a name from Modo ("Bein_links"); the registry maps
 -- internal names to nodes and back. After every batch applyNames() registers
@@ -79,6 +112,35 @@ S.display = NM.display       -- internal name -> name shown
 S.shown = NM.shown           -- name shown -> internal name
 S.labels = NM.labels
 S.readable = NM.readable
+
+-- Nodes and registry entries from a service before 0.8.17 carry the old
+-- prefix "qkLB ": give them the new one, so a running project keeps its
+-- nodes instead of getting a second set.
+local function renamed(name)
+  if type(name) == "string" and name:sub(1, #OLD_PFX) == OLD_PFX then
+    return PFX .. name:sub(#OLD_PFX + 1)
+  end
+  return name
+end
+
+local function migrateOldPrefix()
+  local function rekey(t)
+    local moved = {}
+    for k, v in pairs(t) do
+      if renamed(k) ~= k then moved[k] = v end
+    end
+    for k, v in pairs(moved) do t[k] = nil; t[renamed(k)] = v end
+  end
+  rekey(S.known); rekey(S.display)
+  for id, internal in pairs(S.intOf) do S.intOf[id] = renamed(internal) end
+  for shown, internal in pairs(S.shown) do S.shown[shown] = renamed(internal) end
+  local ok, items = pcall(function() return root():getOwnedItems() end)
+  for _, it in ipairs(ok and items or {}) do
+    local name = it.name
+    if renamed(name) ~= name then pcall(it.updateProperties, it, { name = renamed(name) }) end
+  end
+end
+pcall(migrateOldPrefix)
 
 -- true if node n is ours with this internal name (whatever it shows)
 function NAMED(n, internal)
@@ -221,6 +283,9 @@ local function renderTarget()
   connect(rt, "filmSettings", film)
   connect(rt, "environment", env)
   connect(rt, "kernel", kern)
+  -- the camera imager: OCIO, LUT, white balance and the Imager page set its
+  -- pins (OPS.ocio, OPS.lut, OPS.whitebalance, OPS.nodepins)
+  connect(rt, "imager", ensure(octane.NT_IMAGER_CAMERA, PFX .. "Imager"))
   -- offline compositing: the comps read EXR files, the render target renders
   -- an empty scene with one sample (OFFLINE_WIRE)
   if S.offline and OFFLINE_WIRE then OFFLINE_WIRE(rt) end
@@ -361,7 +426,7 @@ local function applyAttrs(mesh, attrs)
 end
 
 local function loadInline(mesh, path)
-  local tmp = octane.nodegraph.createRootGraph("qkLiveBridge mesh load")
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge mesh load")
   local ok, err = pcall(function()
     local src = octane.node.create{ type = octane.NT_GEO_MESH, name = "load", graphOwner = tmp }
     src:setAttribute(octane.A_FILENAME, path, true)
@@ -391,9 +456,95 @@ local function applySubd(mesh, path, level)
   pcall(mesh.evaluate, mesh)
 end
 
+-- A points-only file (the kit's objfile.float_bytes): little-endian float32
+-- x y z after each other, as Octane's {x, y, z} list. Unpacked in runs, as
+-- one string.unpack call per value costs most of the time.
+-- An image texture's border mode "Black color" (Octane 2027.1, read in
+-- Octane): an image layer is clear outside the image.
+local IMAGE_BORDER_BLACK = 1
+local UNPACK_RUN = 255   -- vectors per string.unpack call (3 floats each)
+local function readVectors(path)
+  local f = io.open(path, "rb")
+  if not f then error("can't read " .. path) end
+  local data = f:read("a"); f:close()
+  local n = #data // 12
+  local out, pos, i = {}, 1, 0
+  local fmt = "<" .. string.rep("fff", UNPACK_RUN)
+  while i + UNPACK_RUN <= n do
+    local v = table.pack(string.unpack(fmt, data, pos))
+    for k = 0, UNPACK_RUN - 1 do
+      out[i + k + 1] = { v[3 * k + 1], v[3 * k + 2], v[3 * k + 3] }
+    end
+    i, pos = i + UNPACK_RUN, v[v.n]
+  end
+  while i < n do
+    local x, y, z, nxt = string.unpack("<fff", data, pos)
+    i, pos = i + 1, nxt
+    out[i] = { x, y, z }
+  end
+  return out
+end
+
+local SEQUENCE = {}      -- count -> {0, 1, ..., count - 1}, kept: corners stay the same
+local function sequence(n)
+  local s = SEQUENCE[n]
+  if s then return s end
+  s = {}
+  for i = 1, n do s[i] = i - 1 end
+  SEQUENCE = { [n] = s }
+  return s
+end
+
+-- A mesh that only moved its points (a deforming mesh, kit 0.5.1): the
+-- polygons, UVs and materials come from the mesh sent before (op.base),
+-- else from the OBJ of its shape (op.obj); the points (and per-corner
+-- normals) from the points files. A fifth of an OBJ's cost per frame.
+local function pointsMesh(m, op)
+  local base = op.base and find(PFX .. "mesh " .. op.base)
+  if base then
+    for _, a in ipairs(MESH_DATA) do
+      if a ~= "vertices" and a ~= "normals" and a ~= "polyNormalIndices" then
+        local okA, v = pcall(base.getAttribute, base, a)
+        if okA then pcall(m.setAttribute, m, a, v, false) end
+      end
+    end
+    if not op.nrm then
+      for _, a in ipairs({ "normals", "polyNormalIndices" }) do
+        local okA, v = pcall(base.getAttribute, base, a)
+        if okA then pcall(m.setAttribute, m, a, v, false) end
+      end
+    end
+  else
+    loadInline(m, DIR .. "/" .. op.obj)
+  end
+  local verts = readVectors(DIR .. "/" .. op.file)
+  if op.count and #verts ~= op.count then error("points file: " .. #verts .. " points for " .. op.count) end
+  m:setAttribute("vertices", verts, false)
+  if op.nrm then
+    local nrm = readVectors(DIR .. "/" .. op.nrm)
+    m:setAttribute("normals", nrm, false)
+    m:setAttribute("polyNormalIndices", sequence(#nrm), false)
+  end
+  local attrs = attrHeader(DIR .. "/" .. op.obj)
+  if attrs then applyAttrs(m, attrs) end
+  if op.subd and op.subd > 0 then applySubd(m, DIR .. "/" .. op.obj, op.subd) end
+  m:evaluate()
+end
+
 local function meshNode(op)
   local name = PFX .. "mesh " .. op.key
   local m = find(name)
+  if not m and op.obj and op.file and op.file:match("%.pts$") then
+    m = ensure(octane.NT_GEO_MESH, name)
+    local ok, err = pcall(pointsMesh, m, op)
+    if not ok then
+      logError("points-only mesh " .. tostring(op.id) .. ": " .. tostring(err) .. "; its shape as sent first")
+      pcall(loadInline, m, DIR .. "/" .. op.obj)
+    end
+    wireMeshMaterials(m)
+    if op.emitter then WIRE_EMITTER(m, EMITTER_MATERIAL(op.emitter)) end
+    return m
+  end
   if m then
     -- the same cage with another level (the plugin's oc_octaneSubd)
     local okL, cur = pcall(m.getAttribute, m, "subdLevel")
@@ -632,7 +783,7 @@ local function nameOne(it)
   local ok, pr = pcall(it.getProperties, it)
   if not ok or not pr then return end
   local internal = S.intOf[pr.id]
-  if not internal and pr.name:sub(1, #PFX) == PFX then
+  if not internal and isOurs(pr.name) then
     internal = pr.name
     S.intOf[pr.id] = internal
   end
@@ -691,7 +842,13 @@ function OPS.hello(op) S.live = true end
 local KEEP = { ["Render Target"] = true, Camera = true, Geometry = true, Film = true,
                Environment = true, Kernel = true, Animation = true, ["Render AOVs"] = true,
                ["aov position"] = true, ["aov normal"] = true, ["aov smooth normal"] = true,
-               ["aov depth"] = true }
+               ["aov depth"] = true,
+               -- settings nodes on the render target's pins (0.8.16 the
+               -- camera imager, 0.8.19 the render layer): destroying them
+               -- while Octane renders the target took Octane down (soak,
+               -- 3.12., every reset); they are set again by their ops
+               Imager = true, Postproc = true, RenderLayer = true, lut = true,
+               VisibleEnvironment = true }
 function OPS.reset(op)
   -- the render target's own nodes are kept, each once (a second copy of one
   -- of them, from an older run, is removed)
@@ -707,7 +864,7 @@ function OPS.reset(op)
   local kept = {}       -- internal name -> list of copies
   for _, it in ipairs(root():getOwnedItems()) do
     local n = INAME(it)
-    if n:sub(1, #PFX) == PFX then
+    if isOurs(n) then
       if not KEEP[n:sub(#PFX + 1)] then
         it:destroy()
       else
@@ -734,9 +891,28 @@ function OPS.reset(op)
   rebuildGroup()
 end
 
+-- Kernel types the settings op's `kernel` names (0.8.15). A type this Octane
+-- doesn't have is left as it is and named in the journal.
+local KERNELS = {
+  pathtracing = "NT_KERN_PATHTRACING", directlighting = "NT_KERN_DIRECTLIGHTING",
+  photontracing = "NT_KERN_PHOTONTRACING", pmc = "NT_KERN_PMC", info = "NT_KERN_INFO",
+}
+
 function OPS.settings(op)
   local film = find(PFX .. "Film") or renderTarget() and find(PFX .. "Film")
   if op.res then setPin(film, "resolution", { op.res[1], op.res[2] }) end
+  if op.kernel then
+    local nt = KERNELS[op.kernel] and octane[KERNELS[op.kernel]]
+    local kern = find(PFX .. "Kernel")
+    if not nt then
+      logError("kernel " .. tostring(op.kernel) .. " not in this Octane")
+    elseif not kern or kern:getProperties().type ~= nt then
+      if kern then kern:destroy() end
+      kern = ensure(nt, PFX .. "Kernel")
+      if not op.maxSamples then setPin(kern, "maxsamples", 2048) end
+      connect(renderTarget(), "kernel", kern)
+    end
+  end
   if op.maxSamples then setPin(find(PFX .. "Kernel"), "maxsamples", op.maxSamples) end
 end
 
@@ -758,7 +934,7 @@ end
 
 -- ---------------------------------------------------------------- ORBX proxies
 -- A mesh item with the plugin's oc_proxyFilename renders an ORBX in place of
--- its mesh. The file is imported once into a nodegraph of its own ("qkLB proxy
+-- its mesh. The file is imported once into a nodegraph of its own ("Operandi proxy
 -- <key>", key from file, date and timing); what a scene file brings besides
 -- geometry (render target, camera, settings) is dropped; an output linker hands
 -- the geometry to the placements. Delay, speed and the custom time range of
@@ -798,7 +974,7 @@ local function proxyGeometry(px)
   if g then return proxyOutput(g), key end
   local okS, size = pcall(octane.file.getFileSize, px.file)
   if not okS or not size or size <= 0 then error("proxy file missing or empty: " .. px.file) end
-  local tmp = octane.nodegraph.createRootGraph("qkLiveBridge proxy")
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge proxy")
   local okI, err = pcall(octane.nodegraph.importFromFile, tmp, px.file)
   if not okI then tmp:destroy(); error("proxy " .. px.file .. ": " .. tostring(err)) end
   g = octane.nodegraph.create{ type = octane.GT_STANDARD, name = name, graphOwner = root() }
@@ -1022,6 +1198,26 @@ local function cleanOcs(xml)
   end))
 end
 
+-- An 8-bit image (PNG, JPEG, ...) holds sRGB colours. Octane's image node
+-- reads it as linear sRGB unless its colorSpace pin says sRGB (soak run 6,
+-- 7.12.: the HDRI test sky was 1.3-1.8x too bright; gamma has no effect on a
+-- linear image). The pin gets an owned colour space node set to sRGB.
+local EIGHT_BIT = { png = true, jpg = true, jpeg = true, bmp = true, gif = true, tga = true, tif = true, tiff = true }
+local function srgbImage(t, path)
+  local ext = tostring(path or ""):match("%.([%w]+)$")
+  if not (ext and EIGHT_BIT[ext:lower()]) then return end
+  local ix = pinIndex(t, "colorSpace")
+  if not ix then return end
+  pcall(function()
+    local cs = t:getInputNodeIx(ix)
+    if not cs then
+      local info = t:getPinInfoIx(ix)
+      cs = octane.node.create{ type = info.defaultNodeType, name = "colorSpace", pinOwnerNode = t, pinOwnerIx = ix }
+    end
+    cs:setAttribute(octane.A_COLOR_SPACE, octane.namedColorSpace.SRGB, true)
+  end)
+end
+
 local function imageNode(path, linear)
   if not usableFile(path) then
     logError("texture left out (missing or empty): " .. tostring(path))
@@ -1033,7 +1229,7 @@ local function imageNode(path, linear)
     t = ensure(octane.NT_TEX_IMAGE, name)
     t:setAttribute(octane.A_FILENAME, path)
     t:evaluate()
-    if linear then pcall(setPin, t, "gamma", 1.0) end
+    if linear then pcall(setPin, t, "gamma", 1.0) else srgbImage(t, path) end
   end
   return t
 end
@@ -1100,7 +1296,7 @@ local function nodeTypes()
     if type(k) == "string" and k:sub(1, 3) == "NT_" and type(v) == "number" then keys[#keys + 1] = k end
   end
   table.sort(keys)
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge node names")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge node names")
   for _, k in ipairs(keys) do
     local v = octane[k]
     local ok, node = pcall(octane.node.create, { type = v, name = "", graphOwner = g })
@@ -1139,13 +1335,19 @@ local CM_MAP = {
   VolumeGradient2 = "NT_VOLUME_RAMP", Transform2dFromUv = "NT_TRANSFORM_2D_FROM_UV",
   TransformLookat = "NT_TRANSFORM_LOOKAT", VecRotation = "NT_VEC_ROTATION",
   VertexDisplacement = "NT_VERTEX_DISPLACEMENT", VertexDisplacementMixer = "NT_VERTEX_DISPLACEMENT_MIXER",
+  OutputAov = "NT_OUTPUT_AOV", AOVOutputGroup = "NT_OUTPUT_AOV_GROUP", RenderAovGroup = "NT_RENDER_AOV_GROUP",
+  CompositeAOVLayer = "NT_COMPOSITE_AOV_LAYER",
 }
 -- the value of a value node (Float, Integer, Bool, RGB ...) is its A_VALUE attribute
 local VALUE_CHANNELS = { float = true, integer = true, enabled = true, color = true, value = true, string = true }
 
 local function snake(s) return (s:gsub("(%l)(%u)", "%1_%2"):gsub("(%d)(%u)", "%1_%2"):upper()) end
+-- also splits a capital before a capitalised word ("ZDepth" -> Z_DEPTH)
+local function snake2(s) return snake((s:gsub("(%u)(%u%l)", "%1_%2"))) end
 
 local function typeFor(desc)
+  -- the node type the kit names (plugin_nodes.json), when this Octane has it
+  if desc.nt and octane[desc.nt] then return octane[desc.nt] end
   local cm = desc.cm or ""
   local mapped = CM_MAP[cm]
   if mapped and octane[mapped] then return octane[mapped] end
@@ -1155,6 +1357,16 @@ local function typeFor(desc)
                                 OutputAovLayer = "NT_OUTPUT_AOV_LAYER_", Proj = "NT_PROJ_" }) do
     if cm:sub(1, #prefix) == prefix and #cm > #prefix then
       local nt = octane[family .. snake(cm:sub(#prefix + 1))]
+      if nt then return nt end
+    end
+  end
+  -- render AOVs (AovZDepth -> NT_AOV_Z_DEPTH), geometry (GeoSdfBox ->
+  -- NT_GEO_SDF_BOX, GeoGaussianSplat, GeoMeshVolumeSdf); the soak found no
+  -- node for them by their default names
+  for prefix, family in pairs({ Aov = "NT_AOV_", Geo = "NT_GEO_" }) do
+    if cm:sub(1, #prefix) == prefix and #cm > #prefix then
+      local rest = cm:sub(#prefix + 1)
+      local nt = octane[family .. snake2(rest)] or octane[family .. snake(rest)]
       if nt then return nt end
     end
   end
@@ -1192,8 +1404,10 @@ local function pinFor(node, name)
   return nil
 end
 
+-- PT_BIT_MASK (light ID and light pass masks) takes a plain number too
+-- (tested in Octane X 2027.1); it used to be dropped without a word
 local VALUE_PINS = { [octane.PT_BOOL] = true, [octane.PT_FLOAT] = true, [octane.PT_INT] = true,
-                     [octane.PT_ENUM] = true, [octane.PT_STRING] = true }
+                     [octane.PT_ENUM] = true, [octane.PT_STRING] = true, [octane.PT_BIT_MASK or -1] = true }
 
 local function setValueAttr(node, v)
   local tries = { v }
@@ -1206,18 +1420,30 @@ end
 
 -- Dynamic pins (list nodes, ramps) come without their default value node, and
 -- setPinValue only writes into a connected node: make that node, owned by the pin.
-local function ownValueNode(node, ix)
+-- texture pins without a default node whose plugin value counts
+local OWN_TEXTURE_PINS = { transmission = true }
+
+local function ownValueNode(node, ix, v)
   local ok, cur = pcall(node.getInputNodeIx, node, ix)
   if ok and cur then return end
   local info = node:getPinInfoIx(ix)
   local t = info and info.defaultNodeType
+  if (not t or t == 0) and info and info.type == octane.PT_TEXTURE and OWN_TEXTURE_PINS[info.name] then
+    -- 0.8.31: a texture pin without a default node (the universal
+    -- material's transmission) ignored a value set on it (soak run 10):
+    -- the value goes into a float or RGB texture of its own. 0.8.32: only
+    -- on the pins listed (on all of them a white texture replaced the
+    -- environment's sky and bump pins got a texture, soak run 14)
+    if type(v) == "number" then t = octane.NT_TEX_FLOAT
+    elseif type(v) == "table" and #v >= 3 then t = octane.NT_TEX_RGB end
+  end
   if t and t ~= 0 then
     pcall(octane.node.create, { type = t, name = info.name, pinOwnerNode = node, pinOwnerIx = ix })
   end
 end
 
 local function setPinIx(node, ix, v)
-  ownValueNode(node, ix)
+  ownValueNode(node, ix, v)
   local info = node:getPinInfoIx(ix)
   if info then
     local single = (info.dimensionCount or 1) == 1
@@ -1228,6 +1454,22 @@ local function setPinIx(node, ix, v)
     if info.type == octane.PT_BOOL and type(v) == "number" then v = (v ~= 0) end
   end
   return pcall(node.setPinValueIx, node, ix, v)
+end
+
+-- The daylight's sundir pin holds a "Sun direction" node (from latitude,
+-- longitude and time) by default: a direction set on the pin never reached
+-- Octane (soak run 5, 7.12.). The direction goes into an owned float value
+-- node that takes the sun direction node's place.
+local function setSunDir(node, v)
+  local ix = pinIndex(node, "sundir")
+  if not ix or type(v) ~= "table" then return false end
+  return (pcall(function()
+    local cur = node:getInputNodeIx(ix)
+    if not (cur and cur:getProperties().type == octane.NT_FLOAT) then
+      cur = octane.node.create{ type = octane.NT_FLOAT, name = "sundir", pinOwnerNode = node, pinOwnerIx = ix }
+    end
+    cur:setAttribute(octane.A_VALUE, { v[1], v[2], v[3] }, true)
+  end))
 end
 
 -- Channels of the plugin that have no Octane counterpart (its own import
@@ -1332,6 +1574,9 @@ local function applyValues(node, values, links)
   for name, v in pairs(values) do
     if handled[name] or PLUGIN_ONLY[name] then
       -- done above, or nothing to do
+    elseif name == "sundir" and (node:getProperties().type == octane.NT_ENV_DAYLIGHT
+                                 or node:getProperties().type == octane.NT_ENV_PLANETARY) then
+      if not setSunDir(node, v) then missed[#missed + 1] = name end
     else
       local ix = pinFor(node, name)
       if ix then
@@ -1349,7 +1594,13 @@ local function applyValues(node, values, links)
             t:setAttribute(octane.A_TRANSFORM, v, true)
           end)
           if not okT then missed[#missed + 1] = name .. " (matrix)" end
-        elseif VALUE_PINS[info.type] or type(v) == "table" then setPinIx(node, ix, v) end
+        elseif VALUE_PINS[info.type] or type(v) == "table" then
+          if not setPinIx(node, ix, v) then missed[#missed + 1] = name end
+        elseif info.type == octane.PT_TEXTURE and type(v) == "number" then
+          -- a plain value on a texture pin (metallic, roughness, specular
+          -- ...): the plug-in's value for it, as a float texture
+          if not setPinIx(node, ix, v) then missed[#missed + 1] = name end
+        end
       elseif attrs[name] then
         if name == "filename" then
           if usableFile(v) then pcall(node.setAttribute, node, name, v, false)
@@ -1423,7 +1674,7 @@ function OPS.nodetest(op)
   local text = readFile(DIR .. "/" .. (op.file or "nodetest.json"))
   local okD, data = pcall(octane.json.decode, text or "")
   if not okD or not data then error("nodetest.json unreadable") end
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge node test")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge node test")
   local res = { total = 0, clean = 0, noType = {}, missed = {}, types = {} }
   local names = {}
   for k in pairs(data.trees or {}) do names[#names + 1] = k end
@@ -1454,6 +1705,69 @@ function OPS.nodetest(op)
   end
   g:destroy()
   writeAtomic(OUT .. "/nodetest.json", octane.json.encode(res))
+end
+
+-- The node catalog for the Schematic (node_catalog.py): every node type this
+-- Octane makes, with its output type and its input pins (name, label, pin
+-- type, default node type and value). Read from the running Octane, so the
+-- kit ships no list of Octane's nodes; written to out/node_catalog.json.
+function OPS.nodecatalog(op)
+  -- a pin's default as plain JSON values (nested inside: the main chunk is
+  -- at Lua's limit of 200 locals)
+  local function plain(v, depth)
+    local t = type(v)
+    if t == "number" or t == "string" or t == "boolean" then return v end
+    if t == "table" and (depth or 0) < 2 then
+      local out = {}
+      for k, x in pairs(v) do
+        local px = plain(x, (depth or 0) + 1)
+        if px ~= nil and (type(k) == "number" or type(k) == "string") then out[k] = px end
+      end
+      return out
+    end
+    return nil
+  end
+  local ntName, ptName = {}, {}
+  for k, v in pairs(octane) do
+    if type(k) == "string" and type(v) == "number" then
+      if k:sub(1, 3) == "NT_" then if not ntName[v] or k < ntName[v] then ntName[v] = k end
+      elseif k:sub(1, 3) == "PT_" then if not ptName[v] or k < ptName[v] then ptName[v] = k end end
+    end
+  end
+  local keys = {}
+  for v, k in pairs(ntName) do keys[#keys + 1] = k end
+  table.sort(keys)
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge node catalog")
+  local nodes, failed = {}, {}
+  for _, k in ipairs(keys) do
+    local ok, n = pcall(octane.node.create, { type = octane[k], name = "", graphOwner = g })
+    if ok and n then
+      local pr = n:getProperties()
+      local pins = {}
+      for i = 1, n:getPinCount() do
+        local okI, info = pcall(n.getPinInfoIx, n, i)
+        if okI and info then
+          local pin = { name = info.name, label = info.label, description = info.description,
+                        type = ptName[info.type] or tostring(info.type),
+                        node = info.defaultNodeType and ntName[info.defaultNodeType] or nil,
+                        group = info.groupName, dims = info.dimensionCount }
+          local okV, v = pcall(n.getPinValueIx, n, i)
+          if okV then pin.default = plain(v) end
+          pins[#pins + 1] = pin
+        end
+      end
+      nodes[#nodes + 1] = { nt = k, name = pr.name, output = ptName[pr.outputType] or tostring(pr.outputType),
+                            linker = pr.isLinker or nil, pins = pins }
+      n:destroy()
+    else
+      failed[#failed + 1] = k
+    end
+  end
+  g:destroy()
+  local version
+  pcall(function() version = octane.apiinfo.octaneName() .. " " .. octane.apiinfo.octaneVersion() end)
+  writeAtomic(OUT .. "/node_catalog.json", octane.json.encode({
+    gen = op.gen, service = SVC.VERSION, octane = version, nodes = nodes, failed = failed }))
 end
 
 -- Shader-Tree-Stapel (Prototyp, Konzept qkLiveBridge-ShaderTree-Konzept): Modo sendet je Material-Tag
@@ -1976,7 +2290,7 @@ function OPS.material(op)
   if op.kind == "ocs" and op.xml then
     -- Import into a separate root graph first (importing straight into the
     -- scene while it renders is not safe), then copy the material tree over.
-    local tmp = octane.nodegraph.createRootGraph("qkLiveBridge import")
+    local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge import")
     octane.nodegraph.importFromString(tmp, cleanOcs(op.xml), op.baseDir or DIR)
     local src
     for _, it in ipairs(tmp:getOwnedItems()) do
@@ -2002,23 +2316,65 @@ function OPS.material(op)
         NEWNODE(it)
       end
     end
+  elseif op.kind == "tree" and op.tree then
+    -- A material of Octane's own plug-in for the reference, from the scene
+    -- file's records (plugin.py): its node tree, rebuilt only when it changed.
+    S.matTreeSig = S.matTreeSig or {}
+    m = find(name)
+    if not (m and S.matTreeSig[op.tag] and S.matTreeSig[op.tag] == op.sig) then
+      if m then m:destroy() end
+      destroyPrefix(PFX .. "matnode " .. op.tag .. " ")
+      local ok, top = pcall(buildTree, op.tree, PFX .. "matnode " .. op.tag)
+      if ok and top then
+        top:updateProperties{ name = name }
+        m = top
+        S.matTreeSig[op.tag] = op.sig
+      else
+        logError("material " .. op.tag .. ": " .. tostring(top))
+        S.matTreeSig[op.tag] = nil
+        m = ensure(octane.NT_MAT_UNIVERSAL, name)
+      end
+    end
   else
     m = find(name)
-    if m and m:getProperties().type ~= octane.NT_MAT_UNIVERSAL then m:destroy(); m = nil end
-    m = m or ensure(octane.NT_MAT_UNIVERSAL, name)
-    if op.albedoOsl then connect(m, "albedo", oslNode(op.tag, "albedo", op.albedoOsl))
-    elseif op.albedoTex then connect(m, "albedo", imageNode(op.albedoTex))
-    elseif op.albedo then setPin(m, "albedo", op.albedo) end
+    if S.matTreeSig and S.matTreeSig[op.tag] then
+      destroyPrefix(PFX .. "matnode " .. op.tag .. " ")
+      S.matTreeSig[op.tag] = nil
+    end
+    -- an Octane material of the kit in Operandi's Shader Tree (materials.py):
+    -- its Octane type and its values; a node of another type, or one that
+    -- holds a kit material's values when Operandi's own material takes
+    -- over, is made again
+    local nt = (op.nt and octane[op.nt]) or octane.NT_MAT_UNIVERSAL
+    S.matKit = S.matKit or {}
+    if m and (m:getProperties().type ~= nt or (S.matKit[op.tag] and not op.values)) then
+      m:destroy(); m = nil
+    end
+    m = m or ensure(nt, name)
+    S.matKit[op.tag] = op.values and true or nil
+    local cpin = op.colorPin or "albedo"
+    if op.albedoOsl then connect(m, cpin, oslNode(op.tag, "albedo", op.albedoOsl))
+    elseif op.albedoTex then connect(m, cpin, imageNode(op.albedoTex))
+    elseif op.albedo then setPin(m, cpin, op.albedo) end
     if not op.albedoOsl then dropOsl(op.tag, "albedo") end
-    if op.roughnessOsl then connect(m, "roughness", oslNode(op.tag, "roughness", op.roughnessOsl))
-    elseif op.roughnessTex then connect(m, "roughness", imageNode(op.roughnessTex, true))
-    elseif op.roughness then setPin(m, "roughness", op.roughness) end
-    if not op.roughnessOsl then dropOsl(op.tag, "roughness") end
-    if op.metallic then setPin(m, "metallic", op.metallic) end
-    if op.specular then setPin(m, "specular", op.specular) end
-    if op.opacity then setPin(m, "opacity", op.opacity) end
-    if op.bumpTex then connect(m, "bump", imageNode(op.bumpTex, true)) end
+    -- 0.8.27: texture layer stacks on roughness, metallic, specular,
+    -- opacity and bump (Operandi's OSL of the stack, else its image file,
+    -- else the plain value); a pin the material type lacks is skipped
+    for _, slot in ipairs({ "roughness", "metallic", "specular", "opacity", "bump" }) do
+      local osl, tex = op[slot .. "Osl"], op[slot .. "Tex"]
+      if osl and pinIndex(m, slot) then connect(m, slot, oslNode(op.tag, slot, osl))
+      elseif tex then connect(m, slot, imageNode(tex, true))
+      elseif op[slot] ~= nil then setPin(m, slot, op[slot]) end
+      if not (osl and pinIndex(m, slot)) then dropOsl(op.tag, slot) end
+    end
     if op.normalTex then connect(m, "normal", imageNode(op.normalTex, true)) end
+    if op.values then
+      local missed = applyValues(m, op.values, {})
+      if #missed > 0 then
+        table.sort(missed)
+        logError("material " .. op.tag .. ": no pin for " .. table.concat(missed, ", "))
+      end
+    end
   end
   -- connect to every mesh that has this material pin (not the shapes of
   -- mesh lights: they keep the light's emitter material)
@@ -2086,18 +2442,31 @@ function OPS.environment(op)
     connect(env, "texture", imageNode(op.file))
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "color" then
-    -- one colour all round (Operandi's Constant and gradient environments)
+    -- one colour all round (Operandi's Constant); a gradient as an OSL
+    -- texture (0.8.15), its mean colour when Octane can't compile it
     if env and env:getProperties().type ~= octane.NT_ENV_TEXTURE then env:destroy(); env = nil end
     env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
-    pcall(setPin, env, "texture", op.color or { 1, 1, 1 })
+    local osl = op.osl and oslNode("env", "color", op.osl)
+    local okE, errs = false, nil
+    if osl then okE, errs = pcall(osl.getAttribute, osl, "errors") end
+    if osl and not (okE and errs and errs ~= "") then
+      connect(env, "texture", osl)
+    else
+      dropOsl("env", "color")
+      pcall(setPin, env, "texture", op.color or { 1, 1, 1 })
+    end
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "daylight" then
     if env and env:getProperties().type ~= octane.NT_ENV_DAYLIGHT then env:destroy(); env = nil end
     env = env or ensure(octane.NT_ENV_DAYLIGHT, PFX .. "Environment")
-    if op.sundir then pcall(setPin, env, "sundir", op.sundir) end
+    if op.sundir then setSunDir(env, op.sundir) end
     if op.power then pcall(setPin, env, "power", op.power) end
     if op.turbidity then pcall(setPin, env, "turbidity", op.turbidity) end
+    -- 0.8.15: the sun disc's size and the ground's colour
+    if op.sunSize then pcall(setPin, env, "sun_size", op.sunSize) end
+    if op.groundColor then pcall(setPin, env, "groundColor", op.groundColor) end
   end
+  if op.kind ~= "color" then dropOsl("env", "color") end
   connect(renderTarget(), "environment", env)
 end
 
@@ -2126,6 +2495,43 @@ function OPS.pins(op)
     connect(rt, op.rtPin, n)
     -- offline the render target keeps its empty scene (kernel, film, geometry)
     if S.offline and OFFLINE_WIRE then OFFLINE_WIRE(rt) end
+  end
+  if #bad > 0 then logError(op.node .. ": pins not set: " .. table.concat(bad, ", ")) end
+end
+
+-- Pins of one of the bridge's settings nodes from the kit's settings pages
+-- (settings.py): {node, pins = {name = value}, nt, rtPin}. With nt the node
+-- is made (or made anew with another type) and wired to the render target's
+-- rtPin (or, with owner and ownerPin, to that pin of another bridge node:
+-- the imager's denoiser and upsampler); without it only an existing node
+-- (Kernel, Environment) is set. A
+-- pin name "a|b" sets the first of the names the node has: the kernels
+-- name the same pin differently. Pins the node doesn't have are skipped.
+function OPS.nodepins(op)
+  local n
+  if op.nt then
+    local nt = octane[op.nt]
+    if not nt then error("no node type " .. tostring(op.nt)) end
+    renderTarget()
+    n = ensure(nt, PFX .. op.node)
+    if op.owner then
+      -- a node another bridge node takes (the imager's denoiser, upsampler)
+      local owner = find(PFX .. op.owner)
+      if owner then connect(owner, op.ownerPin, n) end
+    elseif op.rtPin then connect(renderTarget(), op.rtPin, n) end
+  else
+    n = find(PFX .. op.node)
+    if not n then return end
+  end
+  local bad = {}
+  for names, v in pairs(op.pins or {}) do
+    for name in tostring(names):gmatch("[^|]+") do
+      local ix = pinIndex(n, name)
+      if ix then
+        if not pcall(n.setPinValueIx, n, ix, v) then bad[#bad + 1] = name end
+        break
+      end
+    end
   end
   if #bad > 0 then logError(op.node .. ": pins not set: " .. table.concat(bad, ", ")) end
 end
@@ -2172,6 +2578,63 @@ function OPS.nodetrees(op)
       local ix = pinFor(target, pin)
       if ix then pcall(target.disconnect, target, target:getPinInfoIx(ix).name) end
     end
+  end
+end
+
+-- the camera op's pins (OPS.camera): not restored by OPS.pluginnode
+local CAMERA_OP_PINS = { pos = true, target = true, up = true, fov = true, orthographic = true,
+                         scale = true, lensShift = true, aperture = true, focalDepth = true,
+                         autofocus = true }
+
+-- A settings node of Octane's plug-in for the reference, from the scene
+-- file's oc_ channels (plugin.py): {node, nt, values, rtPin}. The node is
+-- made (or remade, for another type) when `nt` is given; the values go
+-- onto the pins and attributes it has, the others are counted only (the
+-- plug-in keeps several nodes' values on one item).
+function OPS.pluginnode(op)
+  local name = PFX .. op.node
+  local nt = op.nt and octane[op.nt]
+  if op.nt and not nt then logError(op.node .. ": no node type " .. op.nt .. " in this Octane"); return end
+  local n = find(name)
+  if n and nt and n:getProperties().type ~= nt then n:destroy(); n = nil end
+  if not n then
+    if not nt then return end
+    n = octane.node.create{ type = nt, name = name, graphOwner = root() }
+    NEWNODE(n)
+  end
+  -- 0.8.30: a pin the plug-in set before and no longer sets goes back to
+  -- the value it had before the first set (soak run 10: a near clip depth
+  -- stayed on the camera when the next scene used Modo's clipping); the
+  -- camera op's own pins are left to it
+  S.pluginSet = S.pluginSet or {}
+  local id = nodeId(n)
+  local rec = S.pluginSet[op.node]
+  if not rec or rec.id ~= id then rec = { id = id, defaults = {}, set = {} }; S.pluginSet[op.node] = rec end
+  local values = op.values or {}
+  for k in pairs(values) do
+    if rec.defaults[k] == nil and not (op.node == "Camera" and CAMERA_OP_PINS[k]) then
+      local ix = pinFor(n, k)
+      if ix then
+        local okV, v = pcall(n.getPinValueIx, n, ix)
+        if okV and v ~= nil then rec.defaults[k] = v end
+      end
+    end
+  end
+  for k in pairs(rec.set) do
+    if values[k] == nil and rec.defaults[k] ~= nil then
+      local ix = pinFor(n, k)
+      if ix then setPinIx(n, ix, rec.defaults[k]) end
+    end
+  end
+  rec.set = {}
+  for k in pairs(values) do rec.set[k] = true end
+  local missed = applyValues(n, values, {})
+  S.pluginMissed = S.pluginMissed or {}
+  S.pluginMissed[op.node] = missed
+  if op.rtPin then
+    local rt = renderTarget()
+    connect(rt, op.rtPin, n)
+    if S.offline and OFFLINE_WIRE then OFFLINE_WIRE(rt) end
   end
 end
 
@@ -2255,8 +2718,60 @@ function OPS.ocio(op)
   local im = find(PFX .. "Imager")
   if not im then return end
   local view = op.view or ""
+  -- 0.8.33: a config the kit names (its OCIO Config field) becomes Octane's
+  -- own: the preference, so Standalone's settings needn't be opened.
+  if op.use_config and op.config and op.config ~= "" then
+    if readFile(op.config) then
+      local prefs = octane.project.getPreferences()
+      local _, cur = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+      local _, on = pcall(prefs.getAttribute, prefs, "ocioUseConfigOverride")
+      if cur ~= op.config or not on then
+        pcall(prefs.setAttribute, prefs, "ocioConfigOverrideFilename", op.config, false)
+        pcall(prefs.setAttribute, prefs, "ocioUseConfigOverride", true, false)
+        pcall(prefs.evaluate, prefs)
+        journal("OCIO: Octane's config is now " .. op.config)
+      end
+    else
+      logError("OCIO: the config " .. op.config .. " can't be read; Octane's stays")
+    end
+  end
+  -- An OCIO view without a config loaded in Octane makes Octane stop at an
+  -- error dialog and render nothing: leave the imager's own colour then.
+  if view ~= "" and not view:lower():match("^none") then
+    local prefs = octane.project.getPreferences()
+    local okU, use = pcall(prefs.getAttribute, prefs, "ocioUseConfigOverride")
+    local okF, file = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+    if okU and okF and not (use and file and file ~= "") then
+      logError("OCIO: no OCIO config in Octane's preferences (Color management); view " .. view .. " not set")
+      return
+    end
+  end
   local display, vname = view:match("^%s*(.-)%s*:%s*(.-)%s*$")
   if not display then display, vname = "", view end
+  -- A view (or display) the config doesn't have stops Octane at an error
+  -- dialog too, and every render after it saves no picture (soak run 4,
+  -- 6.12.): look for them in the config file before setting anything.
+  if vname ~= "" and not vname:lower():match("^none") then
+    local prefs = octane.project.getPreferences()
+    local _, file = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+    local text = (type(file) == "string" and file ~= "") and readFile(file) or nil
+    if not text then
+      logError("OCIO: the OCIO config " .. tostring(file) .. " can't be read; view " .. view .. " not set")
+      return
+    end
+    local function has(name)
+      local plain = name:gsub("(%W)", "%%%1")
+      return text:find("name:%s*[\"']?" .. plain .. "[\"']?%s*[,}\n]") ~= nil
+    end
+    local function hasDisplay(name)
+      local plain = name:gsub("(%W)", "%%%1")
+      return text:find("\n%s*[\"']?" .. plain .. "[\"']?%s*:") ~= nil
+    end
+    if not has(vname) or (display ~= "" and not hasDisplay(display)) then
+      logError("OCIO: the config " .. file .. " has no view " .. view .. "; not set")
+      return
+    end
+  end
   local vn = im:getInputNode("ocioView")
   if vn then
     pcall(vn.setAttribute, vn, "ocioDisplayName", display, false)
@@ -2278,7 +2793,7 @@ function OPS.ocio(op)
   local pr = octane.project.getPreferences()
   local okU, use = pcall(pr.getAttribute, pr, "ocioUseConfigOverride")
   local okF, file = pcall(pr.getAttribute, pr, "ocioConfigOverrideFilename")
-  if op.config and op.config ~= "" and not (okU and use and okF and file == op.config) and vname ~= "" then
+  if not op.use_config and op.config and op.config ~= "" and not (okU and use and okF and file == op.config) and vname ~= "" then
     logError("OCIO: Octane uses another config than Modo (Preferences > Color management): " .. op.config)
   end
 end
@@ -2293,7 +2808,7 @@ function OPS.graphpin(op)
   local ix = pinIndex(target, op.pin)
   if not ix then error("no pin " .. op.pin) end
   local wanted = target:getPinInfoIx(ix).type
-  local tmp = octane.nodegraph.createRootGraph("qkLiveBridge import")
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge import")
   octane.nodegraph.importFromString(tmp, cleanOcs(op.xml), op.baseDir or DIR)
   local src
   for _, it in ipairs(tmp:getOwnedItems()) do
@@ -2311,6 +2826,10 @@ function OPS.graphpin(op)
       i = i + 1
       it:updateProperties{ name = prefix .. i .. " " .. pr.name }
       NEWNODE(it)
+      if pr.isNode and pr.type == octane.NT_TEX_IMAGE then
+        local okF, f = pcall(it.getAttribute, it, "filename")
+        if okF then srgbImage(it, f) end
+      end
     end
   end
   target:connectToIx(ix, copy)
@@ -2319,7 +2838,12 @@ end
 local CLAY = { normal = 0, grey = 1, clay = 1, color = 2, coloredclay = 2 }
 function OPS.clay(op)
   local mode = CLAY[string.lower(tostring(op.mode or "normal"))] or tonumber(op.mode) or 0
+  -- plug-in scenes send their clay mode with every settings change: only a
+  -- real change goes to Octane (it restarts the render)
+  local okG, cur = pcall(function() return octane.render.getClayMode() end)
+  if (okG and cur == mode) or (not okG and S.clay == mode) then return end
   octane.render.setClayMode(mode)
+  S.clay = mode
 end
 
 -- White balance of the camera's imager (op.rgb, largest part 1), picked in
@@ -3087,7 +3611,7 @@ local function applyAnimation(tmp, anim, report, live)
           local cache = {}
           for i, f in ipairs(files) do
             if not cache[f] then
-              local g2 = octane.nodegraph.createRootGraph("qkLiveBridge frame")
+              local g2 = octane.nodegraph.createRootGraph("Operandi LiveBridge frame")
               local src = octane.node.create{ type = octane.NT_GEO_MESH, name = "f", graphOwner = g2 }
               src:setAttribute(octane.A_FILENAME, f, true)
               cache[f] = src:getAttribute(octane.A_VERTICES)
@@ -3214,7 +3738,7 @@ local MESH_ATTRS = { "A_VERTICES_PER_POLY", "A_VERTICES", "A_POLY_VERTEX_INDICES
 -- on a mesh whose data lives in the node, not in a file. The frame's OBJ is read
 -- by a loader node and its data copied, with the speeds, into "velmesh <id>".
 function OPS.velocity(op)
-  S.loader = S.loader or octane.nodegraph.createRootGraph("qkLiveBridge loader")
+  S.loader = S.loader or octane.nodegraph.createRootGraph("Operandi LiveBridge loader")
   for _, v in ipairs(op.items or {}) do
     local pl = find(PFX .. "obj " .. v.id)
     local speed = readFloat3(DIR .. "/" .. v.vel)
@@ -3260,13 +3784,24 @@ end
 
 -- Shutter: Octane's animation settings on the render target. 0 = no blur.
 function OPS.motionblur(op)
+  local fresh = not find(PFX .. "Animation")
   local an = find(PFX .. "Animation") or ensure(octane.NT_ANIMATION_SETTINGS, PFX .. "Animation")
-  setPin(an, "shutterTime", op.shutter or 0)
+  connect(renderTarget(), "animation", an)
   if op.fps then
     pcall(function() octane.project.getProjectSettings():setAttribute(octane.A_FRAMES_PER_SECOND, op.fps) end)
   end
-  if op.alignment then setPin(an, "shutterAlignment", op.alignment) end
-  connect(renderTarget(), "animation", an)
+  if op.alignment and fresh then
+    -- Octane renders the first alignment a new node gets as its default
+    -- (after) though the pin shows it, and two values set in one go count
+    -- as the last (kit #35, measured in Octane 2026-12-15): another value
+    -- now, the wanted one once that has reached the render
+    setPin(an, "shutterAlignment", op.alignment == 2 and 3 or 2)
+    S.alignLater = { value = op.alignment, at = now() }
+  elseif op.alignment then
+    S.alignLater = nil
+    setPin(an, "shutterAlignment", op.alignment)
+  end
+  setPin(an, "shutterTime", op.shutter or 0)
 end
 
 -- ---------------------------------------------------------------- self test
@@ -3392,7 +3927,7 @@ function OPS.passsnap(op)
   if not rt then error("no render target") end
   local i = op.index or (#S.passes + 1)
   if S.passes[i] then pcall(S.passes[i].graph.destroy, S.passes[i].graph) end
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge pass " .. i)
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge pass " .. i)
   local copy = g:copyItemTree(rt)
   -- the live G-buffer AOVs are a tool for Modo, not part of a pass
   STRIP_GBUFFER(copy)
@@ -3410,7 +3945,7 @@ end
 -- its pins (owned value nodes), without its links. Two passes that give a node
 -- the same signature share one node in the ORBX.
 local function ownSig(node)
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge sig")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge sig")
   pcall(g.copyFrom, g, { node })
   local ok, s = pcall(octane.nodegraph.exportToString, g)
   g:destroy()
@@ -3671,7 +4206,7 @@ end
 -- render target, every mesh and image inside the package, the animation span.
 local function verifyPackage(path)
   local v = { ok = false }
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge verify")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge verify")
   local okI, err = pcall(octane.nodegraph.importFromFile, g, path)
   if not okI then v.error = tostring(err); g:destroy(); return v end
   local counts, outside = {}, {}
@@ -3707,7 +4242,7 @@ function OPS.export(op)
   local t0 = now()
   local report = { path = op.path, unique = { textures = 0, meshes = 0 }, missing = { textures = 0, meshes = 0 },
                    merged = { textures = 0, meshes = 0 }, shared = { textures = 0, meshes = 0 } }
-  local tmp = octane.nodegraph.createRootGraph("qkLiveBridge export")
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge export")
   local anim
   if op.animation then
     local text = readFile(DIR .. "/" .. op.animation)
@@ -3810,7 +4345,8 @@ S.geoGen = S.geoGen or 1
 -- G-buffer info AOVs while Modo uses them. The ORBX keeps only the plugin's.
 local AOV_SPECIAL = { ZDepth = "NT_AOV_Z_DEPTH", VolumeZDepthFront = "NT_AOV_VOLUME_Z_DEPTH_FRONT",
                       VolumeZDepthBack = "NT_AOV_VOLUME_Z_DEPTH_BACK", Noise = "NT_AOV_NOISE_BEAUTY",
-                      VertexNormal = "NT_AOV_SMOOTH_NORMAL", SSS = "NT_AOV_SSS" }
+                      VertexNormal = "NT_AOV_SMOOTH_NORMAL", SSS = "NT_AOV_SSS",
+                      Emitters = "NT_AOV_EMIT", UvCoordinates = "NT_AOV_UV_COORD" }
 local CRYPTO_SUB = { MaterialNode = 0, MaterialNodeName = 1, MaterialPinName = 2, ObjectNode = 3,
                      ObjectNodeName = 4, ObjectPinName = 5, Instance = 6 }
 local AOV_GROUP_PINS = { "renderPassesRaw", "renderPassCryptomatteCount", "renderPassInfoMaxSamples", "samplingMode" }
@@ -4024,6 +4560,15 @@ function OPS.display(op)
   pcall(writeAovList)
 end
 
+-- Octane 2027's real-time mode (the lightning button in Octane's render
+-- view: an AI denoiser and upscaler over few samples) for the live view;
+-- off for final renders, which can't save the render state in it (0.8.38).
+function OPS.realtime(op)
+  local ok, err = pcall(octane.render.setRealTime, op.on == true)
+  S.realtime = ok and op.on == true or false
+  if not ok then journal("realtime: this Octane has no real-time mode (" .. tostring(err) .. ")") end
+end
+
 function OPS.gbuffer(op)
   S.gbufferOn = op.on ~= false
   if S.gbufferOn then
@@ -4118,6 +4663,40 @@ function COMP.node(e, used)
       n:setAttribute(octane.A_IMAGE_CHOSEN_LAYER_NAME, e.layerName); n:evaluate()
     end
   end
+  if e.imageFile ~= nil then
+    -- an image layer that moves (kit comp_image.py): the image as colour and
+    -- alpha textures, black (and clear) outside, placed by a UV transform
+    -- from the frame onto the image
+    local f = e.imageFile
+    if f ~= "" and not usableFile(f) then logError("comp image left out (missing or empty): " .. f); f = "" end
+    local fresh = false
+    for _, part in ipairs({ { "cimg ", octane.NT_TEX_IMAGE, "rgbTexture" },
+                            { "calpha ", octane.NT_TEX_ALPHAIMAGE, "alphaTexture" } }) do
+      local tname = PFX .. part[1] .. e.id
+      local t = ensure(part[2], tname)
+      used[tname] = true
+      local okA, cur = pcall(t.getAttribute, t, octane.A_FILENAME)
+      if okA and (cur or "") ~= f then t:setAttribute(octane.A_FILENAME, f); fresh = true end
+      pcall(setPin, t, "borderModeU", IMAGE_BORDER_BLACK)
+      pcall(setPin, t, "borderModeV", IMAGE_BORDER_BLACK)
+      pcall(t.evaluate, t)
+      COMP.link(n, part[3], t)
+    end
+    if e.uvMatrix then
+      local xname = PFX .. "cuv " .. e.id
+      local x = ensure(octane.NT_TRANSFORM_VALUE, xname)
+      used[xname] = true
+      local m = e.uvMatrix
+      local ok = pcall(x.setAttribute, x, octane.A_TRANSFORM,
+                       { { m[1][1], m[1][2], 0, m[1][3] }, { m[2][1], m[2][2], 0, m[2][3] }, { 0, 0, 1, 0 } }, true)
+      if not ok then
+        ok = pcall(x.setAttribute, x, octane.A_TRANSFORM, { m[1], m[2] }, true)
+      end
+      if not ok then logError("comp image " .. tostring(e.name) .. ": its placement wasn't taken") end
+      COMP.link(n, "uvTransform", x)
+    end
+    if fresh then pcall(n.evaluate, n); S.compsRestart = true end
+  end
   if e.texFile ~= nil then
     -- a drawn mask: an image texture over the whole frame (resolution-free,
     -- unlike an image layer, which is placed pixel for pixel)
@@ -4127,8 +4706,16 @@ function COMP.node(e, used)
     local f = e.texFile
     if f ~= "" and not usableFile(f) then logError("mask image left out (missing or empty): " .. f); f = "" end
     local okA, cur = pcall(t.getAttribute, t, octane.A_FILENAME)
-    if okA and (cur or "") ~= f then t:setAttribute(octane.A_FILENAME, f); t:evaluate() end
+    local fresh = okA and (cur or "") ~= f
+    if fresh then t:setAttribute(octane.A_FILENAME, f); t:evaluate() end
     COMP.link(n, "rgbTexture", t)
+    if fresh then
+      -- a new mask image: compositing alone kept the image from before it
+      -- was read (the whole frame took the adjustment until the next
+      -- change, Leo 2026-12-11), so the render starts again
+      pcall(n.evaluate, n)
+      S.compsRestart = true
+    end
   end
   if e.nt == "NT_OUTPUT_AOV_LAYER_APPLY_IMAGER_AND_POST_PROCESSING" then
     -- the camera's imager and post processing as Modo sends them
@@ -4243,7 +4830,7 @@ end
 -- by name, and to check their names).
 function OPS.complayertypes(op)
   local nodes, blends = {}, {}
-  local g = octane.nodegraph.createRootGraph("qkLiveBridge comp layers")
+  local g = octane.nodegraph.createRootGraph("Operandi LiveBridge comp layers")
   for k, v in pairs(octane) do
     if type(k) == "string" and type(v) == "number" then
       if k:sub(1, 20) == "NT_OUTPUT_AOV_LAYER_" then
@@ -4313,7 +4900,7 @@ function thumbStep()
   if pcall(octane.render.setDisplayRenderPassId, id) then
     local tmp = OUT .. "/thumb_tmp.png"
     if octane.render.saveImage3(tmp, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
-      os.rename(tmp, OUT .. "/thumb_" .. id .. ".png")
+      replaceFile(tmp, OUT .. "/thumb_" .. id .. ".png")
       S.thumbInfo[id] = { spp = st.beautySamplesPerPixel, level = st.changeLevel }
     end
   end
@@ -4415,7 +5002,10 @@ local function colorProps(op)
     return { type = t.OCIO_COLOR_SPACE, ocioColorSpaceName = op.colorSpace, ocioLookName = op.look or "",
              forceToneMapping = op.force and true or false }
   end
-  if op.fmt == "exr16" or op.fmt == "exr32" then
+  -- 0.8.27: an EXR holds the picture after the imager, as the plugin
+  -- saves it (soak: its EXR matched its PNG; ours was linear, before the
+  -- imager); op.linear asks for the linear render instead
+  if (op.fmt == "exr16" or op.fmt == "exr32") and op.linear then
     return { type = t.KNOWN_COLOR_SPACE, colorSpace = octane.namedColorSpace.LINEAR_SRGB,
              forceToneMapping = op.force and true or false }
   end
@@ -4629,6 +5219,7 @@ local function doSave(op)
   local saved = ok and res
   if not saved then logError("save image: " .. tostring(res)) end
   local base = op.path:gsub("%.[^%./\\]+$", "")
+  local discrete = nil
   if saved and op.layers == "DiscreteFiles" and not S.offline then
     -- "Multi-Layer Discrete Files": one file per render pass beside the image,
     -- <name>_<pass>.<ext> (the beauty is the image itself)
@@ -4641,7 +5232,16 @@ local function doSave(op)
     end
     if #ex > 0 then
       local okP, errP = pcall(octane.render.saveRenderPasses3, dir, ex, fmt, {})
-      if not okP or errP == false then logError("render passes: " .. tostring(errP)) end
+      if not okP or errP == false then logError("render passes: " .. tostring(errP))
+      else
+        -- 0.8.37: which file holds which pass (the kit sorts them into
+        -- one folder per pass, for After Effects)
+        discrete = {}
+        local ext = op.path:match("(%.[^%./\\]+)$") or ""
+        for _, e in ipairs(ex) do
+          discrete[#discrete + 1] = { id = e.renderPassId, path = dir .. "/" .. e.exportName .. ext }
+        end
+      end
     end
   end
   if saved and op.deep then
@@ -4663,13 +5263,25 @@ local function doSave(op)
   end
   writeAtomic(OUT .. "/saved.json", octane.json.encode{
     id = op.id, path = op.path, ok = saved and true or false, error = (not ok) and tostring(res) or nil,
-    multiExr = multi,
+    multiExr = multi, passFiles = discrete,
     spp = st.beautySamplesPerPixel, maxSpp = st.beautyMaxSamplesPerPixel, time = os.time() })
 end
 
 function OPS.saveimage(op)
   if op.when == "done" then
-    op.level = octane.render.getRenderResultStatistics().changeLevel
+    -- 0.8.29: the level before the scene changes, not the level
+    -- when this op arrives: a save in its own batch after the change saw
+    -- the old frame's sample count and saved the cleared image (soak run
+    -- 9, black after 2 s when the environment type changed)
+    -- (no change since the last save: nothing to wait for)
+    local cur = octane.render.getRenderResultStatistics().changeLevel
+    op.level = S.levelBeforeChange and math.min(cur, S.levelBeforeChange) or -1
+    -- 0.8.42: something changed, so the image must be seen rendering again
+    -- before it is saved. A finished image whose resolution then changed
+    -- kept reporting its old, full sample count and the first frame of an
+    -- animation render was saved black (kit issue #37)
+    op.fresh = S.levelBeforeChange == nil
+    S.levelBeforeChange = nil
     op.at = now()
     S.pendingSave = op
   else
@@ -4677,14 +5289,45 @@ function OPS.saveimage(op)
   end
 end
 
+-- The changes since the last save, once the image has rendered them to the
+-- end, no longer count: a later save need not wait for them (0.8.42; a level
+-- left from long ago let the first frame of an animation render save black)
+local function settleChanges()
+  if not S.levelBeforeChange then return end
+  local st = octane.render.getRenderResultStatistics()
+  local max = st.beautyMaxSamplesPerPixel or 0
+  if not st.hasPendingUpdates and st.changeLevel > S.levelBeforeChange and max > 0
+      and (st.beautySamplesPerPixel or 0) >= max then
+    S.levelBeforeChange = nil
+  end
+end
+
+-- The wanted shutter alignment of a new Animation node (OPS.motionblur).
+local ALIGN_AFTER_MS = 300
+local function alignLater()
+  local a = S.alignLater
+  if not a or now() - a.at < ALIGN_AFTER_MS then return end
+  S.alignLater = nil
+  local an = find(PFX .. "Animation")
+  if an then setPin(an, "shutterAlignment", a.value) end
+end
+
 local function pendingSave()
   local op = S.pendingSave
-  if not op then return end
+  if not op then
+    -- not in the same step as a batch: its changes haven't reached the image
+    if not S.batchJustIn then settleChanges() end
+    return
+  end
   local st = octane.render.getRenderResultStatistics()
+  local max = st.beautyMaxSamplesPerPixel or 0
+  if st.hasPendingUpdates or (max > 0 and (st.beautySamplesPerPixel or 0) < max) then
+    op.fresh = true
+  end
   if st.hasPendingUpdates then return end
   -- the new state must have reached the image (or nothing changed at all)
-  if st.changeLevel <= op.level and now() - op.at < 1500 then return end
-  local max = st.beautyMaxSamplesPerPixel or 0
+  if st.changeLevel <= op.level and now() - op.at < 10000 then return end
+  if not op.fresh and now() - op.at < 10000 then return end
   if max > 0 and (st.beautySamplesPerPixel or 0) < max then return end
   S.pendingSave = nil
   doSave(op)
@@ -4692,7 +5335,7 @@ end
 
 -- ---------------------------------------------------------------- render + image
 
--- Renders cannot be started from inside a scripted graph. qkLiveBridge_start.lua
+-- Renders cannot be started from inside a scripted graph. OperandiLiveBridge_start.lua
 -- starts the render once; afterwards Octane keeps rendering our render target
 -- and picks up every change by itself. Here we only check that it still does.
 local function ensureRendering()
@@ -4750,6 +5393,114 @@ local function renderStats(st)
   }
 end
 
+-- The frame as a BMP: Octane's render buffer (8-bit RGBA, the bottom row
+-- first) written as it is behind a BITMAPV4 header whose channel masks say
+-- that byte order. Measured on an M1 Max, Octane 2027.1: 1 ms at 960 x 540,
+-- 2 ms at 1920 x 1080, 9 ms at 3840 x 2160, where saveImage3's PNG took 80
+-- ms, 260 ms and about 1 s. Needs Octane's ffi module to read the buffer;
+-- returns nil when anything is missing (the PNG path then runs), "black"
+-- for a buffer a first sample hasn't reached yet, else true. A field of
+-- SVC, not a local: the main chunk is at Lua's limit of 200 locals.
+function SVC.saveFrameBmp(st, path)
+  if SVC.ffi == nil then
+    local ok, mod = pcall(require, "ffi")
+    SVC.ffi = ok and mod or false
+  end
+  local ffi = SVC.ffi
+  if not ffi or not octane.render.grabRenderResult then return nil end
+  local ok, results = pcall(octane.render.grabRenderResult)
+  if not ok or type(results) ~= "table" or #results == 0 then return nil end
+  local want = S.displayPass or 0
+  local res
+  for _, r in ipairs(results) do
+    if (r.renderPassId or 0) == want then res = r; break end
+  end
+  res = res or (#results == 1 and want == 0 and results[1]) or nil
+  local img = res and res.image
+  if not img then return nil end
+  local okp, props = pcall(img.getProperties, img)
+  if not okp or props.isHdr or props.bytesPerChannel ~= 1 or props.channelCount ~= 4 then return nil end
+  local w, h = props.size[1], props.size[2]
+  local okr, raw = pcall(img.getRawPixels, img)
+  if not okr or type(raw) ~= "table" or not raw.ptr or raw.length ~= w * h * 4 then return nil end
+  local p = ffi.cast("const uint8_t*", raw.ptr)
+  -- a first sample not yet in the buffer reads as all black: 64 pixels
+  -- spread over the picture tell
+  local lit = false
+  for i = 0, 63 do
+    local at = math.floor(i * (w * h - 1) / 63) * 4
+    if p[at] ~= 0 or p[at + 1] ~= 0 or p[at + 2] ~= 0 then lit = true; break end
+  end
+  if not lit and (S.blackTries or 0) < 8 then
+    S.blackTries = (S.blackTries or 0) + 1
+    return "black"
+  end
+  local head = string.pack("<c2I4I2I2I4", "BM", 122 + raw.length, 0, 0, 122)
+    .. string.pack("<I4i4i4I2I2I4I4i4i4I4I4", 108, w, h, 1, 32, 3, raw.length, 2835, 2835, 0, 0)
+    .. string.pack("<I4I4I4I4I4", 0xFF, 0xFF00, 0xFF0000, 0xFF000000, 0x73524742)
+    .. string.rep("\0", 48)
+  local data = ffi.string(p, raw.length)
+  pcall(SVC.writeShared, data, w, h, OUT .. "/frame.shm")
+  local tmp = path .. ".tmp"
+  local f = io.open(tmp, "wb")
+  if not f then return nil end
+  f:write(head, data)
+  f:close()
+  if not replaceFile(tmp, path) then return nil end
+  S.blackTries = 0
+  return true
+end
+
+-- The frame shared through memory (Operandi's kit view `shared`): out/
+-- frame.shm in Operandi's shared-frame format (its docs/KITS.md, "Shared
+-- frames"): two slots, so the view always reads a finished frame.
+-- Operandi maps the file; here it is written in place with Lua's own io,
+-- which lands in the same pages of the system's file cache Operandi's
+-- mapping shows, so a frame never waits for the disk (the system writes
+-- the latest state back now and then, not every frame). No C calls: an
+-- mmap through Octane's ffi took Octane down twice (2026-12-17).
+SVC.SHM_HEADER, SVC.SHM_SLOT_HEADER = 64, 32
+function SVC.shmOpen(path, capacity)
+  local total = SVC.SHM_HEADER + 2 * (SVC.SHM_SLOT_HEADER + capacity)
+  -- a new file of the full size, renamed over the old one: a reader's
+  -- mapping of the old file keeps its pages (never shortened in place)
+  local tmp = path .. ".new"
+  local f = io.open(tmp, "wb")
+  if not f then return nil end
+  f:write("OPKF", string.pack("<I4I8I4I4I8", 1, 0, 0, 0, capacity), string.rep("\0", 32))
+  f:seek("set", total - 1); f:write("\0"); f:close()
+  if not replaceFile(tmp, path) then os.remove(tmp); return nil end
+  local fh = io.open(path, "r+b")
+  if not fh then return nil end
+  fh:setvbuf("no")
+  return { file = fh, capacity = capacity, seq = 0, slot = 1 }
+end
+
+-- `data`: the frame's RGBA bytes, rows bottom first, as a Lua string.
+function SVC.writeShared(data, w, h, path)
+  local m = SVC.shm
+  if not m or m.capacity < #data then
+    if m then m.file:close() end
+    SVC.shm = SVC.shmOpen(path, #data)
+    m = SVC.shm
+    if not m then return false end
+  end
+  local slot = 1 - m.slot
+  local start = SVC.SHM_HEADER + slot * (SVC.SHM_SLOT_HEADER + m.capacity)
+  local seq = m.seq + 1
+  local f = m.file
+  -- pixels, then the slot's header, then the header names the slot
+  if not (f:seek("set", start + SVC.SHM_SLOT_HEADER) and f:write(data)
+      and f:seek("set", start) and f:write(string.pack("<I4I4I4I4I8", w, h, 1, 0, seq))
+      and f:seek("set", 8) and f:write(string.pack("<I8I4", seq, slot))) then
+    f:close(); SVC.shm = nil
+    return false
+  end
+  f:flush()
+  m.slot, m.seq = slot, seq
+  return true
+end
+
 local function saveFrame()
   local st = octane.render.getRenderResultStatistics()
   local spp = st.beautySamplesPerPixel or 0
@@ -4763,6 +5514,8 @@ local function saveFrame()
     -- first sample is only noted, and the image is saved on a later tick.
     if not S.seenAt then S.seenAt = t; return end
     if t - S.seenAt < 20 and t - S.waitSince < 3000 then return end
+    -- the buffer a change just cleared isn't ready yet either
+    if S.restartAt and t - S.restartAt < 30 then return end
     S.waitLevel = nil
     S.seenAt = nil
     S.lastSaveSpp = -1
@@ -4779,21 +5532,28 @@ local function saveFrame()
   end
   -- the frame is the displayed pass: only when that is the pass Modo shows
   if not ensureDisplay() then return end
+  -- before / after (S.ab) still goes the PNG way: frame_b is Modo's
+  local fast = not S.ab and SVC.saveFrameBmp(st, OUT .. "/frame.bmp")
+  if fast == "black" then return end
   local tmpPath = OUT .. "/frame_tmp.png"
-  if octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
+  if fast or octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
     -- A first sample that has not reached the image buffer yet saves as an
     -- all-black image, which compresses to a tiny PNG. Such a frame is not
     -- shown; the next tick tries again (a scene that really is black gets
     -- through after a few tries).
-    local size = octane.file.getFileSize(tmpPath) or 0
+    local size = fast and 0 or (octane.file.getFileSize(tmpPath) or 0)
     local w = st.size[1]
-    if S.goodSize and S.goodWidth == w and size < S.goodSize * 0.06 and (S.blackTries or 0) < 8 then
+    if fast then
+      -- written and checked for black by saveFrameBmp
+    elseif S.goodSize and S.goodWidth == w and size < S.goodSize * 0.06 and (S.blackTries or 0) < 8 then
       S.blackTries = (S.blackTries or 0) + 1
       return
     end
     S.blackTries = 0
-    if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
-    os.rename(tmpPath, OUT .. "/frame.png")
+    if not fast then
+      if size >= (S.goodSize or 0) * 0.06 or S.goodWidth ~= w then S.goodSize = size; S.goodWidth = w end
+      replaceFile(tmpPath, OUT .. "/frame.png")
+    end
     S.frame = S.frame + 1
     S.lastSave = t
     S.postDirty = nil
@@ -4803,7 +5563,7 @@ local function saveFrame()
     if S.ab and S.ab.id ~= shown and pcall(octane.render.setDisplayRenderPassId, S.ab.id) then
       local tmpB = OUT .. "/frame_b_tmp.png"
       if octane.render.saveImage3(tmpB, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
-        os.rename(tmpB, OUT .. "/frame_b.png")
+        replaceFile(tmpB, OUT .. "/frame_b.png")
       end
       ensureDisplay()
     elseif S.ab and S.ab.id == shown then
@@ -4819,7 +5579,7 @@ local function saveFrame()
       maxSpp = st.beautyMaxSamplesPerPixel, state = st.renderState,
       width = st.size[1], height = st.size[2], t = t, errors = S.errors,
       paused = octane.render.isPaused(), active = S.started, target = S.activeTarget,
-      offline = S.offline and S.offline.file or nil,
+      offline = S.offline and S.offline.file or nil, realtime = S.realtime or false,
       stats = renderStats(st),
     })
   end
@@ -4834,7 +5594,7 @@ local function writeStatus()
     width = st.size[1], height = st.size[2], t = now(), errors = S.errors,
     paused = octane.render.isPaused(), active = S.started, target = S.activeTarget,
       offline = S.offline and S.offline.file or nil, offlineRewired = S.offlineRewired,
-    boot = _G.__qkLiveBridgeInstance, stats = renderStats(st),
+    boot = _G.__qkLiveBridgeInstance, stats = renderStats(st), realtime = S.realtime or false,
   })
 end
 
@@ -4866,6 +5626,11 @@ local function processInbox()
           if fn then
             journal("start " .. tostring(op.op) .. " " .. tostring(op.tag or op.kind or (op.items and #op.items) or ""))
             local opStart = now()
+            -- the image's state before the first scene change since the
+            -- last save, for a save that waits for it (OPS.saveimage)
+            if op.op ~= "saveimage" and not POST_ONLY[op.op] and not S.levelBeforeChange then
+              S.levelBeforeChange = octane.render.getRenderResultStatistics().changeLevel
+            end
             S.compsRestart = false
             local okOp, err = pcall(fn, op)
             if not POST_ONLY[op.op] or S.compsRestart then restart = true end
@@ -4952,9 +5717,16 @@ local function tick()
     S.offlineHold = nil
     if restart then
       step("hold", function()
-        S.waitLevel = octane.render.getRenderResultStatistics().changeLevel
-        S.waitSince = now()
-        S.seenAt = nil
+        -- 0.8.35: while changes keep coming (a drag sends one every tick)
+        -- the first change's wait stands, so a frame goes out as soon as
+        -- Octane has rendered anything since; re-arming it on every batch
+        -- held the picture until the mouse was let go
+        if not S.waitLevel then
+          S.waitLevel = octane.render.getRenderResultStatistics().changeLevel
+          S.waitSince = now()
+          S.seenAt = nil
+        end
+        S.restartAt = now()
       end)
     else
       S.postDirty = S.postDirty or now()
@@ -4965,6 +5737,8 @@ local function tick()
   if S.started then step("frame", saveFrame) end
   if not changed then step("gbuffer", saveGbuffer) end
   if not changed and not S.postDirty then step("thumbs", thumbStep) end
+  step("align", alignLater)
+  S.batchJustIn = changed
   step("save", pendingSave)
   if not changed then step("layout", tidy) end
   local t = now()

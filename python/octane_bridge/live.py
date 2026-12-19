@@ -5,10 +5,12 @@ asks again for the geometry of meshes whose revision changed, and sends one
 batch when the service took the last one. The flow of qkLiveBridge's
 engine.py tick; `scene` is any object with snapshot(geometry=None), so the
 tests run without Operandi."""
+import copy
 import time
 
 from . import timeline as animation
 from .exchange import Exchange
+from .picking import Picker
 from .sync import Sync
 
 # Longest wait for an acknowledgement before sending anyway (a service that
@@ -16,6 +18,14 @@ from .sync import Sync
 ACK_TIMEOUT = 5.0
 # Seconds edits must rest before the animation is sampled again.
 REBAKE_AFTER = 1.0
+# The full scene snapshot evaluates the scene at render quality on
+# Operandi's turn: read it at most every FULL_EVERY seconds, and at most
+# about 1/FULL_SHARE of the time (a snapshot that took 50 ms waits 0.5 s
+# for the next one with FULL_SHARE 10). In between, a tick only follows
+# the 3D view's camera (operandi.view_camera, cheap).
+FULL_EVERY = 0.5
+FULL_SHARE = 10.0
+FULL_MAX_WAIT = 5.0
 
 
 def merge_geometry(snap, extra):
@@ -30,6 +40,92 @@ def merge_geometry(snap, extra):
     return snap
 
 
+class ScatterRows:
+    """The copies' matrices of Instancer scatters, read only when a
+    scatter's revision changed (a liquid with 200,000 copies made every
+    snapshot 18 MB). An Operandi whose scatters have a `revision` takes
+    snapshot(matrices="none" or ids); an older one sends all rows."""
+
+    def __init__(self):
+        self.supported = None       # unknown until a snapshot shows revisions
+        self.rows = {}              # scatter id: (revision, matrices)
+
+    def read(self, scene):
+        """A snapshot with every scatter's matrices, asked for sparingly."""
+        if self.supported:
+            try:
+                snap = scene.snapshot(matrices="none")
+            except TypeError:
+                self.supported = False
+                snap = scene.snapshot()
+        else:
+            snap = scene.snapshot()
+        scatters = snap.get("scatters") or []
+        if self.supported is None and scatters:
+            self.supported = all("revision" in sc for sc in scatters)
+        need = []
+        for sc in scatters:
+            rev = sc.get("revision")
+            if "matrices" in sc:
+                if rev is not None:
+                    self.rows[sc["id"]] = (rev, sc["matrices"])
+                continue
+            kept = self.rows.get(sc["id"])
+            if kept is not None and kept[0] == rev:
+                sc["matrices"] = kept[1]
+            else:
+                need.append(sc)
+        if need:
+            extra = scene.snapshot(matrices=[sc["id"] for sc in need])
+            by_id = {x["id"]: x for x in extra.get("scatters") or [] if "matrices" in x}
+            for sc in need:
+                got = by_id.get(sc["id"])
+                sc["matrices"] = got["matrices"] if got else []
+                sc["revision"] = got.get("revision", sc.get("revision")) if got else sc.get("revision")
+                self.rows[sc["id"]] = (sc["revision"], sc["matrices"])
+        live = {sc["id"] for sc in scatters}
+        for sid in [k for k in self.rows if k not in live]:
+            del self.rows[sid]
+        return snap
+
+
+def merge_transforms(full, moves):
+    """`full` with the camera, lights and mesh matrices of a transforms
+    snapshot (operandi.scene_snapshot(transforms=True))."""
+    snap = dict(full)
+    if moves.get("camera"):
+        snap["camera"] = moves["camera"]
+    if "lights" in moves and "lights" in full:
+        snap["lights"] = moves["lights"]
+    if "locators" in moves:
+        snap["locators"] = moves["locators"]
+    by_id = {m["id"]: m for m in moves.get("meshes") or []}
+    meshes = []
+    for m in full.get("meshes") or []:
+        t = by_id.get(m["id"])
+        if t is not None:
+            m = dict(m, world=t.get("world", m.get("world")), visible=t.get("visible", m.get("visible", True)))
+        meshes.append(m)
+    snap["meshes"] = meshes
+    return snap
+
+
+def through_view(snap, view):
+    """`snap` with the render camera where a view looking through it has
+    been navigated to: Operandi moves the camera item only when the
+    gesture ends, the view's eye moves at once. Only the placement; the
+    lens stays the camera's. A view through another camera (its id in
+    "camera") leaves the render camera alone."""
+    cam = snap.get("camera")
+    if not cam or not view or not view.get("through") or not view.get("world"):
+        return snap
+    looked = view.get("camera")
+    if looked is not None and cam.get("id") is not None and str(looked) != str(cam.get("id")):
+        return snap
+    snap["camera"] = dict(cam, world=view["world"])
+    return snap
+
+
 def follow_view(snap, view):
     """`snap` with the 3D view's eye as its camera (operandi.view_camera):
     Octane renders what the viewport shows, at the render's width and the
@@ -39,6 +135,8 @@ def follow_view(snap, view):
     snap["camera"] = view
     aspect = float(view.get("aspect") or 0.0)
     if aspect > 0.0:
+        # a very thin view would ask for a frame many times the render's size
+        aspect = min(8.0, max(0.125, aspect))
         render = dict(snap.get("render") or {})
         width = int(render.get("width", 1920))
         render["height"] = max(16, int(round(width / aspect / 2.0)) * 2)
@@ -67,6 +165,23 @@ class Live:
         # A focus distance picked in the render view (metres along the
         # camera's axis), over the camera's own until the kit restarts.
         self.focus = None
+        # The last full snapshot (geometry merged in) and when to read the
+        # next one; ticks in between only move the camera.
+        self.full = None
+        self.next_full = 0.0
+        self.snapshot_cost = 0.0
+        # Send Moves at Once: between full snapshots, every tick asks where
+        # the camera, lights and meshes are and sends what moved (on unless
+        # turned off: moves should reach Octane while the mouse drags)
+        self.instant = True
+        # the shapes of the meshes, for the render view's pickers
+        self.picker = Picker()
+        # Instancer copies' matrices, read again only when they changed
+        self.scatter_rows = ScatterRows()
+        # The service instance ("boot" in status.json) the scene went to:
+        # a new one (Octane started or restarted after the scene was sent,
+        # as on Windows with a headless start) gets everything again
+        self.boot = None
 
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
@@ -84,8 +199,17 @@ class Live:
         Octane hasn't got yet."""
         if self.follow:
             follow_view(snap, self.view())
+        else:
+            through_view(snap, self.view())
         if self.focus is not None and snap.get("camera"):
             snap["camera"] = dict(snap["camera"], focus_distance=self.focus)
+        if self.sync.wants_plugin(snap):
+            # a scene from Octane's plug-in for the reference: its records once
+            try:
+                lxo = self.scene.snapshot(lxo=True).get("lxo")
+            except TypeError:       # a scene object without lxo= (tests)
+                lxo = None
+            self.sync.set_plugin(lxo, snap.get("lxo_kept"))
         need = self.sync.needs_geometry(snap)
         if need:
             merge_geometry(snap, self.scene.snapshot(geometry=need))
@@ -94,6 +218,34 @@ class Live:
     def snapshot(self):
         return self.prepare(self.scene.snapshot())
 
+    def full_snapshot(self, now=None):
+        """A full snapshot, prepared, and when the next one is due: the
+        slower the scene is to read, the longer the wait."""
+        now = time.time() if now is None else now
+        t0 = time.perf_counter()
+        snap = self.scatter_rows.read(self.scene)
+        self.snapshot_cost = time.perf_counter() - t0
+        snap = self.prepare(snap)
+        self.full = snap
+        self.picker.keep(snap)
+        self.next_full = now + min(FULL_MAX_WAIT, max(FULL_EVERY, self.snapshot_cost * FULL_SHARE))
+        return snap
+
+    def moves(self):
+        """The transforms snapshot (kept in moves_read), or None when the
+        scene object can't give one (an Operandi before transforms=)."""
+        try:
+            self.moves_read = self.scene.snapshot(transforms=True)
+        except TypeError:
+            self.instant = False
+            self.note = "Send Moves at Once needs a newer Operandi"
+            self.moves_read = None
+        return self.moves_read
+
+    def refresh(self):
+        """Read the whole scene at the next tick (a command changed it)."""
+        self.next_full = 0.0
+
     def animating(self):
         return self.anim_live or bool(self.blur and self.blur[0] > 0)
 
@@ -101,15 +253,34 @@ class Live:
         """One step; returns the gen sent, or None."""
         ex = self.exchange
         if not ex.service_alive():
-            self.note = "Octane isn't listening: in Octane, Script > qkLiveBridge_start"
+            self.note = "Octane isn't listening: in Octane, Script > OperandiLiveBridge_start"
             return None
+        boot = (ex.status() or {}).get("boot")
+        if boot is not None and boot != self.boot:
+            known, self.boot = self.boot, boot
+            if known is not None or ex.sent_at:
+                # the scene went to another Octane, or to none: send it all
+                self.note = "live"
+                return self.resend()
         waiting = not ex.acknowledged() and time.time() - ex.sent_at < ACK_TIMEOUT
         if waiting and ex.sent_at:
             self.note = "Octane is working on the last change"
             return None
         self.note = "live"
         if not self.animating() and self.baked is None:
-            gen = self.sync.push(self.snapshot())
+            now = time.time()
+            if self.full is None or now >= self.next_full:
+                gen = self.sync.push(self.full_snapshot(now))
+            elif self.instant and self.moves() is not None:
+                snap = self.prepare(merge_transforms(self.full, self.moves_read))
+                snap["render"] = dict(self.full.get("render") or {})
+                self.full = snap
+                gen = self.exchange.send(self.sync.collect_moves(snap))
+            else:
+                # between full snapshots: the view's camera only
+                snap = self.prepare(dict(self.full, camera=copy.deepcopy(self.full.get("camera")),
+                                         render=dict(self.full.get("render") or {})))
+                gen = self.exchange.send(self.sync.collect_view(snap))
             if gen is not None:
                 self.batches += 1
             return gen
@@ -117,6 +288,13 @@ class Live:
         if gen is not None:
             self.batches += 1
         return gen
+
+    def blurs(self):
+        """Whether Octane blurs what moves: the kit's motion blur, or
+        Animation Live, whose animators Octane blurs with its own shutter
+        (Leo, 2026-12-15: a keyed cube blurred, a mesh with velocities
+        didn't, the speeds went only with the kit's motion blur)."""
+        return bool(self.blur) or bool(self.anim_live)
 
     def animated_ops(self, snap):
         """The batch while Octane animates: only the time (and the view's
@@ -138,6 +316,9 @@ class Live:
             out = self.sync.collect_view(self.prepare(snap))
             if t != self.last_time:
                 out.append({"op": "time", "t": t})
+                vel = animation.velocity_op(self.baked.get("anim"), t) if self.blurs() else None
+                if vel:
+                    out.append(vel)
                 self.last_time = t
             return out
         if self.baked is not None:
@@ -166,18 +347,37 @@ class Live:
                                       camera="none" if self.follow else "varying")
         self.bakes += 1
         key = animation.frame_key(t, fps)
-        self.baked = {"sigs": sigs if self.anim_live else {key: sig}, "t": t}
+        self.baked = {"sigs": sigs if self.anim_live else {key: sig}, "t": t, "anim": anim}
         if self.anim_live:
             # the current time is sampled too: no new sample for it
             self.baked["sigs"][key] = sig
+        out = self.keyed_vis(anim, snap)
         if not animation.is_animated(anim):
+            return out
+        out.append({"op": "animate", "file": animation.write(self.exchange, anim), "t": t})
+        # deformation blur: the speeds of the bending meshes at t
+        vel = animation.velocity_op(anim, t) if self.blurs() else None
+        return out + ([vel] if vel else [])
+
+    def keyed_vis(self, anim, snap):
+        """Gives the meshes whose visibility `anim` keys their switches in
+        Octane (an objects op) before the animators reach them."""
+        ids = set((anim.get("visibility") or {}).get("obj") or {})
+        if ids == self.sync.keyed_vis:
             return []
-        return [{"op": "animate", "file": animation.write(self.exchange, anim), "t": t}]
+        self.sync.set_keyed_vis(ids)
+        return self.sync.collect(self.prepare(snap))
 
     def resend(self):
-        """Everything again (another Octane project, a restarted service)."""
+        """Everything again (another Octane project, a restarted service),
+        the animators too: a fresh Octane has none of Animation Live's
+        keys, so the samples are made again on the next tick."""
         self.sync.forget()
-        return self.sync.push(self.snapshot())
+        self.baked = None
+        self.bakes = 0
+        if self.exchange.service_alive():
+            self.boot = (self.exchange.status() or {}).get("boot")
+        return self.sync.push(self.full_snapshot())
 
     def send(self, op):
         return self.exchange.send([op])

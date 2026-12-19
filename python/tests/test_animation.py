@@ -76,6 +76,40 @@ class SampleTests(unittest.TestCase):
         for f in files:
             self.assertTrue(os.path.isfile(os.path.join(self.ex.root, f)))
 
+    def test_a_bending_mesh_gets_its_points_speeds(self):
+        import struct
+        anim, _ = animation.sample(TimeScene(bend=True), [0.0, 0.25, 0.5], self.ex)
+        vels = anim["meshes"]["3"]["vels"]
+        self.assertEqual(len(vels), 3)
+        with open(os.path.join(self.ex.root, vels[0]), "rb") as f:
+            data = f.read()
+        speeds = struct.unpack("<9f", data)
+        # point 0 rises 6 m in 0.25 s; the others stay
+        self.assertEqual(speeds, (0.0, 0.0, 24.0) + (0.0,) * 6)
+        self.assertEqual(vels[2], vels[1], "the last sample keeps the speed before it")
+        op = animation.velocity_op(anim, 0.26)
+        self.assertEqual(op["items"], [{"id": "3", "obj": anim["meshes"]["3"]["files"][1],
+                                        "vel": vels[1], "subd": 0}])
+        self.assertIsNone(animation.velocity_op({"times": [0.0]}, 0.0))
+
+    def test_a_mesh_with_its_own_speeds_sends_those(self):
+        import struct
+
+        class OwnSpeeds(TimeScene):
+            def snapshot(self, geometry=None, time=None):
+                snap = super().snapshot(geometry, time)
+                for m in snap["meshes"]:
+                    if m["id"] == 2:
+                        m["velocity"] = True
+                        if "points" in m:
+                            m["velocities"] = [(0, 0, 0), (0, 3, 0), (0, 0, 0)]
+                return snap
+        anim, _ = animation.sample(OwnSpeeds(), [0.0, 0.25], self.ex)
+        vels = anim["meshes"]["2"]["vels"]
+        self.assertEqual(len(vels), 2, "a still mesh with a velocity map blurs too")
+        with open(os.path.join(self.ex.root, vels[0]), "rb") as f:
+            self.assertEqual(struct.unpack("<9f", f.read())[4], 3.0)
+
     def test_shutter_offsets(self):
         self.assertEqual(animation.shutter_offsets(0.5, 2, 25.0), [-0.01, 0.0, 0.01])
         self.assertEqual(animation.shutter_offsets(1.0, 3, 25.0), [0.0, 0.04])
@@ -148,6 +182,23 @@ class LiveAnimationTests(unittest.TestCase):
             data = json.load(f)
         self.assertEqual(len(data["times"]), 3)
         self.assertIn("1", data["objects"])
+        self.assertNotIn("velocity", self.names(ops), "nothing bends")
+
+    def test_animation_live_blurs_bending_meshes_too(self):
+        self.live.blur = None
+        self.assertTrue(self.live.blurs(), "Octane blurs its animators with its own shutter")
+        self.live.anim_live = False
+        self.assertFalse(self.live.blurs())
+
+    def test_motion_blur_sends_the_speeds_of_a_bending_mesh(self):
+        self.scene.bend = True
+        self.scene.now = 0.25
+        self.live.anim_live = False
+        self.live.blur = (2.0, 2)       # a frame either side: the shape changes
+        ops = self.batch()
+        names = self.names(ops)
+        self.assertLess(names.index("animate"), names.index("velocity"))
+        self.assertEqual(ops[names.index("velocity")]["items"][0]["id"], "3")
 
 
 if __name__ == "__main__":

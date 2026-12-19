@@ -1,0 +1,26 @@
+# Publishes the kit as an .opkit on the repository's Releases page when a
+# tag like v0.5.0 is pushed, so people install it with a double-click
+# instead of cloning the repository.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  opkit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        run: cd python && python3 -m unittest discover -s tests
+      - name: Version matches the tag
+        run: |
+          v=$(sed -n 's/^version *= *"\(.*\)"/\1/p' kit.toml | head -n 1)
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "kit.toml says $v, the tag $GITHUB_REF_NAME" >&2; exit 1; }
+      - name: Package
+        run: ./package.sh dist
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.opkit --title "Octane Live Bridge $GITHUB_REF_NAME" --notes "Download the .opkit and double-click it (or drop it on Operandi's window). See the README's Getting started."
