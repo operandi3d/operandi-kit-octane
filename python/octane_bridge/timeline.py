@@ -2,11 +2,13 @@
 # Copyright (c) 2026 Leonard Billeke
 """Animation for Octane: the scene sampled at several times, written as the
 animation file the service's `animate` and `export` ops read (the format in
-qkLiveBridge_service.lua, "animation"):
+OperandiLiveBridge_service.lua, "animation"):
 
     {fps, times, objects: {id: [matrix per time]}, camera: {pin: [value per
-     time]}, lights: {id: {matrix: [...], power: [...]}}, meshes: {id:
-     {files: [obj per time], subd}}, scatters: {id: {count, values}}}
+     time]}, lights: {id: {matrix: [...], power: [...], color: [...]}},
+     meshes: {id: {files: [obj per time], vels: [speeds per time], subd}}, scatters: {id: {count,
+     values}}, materials: {tag: {"@root": {pin: {type, values}}}},
+     visibility: {"obj": {id: [shown per time]}}}
 
 Only what changes between the samples goes in. The same sampling serves
 the whole timeline (Animation Live, an animated ORBX) and the few moments
@@ -20,6 +22,9 @@ from . import objfile, ops
 
 # Camera pins the animate op keys on Octane's camera (the booleans aren't).
 CAMERA_PINS = ("pos", "target", "up", "fov", "lensShift", "aperture", "focalDepth", "scale")
+
+# Material values keyed on the Universal material's pins of the same name.
+MATERIAL_PINS = ("albedo", "roughness", "metallic", "specular", "opacity")
 
 # Shutter alignment as Octane numbers it.
 ALIGNMENTS = {"before": 1, "center": 2, "after": 3}
@@ -81,9 +86,13 @@ def sample(scene, times, exchange, camera="varying", progress=None):
     if len(times) < 2:
         return anim, sigs
 
-    # objects that move
+    # objects that move; a mesh shown at any of the times counts
     objects = {}
-    ids = [m["id"] for m in snaps[0].get("meshes") or [] if m.get("visible", True)]
+    ids = []
+    for s in snaps:
+        for m in s.get("meshes") or []:
+            if m.get("visible", True) and m["id"] not in ids:
+                ids.append(m["id"])
     for mid in ids:
         mats = []
         for s in snaps:
@@ -109,41 +118,70 @@ def sample(scene, times, exchange, camera="varying", progress=None):
 
     # lights that move or change their power
     lights = {}
-    first = {e["id"]: e for e in (ops.light_entry(l) for l in snaps[0].get("lights") or []) if e}
+    sun = ops.sun_light(snaps[0])
+    first = {e["id"]: e for e in (ops.light_entry(l) for l in snaps[0].get("lights") or [])
+             if e and e["id"] != sun}
     for lid in first:
-        mats, powers = [], []
+        mats, powers, colours = [], [], []
         for s in snaps:
             e = next((ops.light_entry(l) for l in s.get("lights") or []
                       if str(l["id"]) == lid), None) or first[lid]
             mats.append(e["matrix"])
             powers.append((e.get("emission") or {}).get("power", 1.0))
+            colours.append(e.get("color") or [1.0, 1.0, 1.0])
         entry = {}
         if _varies(mats):
             entry["matrix"] = mats
         if _varies(powers):
             entry["power"] = powers
+        if _varies(colours):
+            entry["color"] = colours
         if entry:
             lights[lid] = entry
     if lights:
         anim["lights"] = lights
+
+    # visibility that changes over the times (keyed, or through a parent)
+    shown = {}
+    for mid in ids:
+        series = [next((bool(m.get("visible", True)) for m in s.get("meshes") or []
+                        if m["id"] == mid), False) for s in snaps]
+        if _varies(series):
+            shown[str(mid)] = series
+    if shown:
+        anim["visibility"] = {"obj": shown}
+
+    # material values that change (not the ones an image or OSL shader drives)
+    materials = {}
+    for tag in sorted((snaps[0].get("materials") or {})):
+        mats = [(s.get("materials") or {}).get(tag) or {} for s in snaps]
+        pins = {}
+        for key in MATERIAL_PINS:
+            if any(m.get(key + "_tex") or m.get(key + "_osl") for m in mats):
+                continue
+            values = [m.get(key) for m in mats]
+            if None in values or not _varies(values):
+                continue
+            if key == "albedo":
+                pins[key] = {"type": "list", "values": [json.dumps([float(c) for c in v]) for v in values]}
+            else:
+                pins[key] = {"type": "float", "values": [json.dumps(float(v)) for v in values]}
+        if pins:
+            materials[objfile.pin_name(tag)] = {"@root": pins}
+    if materials:
+        anim["materials"] = materials
 
     # meshes whose shape changes: an OBJ per sample
     bending = []
     for mid in ids:
         revs = [next((m.get("revision") for m in s.get("meshes") or [] if m["id"] == mid), None)
                 for s in snaps]
-        if None not in revs and _varies(revs):
+        # a mesh with its own speeds (a velocity map) blurs even when still
+        own = any(m.get("velocity") for s in snaps for m in s.get("meshes") or [] if m["id"] == mid)
+        if own or (None not in revs and _varies(revs)):
             bending.append(mid)
     if bending:
-        meshes = {}
-        for t in times:
-            snap = scene.snapshot(geometry=bending, time=t)
-            for m in snap.get("meshes") or []:
-                if m["id"] in bending and "points" in m:
-                    text, _ = objfile.to_obj(m)
-                    rel = exchange.write_mesh(objfile.content_key(text), text)
-                    meshes.setdefault(str(m["id"]), {"files": [], "subd": 0})["files"].append(rel)
-        meshes = {k: v for k, v in meshes.items() if len(v["files"]) == len(times)}
+        meshes = _bending_meshes(scene, bending, times, exchange)
         if meshes:
             anim["meshes"] = meshes
 
@@ -164,8 +202,67 @@ def sample(scene, times, exchange, camera="varying", progress=None):
     return anim, sigs
 
 
+def _bending_meshes(scene, bending, times, exchange):
+    """{id: {files: [obj per time], vels: [speeds per time], subd}} for the
+    meshes whose shape changes: an OBJ per sample, and each point's speed
+    (metres per second, the item's own space) for deformation blur."""
+    meshes, last = {}, {}
+    for i, t in enumerate(times):
+        snap = scene.snapshot(geometry=bending, time=t)
+        for m in snap.get("meshes") or []:
+            if m["id"] in bending and "points" in m and m.get("polygons"):
+                text, _ = objfile.to_obj(m)
+                rel = exchange.write_mesh(objfile.content_key(text), text)
+                entry = meshes.setdefault(str(m["id"]), {"files": [], "vels": [], "subd": 0})
+                entry["files"].append(rel)
+                if m.get("velocities") and len(m["velocities"]) == len(m["points"]):
+                    # the mesh's own speeds (a MeshOp's or a simulation's map)
+                    data = objfile.float_bytes(m["velocities"])
+                    entry["vels"].append(exchange.write_mesh(objfile.bytes_key(data), data, ext="vel"))
+                    entry["own"] = True
+                    continue
+                prev = last.get(str(m["id"]))
+                if prev is not None and len(prev[1]) == len(m["points"]) and t > prev[0]:
+                    entry["vels"].append(_speeds(exchange, prev[1], m["points"], t - prev[0]))
+                last[str(m["id"])] = (t, m["points"])
+    out = {}
+    for k, v in meshes.items():
+        if len(v["files"]) != len(times):
+            continue
+        if v.pop("own", False) and len(v["vels"]) == len(times):
+            out[k] = v
+            continue
+        if v["vels"] and len(v["vels"]) == len(times) - 1:
+            v["vels"].append(v["vels"][-1])     # the last sample keeps the speed before it
+        else:
+            del v["vels"]
+        out[k] = v
+    return out
+
+
+def _speeds(exchange, before, after, dt):
+    """Each point's speed from `before` to `after`, dt seconds apart, as a
+    float32 file; its path."""
+    data = objfile.float_bytes([((b[0] - a[0]) / dt, (b[1] - a[1]) / dt, (b[2] - a[2]) / dt)
+                                for a, b in zip(before, after)])
+    return exchange.write_mesh(objfile.bytes_key(data), data, ext="vel")
+
+
+def velocity_op(anim, t):
+    """The velocity op for time `t`: the sample's OBJ with its points'
+    speeds, for Octane's deformation blur. None without bending meshes."""
+    times = (anim or {}).get("times") or []
+    if not times:
+        return None
+    i = min(range(len(times)), key=lambda k: abs(times[k] - t))
+    items = [{"id": mid, "obj": m["files"][i], "vel": m["vels"][i], "subd": m.get("subd", 0)}
+             for mid, m in sorted(((anim or {}).get("meshes") or {}).items()) if m.get("vels")]
+    return {"op": "velocity", "items": items} if items else None
+
+
 def is_animated(anim):
-    return any(k in anim for k in ("objects", "camera", "lights", "meshes", "scatters"))
+    return any(k in anim for k in ("objects", "camera", "lights", "meshes", "scatters",
+                                   "materials", "visibility"))
 
 
 def write(exchange, anim, name=None):

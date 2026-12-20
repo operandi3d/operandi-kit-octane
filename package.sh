@@ -1,11 +1,12 @@
 #!/bin/sh
-# Packs the kit into a zip for Kit Manager > Install
-# (or `operandi.kit.install path:<zip>`).
+# Packs the kit into an .opkit for Operandi: double-click it, drop it on
+# Operandi's window or use System > Install Kit... (scripts:
+# `operandi.kit.install path:<opkit>`).
 #
 #   ./package.sh [output folder]      default: dist/
 #
 # The kit is pure Python and Lua, so one zip serves every platform:
-# <id>-<version>.zip with kit.toml at its top. Dot files, dist/, tests'
+# <id>-<version>.opkit (a plain zip) with kit.toml at its top. Dot files, dist/, tests'
 # caches and Python byte code stay out.
 set -eu
 KIT=$(cd "$(dirname "$0")" && pwd)
@@ -14,9 +15,9 @@ value() { sed -n "s/^$1 *= *\"\(.*\)\"/\1/p" "$KIT/kit.toml" | head -n 1; }
 ID=$(value id); VERSION=$(value version)
 [ -n "$ID" ] && [ -n "$VERSION" ] || { echo "kit.toml needs id and version" >&2; exit 1; }
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
-ZIP="$OUT/$ID-$VERSION.zip"
+ZIP="$OUT/$ID-$VERSION.opkit"
 rm -f "$ZIP"
 cd "$KIT"
 zip -q -r -X "$ZIP" . -x '.*' -x '*/.*' -x 'dist/*' -x '*/__pycache__/*' \
-    -x '*.pyc' -x '*.tmp' -x 'package.sh'
+    -x '*.pyc' -x '*.tmp' -x 'package.sh' -x 'python/tests/*'
 echo "Packed $ZIP"

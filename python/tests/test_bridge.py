@@ -89,7 +89,8 @@ class SyncTests(unittest.TestCase):
 
     def test_first_batch_sends_everything(self):
         batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
-        self.assertEqual(self.names(batch), ["reset", "settings", "camera", "material", "environment", "objects"])
+        self.assertEqual(self.names(batch),
+                         ["reset", "settings", "camera", "material", "environment", "labels", "objects"])
         obj = batch[-1]["items"][0]
         self.assertTrue(os.path.isfile(os.path.join(self.tmp.name, obj["file"])))
 
@@ -104,6 +105,25 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.names(batch), ["xform"])
         self.assertEqual(batch[0]["items"][0]["matrix"][0][3], 3)
 
+    def test_a_deforming_mesh_sends_only_its_points(self):
+        import struct
+        self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
+        bent = [list(p) for p in QUAD["points"]]
+        bent[0][2] += 0.5
+        batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, points=bent)]))
+        item = next(op for op in batch if op["op"] == "objects")["items"][0]
+        self.assertTrue(item["file"].endswith(".pts"))
+        self.assertTrue(item["obj"].endswith(".obj") and item["base"] and item["count"] == len(bent))
+        with open(os.path.join(self.ex.root, item["file"]), "rb") as f:
+            data = f.read()
+        self.assertEqual(len(data), 12 * len(bent))
+        self.assertAlmostEqual(struct.unpack_from("<3f", data, 0)[2], bent[0][2], places=5)
+        # back to the first shape: the OBJ again; new polygons: a new OBJ
+        batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
+        item = next(op for op in batch if op["op"] == "objects")["items"][0]
+        self.assertTrue(item["file"].endswith(".obj"))
+        self.assertNotIn("base", item)
+
     def test_camera_only(self):
         self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
         self.assertEqual(self.names(self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)], 7.0))), ["camera"])
@@ -117,7 +137,20 @@ class SyncTests(unittest.TestCase):
     def test_hidden_and_removed_objects_drop_from_list(self):
         self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT), dict(QUAD, id=2, world=IDENT)]))
         batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, visible=False)]))
-        self.assertEqual(batch, [{"op": "objects", "items": []}])
+        self.assertEqual([op for op in batch if op["op"] != "labels"], [{"op": "objects", "items": []}])
+
+    def test_octane_names_nodes_after_the_items(self):
+        batch = self.sync.collect(snapshot([dict(QUAD, id=1, name="Teapot", world=IDENT),
+                                            dict(QUAD, id=2, name="Copy", world=moved(2))]))
+        labels = next(op for op in batch if op["op"] == "labels")
+        self.assertTrue(labels["readable"])
+        self.assertEqual(labels["ids"]["1"], "Teapot")
+        key = self.sync.geometry_keys["1"]
+        self.assertEqual(self.sync.geometry_keys["2"], key)          # one geometry for both
+        self.assertEqual(labels["meshes"], {key: "Teapot"})
+        again = self.sync.collect(snapshot([dict(QUAD, id=1, name="Teapot", world=IDENT),
+                                            dict(QUAD, id=2, name="Copy", world=moved(2))]))
+        self.assertNotIn("labels", self.names(again))
 
     def test_an_instance_needs_no_geometry_of_its_own(self):
         self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, revision="r1")]))
@@ -142,6 +175,16 @@ class SyncTests(unittest.TestCase):
         objects = [o for o in batch if o["op"] == "objects"][0]
         self.assertEqual(objects["items"], [], "the hidden prototype isn't placed itself")
         self.assertEqual(self.sync.collect(s), [])
+
+    def test_an_object_id_pass_gives_every_mesh_an_object_layer(self):
+        # soak run 12: without object layers Octane's object ID pass had one
+        # colour for all objects
+        s = snapshot([dict(QUAD, id=1, world=IDENT), dict(QUAD, id=2, world=moved(2))])
+        objs = [o for o in self.sync.collect(s) if o["op"] == "objects"][0]
+        self.assertNotIn("layer", objs["items"][0])
+        s["outputs"] = [{"effect": "Segment ID"}]
+        objs = [o for o in self.sync.collect(s) if o["op"] == "objects"][0]
+        self.assertEqual([o["layer"] for o in objs["items"]], [{"layerId": 1}, {"layerId": 1}])
 
     def test_render_flags_become_an_object_layer(self):
         m = dict(QUAD, id=1, world=IDENT, render={"camera": False, "shadows": True})

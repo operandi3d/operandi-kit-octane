@@ -85,10 +85,17 @@ class ViewToolsTest(unittest.TestCase):
             self.assertTrue(viewtools.write_view(tmp, {"spp": 3}, {"live": True}))
             self.assertFalse(viewtools.write_view(tmp, {"spp": 3}, {"live": True}))
             with open(os.path.join(tmp, "ui", "view.json")) as f:
-                self.assertEqual(json.load(f), {"spp": 3, "live": True})
-            self.assertTrue(viewtools.write_passes(tmp, [{"id": 0, "name": "Beauty"}, {"id": 5, "name": "Z"}]))
+                self.assertEqual(json.load(f), {"spp": 3, "live": True,
+                                                 "line": {"viewing": "Beauty", "state": "3"}})
+            passes = [{"id": 0, "name": "Beauty"}, {"id": 5, "name": "Z"}]
+            self.assertTrue(viewtools.write_passes(tmp, passes, "Z"))
+            self.assertFalse(viewtools.write_passes(tmp, passes, "Z"))
             with open(os.path.join(tmp, "ui", "passes.json")) as f:
-                self.assertEqual(json.load(f), [["Beauty", "Beauty"], ["Z", "Z"]])
+                # the form Operandi's [[view.choice]] file reads
+                self.assertEqual(json.load(f), {"items": [{"label": "Beauty", "value": "Beauty"},
+                                                          {"label": "Z", "value": "Z"}],
+                                                "current": "Z"})
+            self.assertTrue(viewtools.write_passes(tmp, passes, "gone"))
 
 
 if __name__ == "__main__":

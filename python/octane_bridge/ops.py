@@ -7,8 +7,8 @@ kit API 2 scene reader fills it. The maths is qkLiveBridge's scene.py
 without the Modo channel reads.
 """
 import math
-import os
 
+from . import textures
 from .objfile import pin_name
 
 
@@ -38,10 +38,31 @@ def resolution(render, scale):
     return [max(16, int(w * scale)), max(16, int(h * scale))]
 
 
-def settings_op(render, scale=0.5, max_samples=None):
-    op = {"op": "settings", "res": resolution(render, scale)}
+# Octane's kernels by the names the settings op takes (service 0.8.15).
+KERNELS = ("pathtracing", "directlighting", "photontracing", "pmc", "info")
+
+
+# The live picture's longest side: the render view shows Octane's frame as
+# a texture, and a frame past the GPU's limit (8192 on most) can't be
+# shown. Renders to files (render_job.py) keep their full size.
+PREVIEW_MAX_SIDE = 4096
+
+
+def preview_resolution(render, scale):
+    w, h = resolution(render, scale)
+    longest = max(w, h)
+    if longest <= PREVIEW_MAX_SIDE:
+        return [w, h]
+    f = PREVIEW_MAX_SIDE / float(longest)
+    return [max(16, int(w * f)), max(16, int(h * f))]
+
+
+def settings_op(render, scale=0.5, max_samples=None, kernel=None):
+    op = {"op": "settings", "res": preview_resolution(render, scale)}
     if max_samples:
         op["maxSamples"] = int(max_samples)
+    if kernel:
+        op["kernel"] = kernel
     return op
 
 
@@ -89,7 +110,15 @@ def camera_op(cam, render):
 
 
 _TEXTURES = (("albedo_tex", "albedoTex"), ("roughness_tex", "roughnessTex"),
+             ("metallic_tex", "metallicTex"), ("specular_tex", "specularTex"),
+             ("opacity_tex", "opacityTex"),
              ("bump_tex", "bumpTex"), ("normal_tex", "normalTex"))
+
+# Texture layer stacks (masks, blend modes, layer opacity) that Operandi
+# writes as OSL texture shaders, by input.
+_OSL = (("albedo_osl", "albedoOsl"), ("roughness_osl", "roughnessOsl"),
+        ("metallic_osl", "metallicOsl"), ("specular_osl", "specularOsl"),
+        ("opacity_osl", "opacityOsl"), ("bump_osl", "bumpOsl"))
 
 
 def object_layer(render):
@@ -105,11 +134,14 @@ def object_layer(render):
     return layer or None
 
 
-def material_op(tag, mat):
+def material_op(tag, mat, finder=None):
     """mat: albedo [r, g, b], roughness, metallic, specular, opacity and
     optional image paths albedo_tex, roughness_tex, bump_tex, normal_tex.
-    Missing images are left out (Octane would stop at a missing file).
-    albedo_osl, roughness_osl: OSL shader code, used before the image."""
+    Images are looked for with `finder` (textures.Finder); missing or empty
+    ones are left out (Octane would stop at a missing file and crash on an
+    empty one). albedo_osl, roughness_osl: OSL shader code, used before
+    the image."""
+    finder = finder or textures.default()
     op = {"op": "material", "tag": pin_name(tag), "kind": "universal"}
     for key in ("roughness", "metallic", "specular", "opacity"):
         if key in mat:
@@ -117,12 +149,12 @@ def material_op(tag, mat):
     if "albedo" in mat:
         op["albedo"] = [float(c) for c in mat["albedo"]]
     for ours, theirs in _TEXTURES:
-        path = mat.get(ours)
-        if path and os.path.isfile(path):
-            op[theirs] = os.path.realpath(path)
+        found = finder.find(mat.get(ours))
+        if found:
+            op[theirs] = found
     # Procedurals, blends, images through a Texture Locator: an OSL texture
     # shader written by Operandi (the service compiles it in an OSL node).
-    for ours, theirs in (("albedo_osl", "albedoOsl"), ("roughness_osl", "roughnessOsl")):
+    for ours, theirs in _OSL:
         if mat.get(ours):
             op[theirs] = mat[ours]
     return op
@@ -135,14 +167,39 @@ def _mean(colours):
     return [sum(float(c[i]) for c in cs) / len(cs) for i in range(3)]
 
 
-def environment_op(env):
+def gradient_osl(env):
+    """An OSL texture for Octane's texture environment with Operandi's
+    gradient (environment.rs color_at_height): the height s is the sine of
+    the elevation, from the environment's spherical v (0 at the nadir, 1 at
+    the zenith). Provisional until checked in Octane."""
+    def c(key, default):
+        v = [float(x) for x in (env.get(key) or default)]
+        return "color(%.6g, %.6g, %.6g)" % tuple(v[:3])
+    kind = env.get("kind")
+    zen, sky = c("zenith", (0.9,) * 3), c("sky", (0.34,) * 3)
+    gnd, nad = c("ground", (0.34,) * 3), c("nadir", (0.03,) * 3)
+    se = float(env.get("sky_exponent", 4.0) or 4.0)
+    ge = float(env.get("ground_exponent", 4.0) or 4.0)
+    if kind == "two_color":
+        body = "c = mix(%s, %s, (1.0 + s) / 2.0);" % (nad, zen)
+    elif kind == "overcast":
+        body = "if (s >= 0.0) c = %s * (1.0 + 2.0 * s) / 3.0; else c = %s;" % (zen, nad)
+    else:
+        body = ("if (s >= 0.0) c = mix(%s, %s, pow(1.0 - s, %.6g));\n"
+                "  else c = mix(%s, %s, pow(1.0 - fabs(s), %.6g));" % (zen, sky, se, nad, gnd, ge))
+    return ("shader OperandiGradient(output color c = 0)\n{\n"
+            "  float s = sin(M_PI * (v - 0.5));\n  %s\n}\n" % body)
+
+
+def environment_op(env, finder=None):
     """An image environment as a texture; Operandi's Physically-based
-    Daylight as Octane's daylight (sun direction, haze as turbidity); the
-    other Environment Materials as one colour all round (Constant: its
-    colour, gradients: the mean of their colours). Octane has no gradient
-    environment of its own, so a gradient is an approximation."""
-    if env and env.get("image") and os.path.isfile(env["image"]):
-        return {"op": "environment", "kind": "texture", "file": env["image"],
+    Daylight as Octane's daylight (sun direction, haze as turbidity, the
+    sun disc's size, the ground's colour); a Constant as one colour all
+    round; the gradients as an OSL texture with the same gradient (and its
+    mean colour should Octane not compile it)."""
+    image = (finder or textures.default()).find(env.get("image")) if env else None
+    if image:
+        return {"op": "environment", "kind": "texture", "file": image,
                 "power": float(env.get("intensity", 1.0) or 1.0)}
     if not env or not env.get("kind"):
         return {"op": "environment", "kind": "daylight"}
@@ -153,12 +210,36 @@ def environment_op(env):
             op["sundir"] = [float(v) for v in env["sun"]]
         if env.get("haze") is not None:
             op["turbidity"] = float(env["haze"])
+        if env.get("disc_size") is not None:
+            op["sunSize"] = float(env["disc_size"])
+        if env.get("ground_albedo"):
+            op["groundColor"] = [float(c) for c in env["ground_albedo"]]
         return op
     if env["kind"] == "constant":
         colour = [float(c) for c in env.get("zenith") or (1.0, 1.0, 1.0)]
-    else:
-        colour = _mean([env.get(k) for k in ("zenith", "sky", "ground", "nadir")])
-    return {"op": "environment", "kind": "color", "color": colour, "power": power}
+        return {"op": "environment", "kind": "color", "color": colour, "power": power}
+    colour = _mean([env.get(k) for k in ("zenith", "sky", "ground", "nadir")])
+    return {"op": "environment", "kind": "color", "color": colour, "power": power,
+            "osl": gradient_osl(env)}
+
+
+def visible_environment_op(env):
+    """An environment the camera doesn't see (Operandi's "visible to
+    camera" off): a black visible environment in front of it, which leaves
+    lighting, reflections and refractions to the environment."""
+    if env and env.get("visible_to_camera") is False:
+        return {"op": "pluginnode", "node": "VisibleEnvironment", "nt": "NT_ENV_TEXTURE",
+                "values": {"power": 0.0}, "rtPin": "visibleEnvironment"}
+    return {"op": "droppins", "node": "VisibleEnvironment"}
+
+
+def sun_light(snap):
+    """The id (str) of the light that is the daylight's sun: Octane's
+    daylight has its own sun, so that light isn't sent again."""
+    env = snap.get("environment") or {}
+    if env.get("kind") == "physical" and env.get("sun_light") is not None and not env.get("image"):
+        return str(env["sun_light"])
+    return None
 
 
 # -- lights (qkLiveBridge scene.py light_ops, from Operandi's light values) --
@@ -173,7 +254,7 @@ def _columns(m, order):
 SKIPPED_LIGHTS = ("mesh", "dome")
 
 
-def light_entry(light):
+def light_entry(light, finder=None):
     """One `lights` item for an Operandi light (scene snapshot), or None for
     a kind Octane gets no light for. Operandi's lights shine down their
     local -Z, as Modo's: the turns are the Modo kit's."""
@@ -219,8 +300,9 @@ def light_entry(light):
     elif kind in ("point", "photometric"):
         e["kind"] = "SPHERE"
         e["radius"] = max(0.005, float(light.get("radius", 0.0)))
-        if light.get("ies") and os.path.isfile(light["ies"]):
-            e["ies"] = os.path.realpath(light["ies"])
+        ies = (finder or textures.default()).find(light.get("ies"))
+        if ies:
+            e["ies"] = ies
     else:
         return None
     e["matrix"] = m
@@ -234,9 +316,11 @@ def light_entry(light):
     return e
 
 
-def lights_op(lights):
-    """The full `lights` list: lights not listed are removed in Octane."""
-    items = [e for e in (light_entry(l) for l in lights or []) if e is not None]
+def lights_op(lights, finder=None, skip=None):
+    """The full `lights` list: lights not listed are removed in Octane.
+    skip: the id of a light not to send (the daylight's sun)."""
+    items = [e for e in (light_entry(l, finder) for l in lights or [])
+             if e is not None and e["id"] != skip]
     items.sort(key=lambda e: e["id"])
     return {"op": "lights", "items": items}
 

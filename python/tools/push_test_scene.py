@@ -3,7 +3,7 @@
 """Local test without Operandi: sends a small scene (floor, two cubes sharing
 one mesh, camera) to a running Octane service and waits for the picture.
 
-  1. In Octane: Script > qkLiveBridge_start
+  1. In Octane: Script > OperandiLiveBridge_start
   2. python3 tools/push_test_scene.py      (from the kit's python/ folder)
   3. Optional: --move moves the second cube every second (xform ops only).
 """
@@ -58,7 +58,7 @@ def main():
     ex = Exchange()
     print("bridge folder:", ex.root)
     if not ex.service_alive():
-        sys.exit("The Octane service isn't running: in Octane, Script > qkLiveBridge_start.")
+        sys.exit("The Octane service isn't running: in Octane, Script > OperandiLiveBridge_start.")
     sync = Sync(ex, scale=0.5)
     gen = sync.push(scene(1.0))
     print("sent batch", gen)
