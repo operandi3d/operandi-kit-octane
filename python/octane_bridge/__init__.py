@@ -130,9 +130,39 @@ def _start_link():
     _live = Live(_Scene(), follow=False)
 
 
+_host_beat = None
+
+
+def _beat_host():
+    """Tells a headless Octane that Operandi still runs (octane_app.beat_host),
+    until Operandi quits (a daemon thread). Must never raise."""
+    import time
+    from . import exchange, octane_app
+    while True:
+        try:
+            root = _live.exchange.root if _live is not None else exchange.default_dir()
+            octane_app.beat_host(root)
+        except Exception:
+            pass
+        time.sleep(octane_app.HOST_EVERY)
+
+
+def _start_host_beat():
+    global _host_beat
+    import threading
+    if _host_beat is None or not _host_beat.is_alive():
+        _host_beat = threading.Thread(target=_beat_host, name="octane-kit-host", daemon=True)
+        _host_beat.start()
+
+
 def start(kit):
     global _kit, _idle_timer
     _kit = kit
+    _start_host_beat()
+    try:
+        _octane_program()       # the Octane Program of the last session
+    except Exception:
+        _log("octane program:\n" + _traceback())
     _show_idle()
     _show_status()
     # the Compositor view's file is of the last session until the comps of
@@ -608,6 +638,29 @@ def _panel_text(key):
     return value if isinstance(value, str) else ""
 
 
+def _octane_program():
+    """The panel's Octane Program, kept in the bridge folder so the next
+    session has it again: an empty field takes the kept path back (and
+    shows it), a filled one is kept."""
+    import operandi
+    from . import octane_app
+    root = _live.exchange.root if _live is not None else default_dir()
+    value = _panel_text("octaneApp").strip()
+    kept = octane_app.saved_program(root)
+    if value:
+        if value != kept:
+            octane_app.save_program(root, value)
+        return value
+    if kept:
+        panel_set = getattr(operandi, "panel_set", None)
+        if panel_set is not None:
+            try:
+                panel_set("octane_bridge.live", "octaneApp", kept)
+            except Exception:
+                pass
+    return kept
+
+
 _ocio = {"config": None, "views": [ocio.NONE], "looks": [ocio.NONE, ocio.VIEW_LOOK]}
 
 
@@ -897,7 +950,7 @@ def _start_batch_octane(b, force=False):
     if not force and now - _batch_state["started"] < BATCH_RESTART:
         return "the batch Octane is starting"
     _batch_state["started"] = now
-    msg = octane_app.launch_batch(b.dir, _panel_text("octaneApp"))
+    msg = octane_app.launch_batch(b.dir, _octane_program())
     _log("batch: " + msg)
     return msg
 
@@ -1027,7 +1080,7 @@ def launch(headless="true"):
         return
     askLaunch("no")
     since = octane_app.log_size(link.exchange)
-    line = octane_app.launch(link.exchange, _flag(headless), _panel_text("octaneApp"))
+    line = octane_app.launch(link.exchange, _flag(headless), _octane_program())
     print("Octane: " + line)
     if line.startswith("Starting"):
         _wait_for_octane(link.exchange, since)
@@ -1329,7 +1382,9 @@ def scale(value="-1280"):
     except ValueError:
         raise operandi.CommandError("value: -960, -1280, -1920 (fit) or 0.25, 0.5, 1")
     link = _need_live()
+    _load_settings(link)
     link.sync.scale = v
+    _remember_view(link)
     print("Octane: preview %s" % next((l for l, x in viewtools.SCALES if float(x) == v), value))
     _write_view()
 
@@ -1342,8 +1397,11 @@ def clay(value="normal"):
     modes = [v for _, v in viewtools.CLAY]
     if value not in modes:
         raise operandi.CommandError("value: " + ", ".join(modes))
-    _need_live().send({"op": "clay", "mode": value})
+    link = _need_live()
+    _load_settings(link)
+    link.send({"op": "clay", "mode": value})
     _clay = value
+    _remember_view(link)
     print("Octane: clay mode %s" % value)
     _write_view()
 
@@ -2637,6 +2695,7 @@ def kernel(type=None, samples=None, value=None):
     from . import ops
     type = type or value
     link = _need_live()
+    _load_settings(link)
     if type is not None:
         if type not in ops.KERNELS:
             raise operandi.CommandError("type: " + ", ".join(ops.KERNELS))
@@ -2648,9 +2707,12 @@ def kernel(type=None, samples=None, value=None):
             raise operandi.CommandError("samples: a whole number, such as 2048")
         if n < 1:
             raise operandi.CommandError("samples: 1 or more")
-        link.sync.max_samples = n
-    print("Octane: kernel %s, %s samples" % (link.sync.kernel or "pathtracing",
-                                             link.sync.max_samples or "the render's"))
+        # the Kernel page's Max Samples: kept with the scene and sent as
+        # the page's Kernel pins (pages.FIELDS)
+        settings("kernel", "apply", maxSamples=str(n))
+    _remember_view(link)
+    shown = ((_settings or {}).get("kernel") or {}).get("maxSamples", 2048)
+    print("Octane: kernel %s, %s samples" % (link.sync.kernel or "pathtracing", shown))
     _write_view()
 
 
@@ -2730,14 +2792,39 @@ def _settings_store():
 
 
 def _load_settings(link):
-    """The stored pages into the live link (once per session)."""
+    """The stored pages into the live link (once per session), and the
+    render view's kernel, clay mode and preview size kept with them."""
     global _settings
     if _settings is None:
         try:
             _settings = _settings_store().load(_render_camera())
         except Exception:
             _settings = {}
+        _restore_view(link, _settings.get("view") or {})
     link.sync.node_values = _settings
+
+
+def _restore_view(link, view):
+    global _clay
+    if "kernel" in view:
+        link.sync.kernel = view["kernel"]
+    if "scale" in view:
+        link.sync.scale = view["scale"]
+    if view.get("clay", "normal") != _clay:
+        _clay = view["clay"]
+        link.send({"op": "clay", "mode": _clay})
+
+
+def _remember_view(link):
+    """Keeps the kernel, clay mode and preview size with the scene."""
+    _load_settings(link)
+    view = {"kernel": link.sync.kernel or "pathtracing", "clay": _clay, "scale": link.sync.scale}
+    if _settings.get("view") != view:
+        _settings["view"] = view
+        try:
+            _settings_store().save(_render_camera(), _settings)
+        except Exception:
+            _log("view settings:\n" + _traceback())
 
 
 def _settings_panel(page):

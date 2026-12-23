@@ -16,7 +16,21 @@
 --   quit                  the kit asks this Octane to quit
 -- Jobs run in queue order; one whose state is done, failed or stopped is skipped.
 
-local B = octane.file.getSpecialDirectories().tempDirectory .. "/OperandiLiveBridge/batch"
+-- The bridge folder, the same one the kit picks (exchange.default_dir):
+-- OPERANDI_OCTANE_DIR when set; on Windows %LOCALAPPDATA%\OctaneRender
+-- (Octane's temp folder there is %TEMP%, which the kit doesn't look in);
+-- elsewhere Octane's temp folder (~/Library/Caches/OctaneRender on macOS).
+local function operandiBridgeDir()
+  local getenv = os.getenv or function() return nil end
+  local env = getenv("OPERANDI_OCTANE_DIR")
+  if env and env ~= "" then return env end
+  local temp = octane.file.getSpecialDirectories().tempDirectory
+  local windows = (package and package.config or "/"):sub(1, 1) == "\\" or temp:match("^%a:") ~= nil
+  local appdata = windows and getenv("LOCALAPPDATA")
+  if appdata and appdata ~= "" then return appdata .. "/OctaneRender/OperandiLiveBridge" end
+  return temp .. "/OperandiLiveBridge"
+end
+local B = operandiBridgeDir() .. "/batch"
 local SAVE = { png8 = "PNG_8", png16 = "PNG_16", exr16 = "EXR_16", exr32 = "EXR_32",
                tiff8 = "TIFF_8", tiff16 = "TIFF_16", jpeg = "JPEG" }
 local COLOR = { type = octane.outputColorSpaceType.USE_IMAGER_SETTINGS, colorSpace = octane.namedColorSpace.SRGB }

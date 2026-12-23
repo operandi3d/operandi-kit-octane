@@ -132,7 +132,7 @@ description = "Stops the animation render."
 [[python.command]]
 name = "launch"
 label = "Start Octane"
-description = "Starts Octane Standalone with the bridge service, without its window; headless:false with it."
+description = "Starts Octane Standalone with the bridge service, without its window; headless:false with it. The first start always opens the window, to sign in to OTOY."
 args = ["headless"]
 
 [[python.command]]
@@ -160,7 +160,7 @@ description = "Whether the Octane service runs, the live link's state and where 
 [[python.command]]
 name = "kernel"
 label = "Kernel"
-description = "Octane's kernel: type (or value) pathtracing, directlighting, photontracing, pmc or info; samples: the most samples per pixel."
+description = "Octane's kernel: type (or value) pathtracing, directlighting, photontracing, pmc or info; samples: the most samples per pixel (the Kernel page's Max Samples, kept with the scene)."
 args = ["type", "samples", "value"]
 
 [[python.command]]
@@ -232,7 +232,7 @@ args = ["action", "comp", "layer", "mask", "source", "maskMode", "invert", "feat
 name = "settings"
 label = "Octane Settings"
 description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling, path tracing, direct lighting, PMC, photon tracing, info channels, deep image, performance), imager (exposure, tone mapping, denoiser, upsampler, post processing), passes (which render passes Octane renders, render layer, cryptomatte, info passes), environment (importance sampling, cast photons, daylight). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
-args = ["page", "action", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "lightSampler", "lightRays", "neuralCache", "lodBias", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "order", "maxTonemapInterval", "denoise", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsamplePercent", "post", "cutoff", "bloom", "glare", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "infoMaxSamples", "passDiffuse", "passDiffuseDirect", "passDiffuseIndirect", "passDiffuseFilter", "passReflection", "passReflectionDirect", "passReflectionIndirect", "passReflectionFilter", "passRefraction", "passRefractionFilter", "passTransmission", "passTransmissionFilter", "passEmitters", "passEnvironment", "passSSS", "passVolume", "passVolumeEmission", "passVolumeMask", "passShadow", "passIrradiance", "passLightDirection", "passNoise", "passPostProcessing", "passSunLight", "passAmbientLight", "passLight1", "passLight2", "passLight3", "passLight4", "passLight5", "passLight6", "passLight7", "passLight8", "passZDepth", "passGeometricNormal", "passShadingNormal", "passVertexNormal", "passTangentNormal", "passPosition", "passUvCoordinates", "passMotionVector", "passMaterialId", "passObjectId", "passLightPassId", "passRenderLayerId", "passRenderLayerMask", "passWireframe", "passAmbientOcclusion", "passOpacity", "passRoughness", "passIor", "passMetalness", "passBakingGroupId", "passObjectLayerColor", "passCryptomatteMaterialNodeName", "passCryptomatteObjectNodeName", "passCryptomatteInstance", "passLayerShadows", "passLayerBlackShadows", "passLayerReflections", "importance", "castPhotons", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
+args = ["page", "action", "maxSamples", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "lightSampler", "lightRays", "neuralCache", "lodBias", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "workChunk", "accurateColor", "aoAlphaShadows", "opacityThreshold", "uvSet", "bump", "backfaces", "lightIds", "lightLinkInvert", "nrcTraining", "nrcSamples", "toonAmbient", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "order", "maxTonemapInterval", "denoise", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsamplePercent", "post", "cutoff", "bloom", "glare", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "infoMaxSamples", "passDiffuse", "passDiffuseDirect", "passDiffuseIndirect", "passDiffuseFilter", "passReflection", "passReflectionDirect", "passReflectionIndirect", "passReflectionFilter", "passRefraction", "passRefractionFilter", "passTransmission", "passTransmissionFilter", "passEmitters", "passEnvironment", "passSSS", "passVolume", "passVolumeEmission", "passVolumeMask", "passShadow", "passIrradiance", "passLightDirection", "passNoise", "passPostProcessing", "passSunLight", "passAmbientLight", "passLight1", "passLight2", "passLight3", "passLight4", "passLight5", "passLight6", "passLight7", "passLight8", "passZDepth", "passGeometricNormal", "passShadingNormal", "passVertexNormal", "passTangentNormal", "passPosition", "passUvCoordinates", "passMotionVector", "passMaterialId", "passObjectId", "passLightPassId", "passRenderLayerId", "passRenderLayerMask", "passWireframe", "passAmbientOcclusion", "passOpacity", "passRoughness", "passIor", "passMetalness", "passBakingGroupId", "passObjectLayerColor", "passCryptomatteMaterialNodeName", "passCryptomatteObjectNodeName", "passCryptomatteInstance", "passLayerShadows", "passLayerBlackShadows", "passLayerReflections", "importance", "castPhotons", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
@@ -895,6 +895,15 @@ default = 0
 section = "Kernel"
 
 [[panel.field]]
+key = "maxSamples"
+label = "Max Samples"
+kind = "count"
+min = 1
+max = 1000000
+default = 2048
+section = "Kernel"
+
+[[panel.field]]
 key = "diffuseDepth"
 label = "Diffuse Depth"
 kind = "count"
@@ -1025,7 +1034,7 @@ section = "Path Tracing"
 key = "causticBlur"
 label = "Caustic Blur"
 kind = "number"
-default = 0.0
+default = 0.01
 section = "Path Tracing"
 
 [[panel.field]]
@@ -1062,7 +1071,7 @@ key = "giMode"
 label = "GI Mode"
 kind = "choice"
 choices = ["None", "Ambient Occlusion", "Diffuse"]
-default = 2
+default = 1
 section = "Direct Lighting"
 
 [[panel.field]]
@@ -1101,6 +1110,13 @@ default = 4
 section = "PMC"
 
 [[panel.field]]
+key = "workChunk"
+label = "Work Chunk Size"
+kind = "count"
+default = 16
+section = "PMC"
+
+[[panel.field]]
 key = "photonDepth"
 label = "Photon Depth"
 kind = "count"
@@ -1118,29 +1134,36 @@ section = "Photon Tracing"
 key = "photonCount"
 label = "Photon Count Multiplier"
 kind = "number"
-default = 1.0
+default = 4.0
 section = "Photon Tracing"
 
 [[panel.field]]
 key = "gatherSamples"
 label = "Photon Gather Samples"
 kind = "count"
-default = 8
+default = 4
 section = "Photon Tracing"
 
 [[panel.field]]
 key = "photonExploration"
 label = "Exploration Strength"
 kind = "number"
-default = 0.7
+default = 0.8
+section = "Photon Tracing"
+
+[[panel.field]]
+key = "accurateColor"
+label = "Accurate Colors"
+kind = "check"
+default = false
 section = "Photon Tracing"
 
 [[panel.field]]
 key = "infoType"
 label = "Info Channel"
 kind = "choice"
-choices = ["Geometric Normals", "Shading Normals", "Position", "Z-Depth", "Material ID", "Texture Coordinates", "Texture Tangent", "Wireframe", "Vertex Normals", "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID", "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity", "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter", "Refraction Filter", "Transmission Filter", "Object Layer Color"]
-default = 0
+choices = ["Geometric Normals", "Shading Normals", "Position", "Z-Depth", "Material ID", "Texture Coordinates", "Texture Tangent", "Wireframe", "Vertex Normals", "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID", "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity", "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter", "Refraction Filter", "Transmission Filter", "Object Layer Color", "Gaussian Splat", "Metalness"]
+default = 7
 section = "Info Channels"
 
 [[panel.field]]
@@ -1173,6 +1196,43 @@ default = 1.0
 section = "Info Channels"
 
 [[panel.field]]
+key = "aoAlphaShadows"
+label = "AO Alpha Shadows"
+kind = "check"
+default = false
+section = "Info Channels"
+
+[[panel.field]]
+key = "opacityThreshold"
+label = "Opacity Threshold"
+kind = "number"
+default = 1.0
+section = "Info Channels"
+
+[[panel.field]]
+key = "uvSet"
+label = "UV Set"
+kind = "count"
+min = 1
+max = 3
+default = 1
+section = "Info Channels"
+
+[[panel.field]]
+key = "bump"
+label = "Bump and Normal Mapping"
+kind = "check"
+default = false
+section = "Info Channels"
+
+[[panel.field]]
+key = "backfaces"
+label = "Wireframe Backface Highlighting"
+kind = "check"
+default = false
+section = "Info Channels"
+
+[[panel.field]]
 key = "aiLightUpdate"
 label = "AI Light Update"
 kind = "check"
@@ -1188,11 +1248,26 @@ default = 1
 section = "Light"
 
 [[panel.field]]
+key = "lightIds"
+label = "Light IDs"
+kind = "text"
+# sunlight s, environment e, light pass IDs 1 to 20 ("s e 1 3-5")
+default = ""
+section = "Light"
+
+[[panel.field]]
+key = "lightLinkInvert"
+label = "Light Linking Invert"
+kind = "text"
+default = ""
+section = "Light"
+
+[[panel.field]]
 key = "lightSampler"
 label = "Light Sampler"
 kind = "choice"
 choices = ["Power", "AI Light", "AI Light 2.0"]
-default = 1
+default = 0
 section = "Light"
 
 [[panel.field]]
@@ -1207,6 +1282,20 @@ key = "neuralCache"
 label = "Neural Radiance Cache"
 kind = "check"
 default = false
+section = "Light"
+
+[[panel.field]]
+key = "nrcTraining"
+label = "NRC Online Training"
+kind = "check"
+default = true
+section = "Light"
+
+[[panel.field]]
+key = "nrcSamples"
+label = "NRC Samples"
+kind = "count"
+default = 24
 section = "Light"
 
 [[panel.field]]
@@ -1248,7 +1337,7 @@ section = "Deep Image"
 key = "parallelSamples"
 label = "Parallel Samples"
 kind = "count"
-default = 16
+default = 32
 section = "Performance"
 
 [[panel.field]]
@@ -1271,6 +1360,13 @@ label = "Max Subdivision Level"
 kind = "count"
 default = 10
 section = "Performance"
+
+[[panel.field]]
+key = "toonAmbient"
+label = "Toon Shadow Ambient"
+kind = "number"
+default = 0.5
+section = "Toon Shading"
 
 [[panel.button]]
 label = "Apply"
@@ -2653,9 +2749,10 @@ id = "render"
 label = "Octane Render"
 # the drop-downs (size, pass, kernel, clay) under the picture (Leo, 2026-12-10)
 settings_below = true
-# ui/frame.png: Octane's frame while it belongs to the live scene, else black
-# with a play symbol (viewtools.write_display)
-image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.png"
+# ui/frame.bmp: Octane's frame while it belongs to the live scene, else black
+# with a play symbol (viewtools.write_display); a BMP, the render buffer as
+# Octane holds it, so the service doesn't spend 80 ms to 1 s on a PNG
+image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.bmp"
 # the service's status.json with the kit's own state on top (viewtools.py)
 info = "{cache}/OctaneRender/OperandiLiveBridge/ui/view.json"
 info_keys = [
