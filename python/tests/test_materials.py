@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Leonard Billeke
 import json
+import math
 import os
 import sys
 import tomllib
@@ -227,17 +228,37 @@ class OctaneTextureTests(unittest.TestCase):
             self.assertEqual(sent, want, name)
 
     def test_noise_values_transform_and_projection(self):
-        tree = self.tree("noiseTexture", octaves=8, omega=0.5, transform_scale=2.0,
-                         transform_offsetX=3.0, projection=2)
+        tree = self.tree("noiseTexture", octaves=8, omega=0.5, projection=2, transform_positionX=3.0,
+                         transform_scaleX=2.0, transform_scaleY=2.0, transform_scaleZ=2.0)
         self.assertEqual(tree["nt"], "NT_TEX_NOISE")
         self.assertEqual(tree["values"], {"octaves": 8, "transform": [
             [2.0, 0.0, 0.0, 3.0], [0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 2.0, 0.0]]})
         self.assertEqual(tree["links"]["projection"]["nt"], "NT_PROJ_BOX")
 
+    def test_a_transform_reads_like_an_items(self):
+        def rows(kind):
+            fields = materials.NODE_KINDS[kind]["fields"]
+            at = next(i for i, f in enumerate(fields) if f["role"] == "transform")
+            self.assertEqual({f["role"] for f in fields[at:]}, {"transform"}, "together, last")
+            return [(f["label"], f["kind"]) for f in fields[at:]]
+        self.assertEqual(rows("noiseTexture"), (
+            [("Position " + a, "distance") for a in "XYZ"] + [("Rotation " + a, "angle") for a in "XYZ"]
+            + [("Scale Factor " + a, "number") for a in "XYZ"]))
+        # in UV space: no metres, one angle
+        self.assertEqual(rows("imageTexture"), [
+            ("Position X", "number"), ("Position Y", "number"), ("Rotation Z", "angle"),
+            ("Scale Factor X", "number"), ("Scale Factor Y", "number")])
+
+    def test_every_row_of_a_node_has_a_label_of_its_own(self):
+        # Operandi keeps a row's typed text and focus by its label
+        for name, spec in materials.NODE_KINDS.items():
+            labels = [f["label"] for f in spec["fields"]]
+            self.assertEqual(sorted(labels), sorted(set(labels)), name)
+
     def test_rotation_about_z_turns_x_to_y(self):
-        m = node_kinds.matrix({"rotateZ": 90.0})
+        m = node_kinds.matrix({"rotationZ": math.pi / 2})
         self.assertEqual([row[0] for row in m], [0.0, 1.0, 0.0])
-        self.assertIsNone(node_kinds.matrix({"scale": 1.0}))
+        self.assertIsNone(node_kinds.matrix({"scaleX": 1.0}))
 
     def test_a_pin_name_with_a_space_and_a_vector_pin(self):
         tree = self.tree("falloffTexture", falloff_index=2.0, direction_x=1.0, mode=1)

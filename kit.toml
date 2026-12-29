@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.5"
+version = "0.5.6"
 api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -3595,42 +3595,6 @@ output = "octane_bridge.texture"
   default = true
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
@@ -3650,6 +3614,36 @@ output = "octane_bridge.texture"
   kind = "count"
   max = 1000
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "rgbColor"
@@ -3763,66 +3757,6 @@ output = "octane_bridge.texture"
   default = 0.5
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
@@ -3846,6 +3780,60 @@ output = "octane_bridge.texture"
   label = "Contrast"
   kind = "number"
   default = 0.0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "fractalNoiseTexture"
@@ -3911,71 +3899,65 @@ output = "octane_bridge.texture"
   default = false
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "fbmNoiseTexture"
@@ -3996,71 +3978,65 @@ output = "octane_bridge.texture"
   default = 5
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "fbmFlowNoiseTexture"
@@ -4127,71 +4103,65 @@ output = "octane_bridge.texture"
   default = 2.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "fractalFlowNoiseTexture"
@@ -4262,71 +4232,65 @@ output = "octane_bridge.texture"
   default = false
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "turbulenceTexture"
@@ -4362,66 +4326,6 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
@@ -4443,6 +4347,60 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "gamma"
   label = "Gamma"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
   kind = "number"
   default = 1.0
 
@@ -4487,136 +4445,70 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
 
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
 [[material]]
 name = "cellnoiseTexture"
 label = "Octane Cell Noise"
 output = "octane_bridge.texture"
-
-  [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
 
   [[material.field]]
   key = "projection"
@@ -4630,6 +4522,60 @@ output = "octane_bridge.texture"
   label = "RGB Output"
   kind = "check"
   default = false
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "c4dNoiseTexture"
@@ -4669,66 +4615,6 @@ output = "octane_bridge.texture"
   default = 0.25
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
@@ -4766,6 +4652,60 @@ output = "octane_bridge.texture"
   max = 1000000
   default = 0
 
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
 [[material]]
 name = "voronoiSmoothContoursTexture"
 label = "Octane Smooth Voronoi Contours"
@@ -4790,47 +4730,41 @@ output = "octane_bridge.texture"
   default = false
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "marbleTexture"
@@ -4873,71 +4807,65 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "woodgrainTexture"
@@ -5031,71 +4959,65 @@ output = "octane_bridge.texture"
   default = 1.5
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "volumeCloudTexture"
@@ -5127,47 +5049,41 @@ output = "octane_bridge.texture"
   default = 0.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "checksTexture"
@@ -5175,71 +5091,65 @@ label = "Octane Checks Texture"
 output = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "tilePatternsTexture"
@@ -5281,47 +5191,41 @@ output = "octane_bridge.texture"
   default = 0.02
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "stripesTexture"
@@ -5368,47 +5272,41 @@ output = "octane_bridge.texture"
   default = 0.4
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "wavePatternTexture"
@@ -5456,71 +5354,65 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "sinewaveTexture"
@@ -5535,71 +5427,65 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "sawwaveTexture"
@@ -5614,71 +5500,65 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "trianglewaveTexture"
@@ -5693,71 +5573,65 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "halftoneTexture"
@@ -5908,47 +5782,41 @@ output = "octane_bridge.texture"
   default = 0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "flakesTexture"
@@ -5981,71 +5849,65 @@ output = "octane_bridge.texture"
   default = 0.5
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "hagelslagTexture"
@@ -6086,47 +5948,41 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "chainmailTexture"
@@ -6146,47 +6002,41 @@ output = "octane_bridge.texture"
   default = 0.08
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "colorSquaresTexture"
@@ -6194,47 +6044,41 @@ label = "Octane Color Squares"
 output = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "circleSpiralTexture"
@@ -6281,47 +6125,41 @@ output = "octane_bridge.texture"
   default = 0.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "fanSpiralTexture"
@@ -6348,47 +6186,41 @@ output = "octane_bridge.texture"
   default = 3
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "sineWaveFanTexture"
@@ -6434,47 +6266,41 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "glowingCircleTexture"
@@ -6494,47 +6320,41 @@ output = "octane_bridge.texture"
   default = 0.02
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "moireMosaicTexture"
@@ -6598,47 +6418,41 @@ output = "octane_bridge.texture"
   default = 0.25
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "pixelFlowTexture"
@@ -6670,47 +6484,41 @@ output = "octane_bridge.texture"
   default = 145.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "fractalTexture"
@@ -6718,47 +6526,41 @@ label = "Octane Fractal"
 output = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "rotFractalTexture"
@@ -6779,47 +6581,41 @@ output = "octane_bridge.texture"
   default = 6
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "mandelbulbTexture"
@@ -6846,71 +6642,65 @@ output = "octane_bridge.texture"
   default = 20.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "tripperTexture"
@@ -6945,47 +6735,41 @@ output = "octane_bridge.texture"
   default = 0.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "proceduralEffectsTexture"
@@ -7006,71 +6790,65 @@ output = "octane_bridge.texture"
   default = 0.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "matrixTexture"
@@ -7091,47 +6869,41 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "digitsTexture"
@@ -7186,47 +6958,41 @@ output = "octane_bridge.texture"
   default = true
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "starFieldTexture"
@@ -7270,71 +7036,65 @@ output = "octane_bridge.texture"
   default = 10000.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "snowTexture"
@@ -7367,47 +7127,41 @@ output = "octane_bridge.texture"
   default = 0.1
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "rainBumpTexture"
@@ -7459,47 +7213,41 @@ output = "octane_bridge.texture"
   default = 6.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "iridescentTexture"
@@ -7584,47 +7332,41 @@ output = "octane_bridge.texture"
   default = 0.5
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "gradientGeneratorTexture"
@@ -7664,66 +7406,6 @@ output = "octane_bridge.texture"
   default = false
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
@@ -7737,6 +7419,60 @@ output = "octane_bridge.texture"
   max = 1000
   default = 0
 
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
 [[material]]
 name = "fieldPlanarTexture"
 label = "Octane Planar Field"
@@ -7749,71 +7485,65 @@ output = "octane_bridge.texture"
   default = 1.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "fieldSphericalTexture"
@@ -7833,71 +7563,65 @@ output = "octane_bridge.texture"
   default = 0.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "fieldAngularTexture"
@@ -7923,71 +7647,65 @@ output = "octane_bridge.texture"
   default = 45.0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "dirtTexture"
@@ -8270,66 +7988,6 @@ output = "octane_bridge.texture"
   default = 0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "useFullTransform"
   label = "Use Full Transform"
   kind = "check"
@@ -8350,6 +8008,60 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "normalizationRange_y"
   label = "Normalization Range Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
   kind = "number"
   default = 1.0
 
@@ -8418,64 +8130,58 @@ output = "octane_bridge.texture"
   default = 0
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
   kind = "number"
   default = 1.0
 
   [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
   kind = "number"
   default = 1.0
 
   [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
   kind = "number"
   default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
 
 [[material]]
 name = "wTexture"
@@ -8643,42 +8349,6 @@ output = "octane_bridge.texture"
   default = true
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
@@ -8698,6 +8368,36 @@ output = "octane_bridge.texture"
   kind = "count"
   max = 1000
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "alphaimageTexture"
@@ -8736,42 +8436,6 @@ output = "octane_bridge.texture"
   default = true
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
   key = "projection"
   label = "Projection"
   kind = "choice"
@@ -8791,6 +8455,36 @@ output = "octane_bridge.texture"
   kind = "count"
   max = 1000
   default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
 
 [[material]]
 name = "triplanarTexture"
@@ -8815,66 +8509,6 @@ output = "octane_bridge.texture"
   label = "Use Rest Attributes"
   kind = "check"
   default = false
-
-  [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
 
   [[material.field]]
   key = "texturePosX"
@@ -8918,6 +8552,60 @@ output = "octane_bridge.texture"
   default = [0.7, 0.7, 0.7]
   port = "octane_bridge.texture"
 
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
 [[material]]
 name = "chaosTexture"
 label = "Octane Chaos Texture"
@@ -8936,42 +8624,6 @@ output = "octane_bridge.texture"
   kind = "choice"
   choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
   default = 0
-
-  [[material.field]]
-  key = "uvTransform_scale"
-  label = "Texture Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "uvTransform_stretchX"
-  label = "Texture Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "uvTransform_stretchY"
-  label = "Texture Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "uvTransform_rotateZ"
-  label = "Texture Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "uvTransform_offsetX"
-  label = "Texture Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "uvTransform_offsetY"
-  label = "Texture Offset Y"
-  kind = "number"
-  default = 0.0
 
   [[material.field]]
   key = "tileScale"
@@ -8995,66 +8647,6 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "gridDeformationWeight"
   label = "Grid Deformation Weight"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_scale"
-  label = "Grid Noise Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_stretchX"
-  label = "Grid Noise Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_stretchY"
-  label = "Grid Noise Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_stretchZ"
-  label = "Grid Noise Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_rotateX"
-  label = "Grid Noise Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_rotateY"
-  label = "Grid Noise Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_rotateZ"
-  label = "Grid Noise Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_offsetX"
-  label = "Grid Noise Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_offsetY"
-  label = "Grid Noise Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "gridNoiseTransform_offsetZ"
-  label = "Grid Noise Offset Z"
   kind = "number"
   default = 0.0
 
@@ -9083,42 +8675,6 @@ output = "octane_bridge.texture"
   label = "Coverage"
   kind = "number"
   default = 0.5
-
-  [[material.field]]
-  key = "tileTransform_scale"
-  label = "Tile Scale"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "tileTransform_stretchX"
-  label = "Tile Stretch X"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "tileTransform_stretchY"
-  label = "Tile Stretch Y"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "tileTransform_rotateZ"
-  label = "Tile Rotate (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "tileTransform_offsetX"
-  label = "Tile Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "tileTransform_offsetY"
-  label = "Tile Offset Y"
-  kind = "number"
-  default = 0.0
 
   [[material.field]]
   key = "rotationEnabled"
@@ -9191,6 +8747,120 @@ output = "octane_bridge.texture"
   kind = "check"
   default = false
 
+  [[material.field]]
+  key = "uvTransform_positionX"
+  label = "Texture Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "uvTransform_positionY"
+  label = "Texture Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "uvTransform_rotationZ"
+  label = "Texture Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "uvTransform_scaleX"
+  label = "Texture Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "uvTransform_scaleY"
+  label = "Texture Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_positionX"
+  label = "Grid Noise Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_positionY"
+  label = "Grid Noise Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_positionZ"
+  label = "Grid Noise Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_rotationX"
+  label = "Grid Noise Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_rotationY"
+  label = "Grid Noise Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_rotationZ"
+  label = "Grid Noise Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_scaleX"
+  label = "Grid Noise Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_scaleY"
+  label = "Grid Noise Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_scaleZ"
+  label = "Grid Noise Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "tileTransform_positionX"
+  label = "Tile Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "tileTransform_positionY"
+  label = "Tile Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "tileTransform_rotationZ"
+  label = "Tile Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "tileTransform_scaleX"
+  label = "Tile Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "tileTransform_scaleY"
+  label = "Tile Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
 [[material]]
 name = "uvwTransformTexture"
 label = "Octane UVW Transform"
@@ -9204,64 +8874,58 @@ output = "octane_bridge.texture"
   port = "octane_bridge.texture"
 
   [[material.field]]
-  key = "transform_scale"
-  label = "Scale"
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
   kind = "number"
   default = 1.0
 
   [[material.field]]
-  key = "transform_stretchX"
-  label = "Stretch X"
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
   kind = "number"
   default = 1.0
 
   [[material.field]]
-  key = "transform_stretchY"
-  label = "Stretch Y"
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
   kind = "number"
   default = 1.0
-
-  [[material.field]]
-  key = "transform_stretchZ"
-  label = "Stretch Z"
-  kind = "number"
-  default = 1.0
-
-  [[material.field]]
-  key = "transform_rotateX"
-  label = "Rotate X (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateY"
-  label = "Rotate Y (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_rotateZ"
-  label = "Rotate Z (°)"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetX"
-  label = "Offset X"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetY"
-  label = "Offset Y"
-  kind = "number"
-  default = 0.0
-
-  [[material.field]]
-  key = "transform_offsetZ"
-  label = "Offset Z"
-  kind = "number"
-  default = 0.0
 
 [[material]]
 name = "gradientTexture"

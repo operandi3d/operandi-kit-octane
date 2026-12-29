@@ -12,7 +12,8 @@ How a pin becomes values of the layer:
 
 - texture pin: a colour or a number, and a port. A pin Octane leaves empty
   by default ignores a plain value, so its colour goes out as an RGB node.
-- transform pin: scale, stretch, rotation and offset, sent as one matrix.
+- transform pin: position, rotation and scale factor per axis, as an item
+  has them, sent as one matrix.
 - projection pin: a choice; anything but Octane's default is a node.
 - vector pin: one number per component.
 - enum pin: names where they are known (ENUMS), else Octane's number.
@@ -114,16 +115,20 @@ def _field(key, label, kind, default, pin, role, port=None, choices=None, octane
                  "hint": None, "port": port, "pin": pin, "role": role, "octane": octane}, **more)
 
 
-def _transform_fields(pin, key, label, dims):
+def _transform_fields(pin, key, label, dims, metres):
+    """Position, Rotation and Scale Factor per axis, named and measured as
+    an item's (Leo, 2026-12-29). `metres`: the texture lies in the scene's
+    space; one in UV space moves by parts of the UV square, a plain number.
+    Every label names its axis: Operandi tells a layer's rows apart by it."""
     axes = "XY" if dims == 2 else "XYZ"
-    def f(what, title, default):
-        return _field("%s_%s" % (key, what), "%s%s" % (label, title), "number", default, pin,
-                      "transform", part=what)
-    out = [f("scale", "Scale", 1.0)]
-    out += [f("stretch" + a, "Stretch " + a, 1.0) for a in axes]
-    out += [f("rotateZ", "Rotate (°)", 0.0)] if dims == 2 else [
-        f("rotate" + a, "Rotate %s (°)" % a, 0.0) for a in axes]
-    return out + [f("offset" + a, "Offset " + a, 0.0) for a in axes]
+
+    def f(what, title, kind, default, axis):
+        return _field("%s_%s%s" % (key, what, axis), "%s%s %s" % (label, title, axis), kind, default,
+                      pin, "transform", part=what + axis)
+    out = [f("position", "Position", "distance" if metres else "number", 0.0, a) for a in axes]
+    # flat textures turn about one axis only
+    out += [f("rotation", "Rotation", "angle", 0.0, a) for a in ("Z" if dims == 2 else axes)]
+    return out + [f("scale", "Scale Factor", "number", 1.0, a) for a in axes]
 
 
 def _number_kind(value, whole):
@@ -133,7 +138,8 @@ def _number_kind(value, whole):
 def fields_of(node, texture):
     """The layer values of one extracted node (`texture`: the port type)."""
     transforms = sum(p["type"] == "PT_TRANSFORM" for p in node["pins"])
-    fields = []
+    metres = any(p.get("node") == "NT_PROJ_LINEAR" for p in node["pins"])
+    fields, placed = [], []
     for p in node["pins"]:
         name, kind, label = p["name"], p["type"], _title(p["label"])
         key = re.sub(r"\W", "_", name)
@@ -150,7 +156,7 @@ def fields_of(node, texture):
                 fields.append(_field(key, label, "color", colour, name, role, texture, octane=colour))
         elif kind == "PT_TRANSFORM":
             prefix = "" if transforms == 1 else re.sub(r" ?Transform$", "", label) + " "
-            fields += _transform_fields(name, key, prefix, p.get("dims"))
+            placed += _transform_fields(name, key, prefix, p.get("dims"), metres)
         elif kind == "PT_PROJECTION":
             at = [nt for _, nt in PROJECTIONS].index(p["node"])
             fields.append(_field(key, label, "choice", at, name, "projection",
@@ -175,6 +181,7 @@ def fields_of(node, texture):
             fields.append(_field(key, label, "text", default or "", name, "value", octane=default or ""))
         else:
             raise ValueError("%s: no layer value for a %s pin (%s)" % (node["nt"], kind, name))
+    fields += placed        # together, under the node's own values
     for f in fields:
         if f["kind"] == "count":
             f["max"] = 1000000 if "seed" in f["key"].lower() or f["default"] > MAX_COUNT else MAX_COUNT
@@ -212,16 +219,17 @@ def _num(v, default):
 
 
 def matrix(parts):
-    """Octane's 3x4 matrix (row major): stretch and scale, then rotation
-    about X, Y and Z, then the offset. None for the identity."""
-    scale = parts.get("scale", 1.0)
-    s = [scale * parts.get("stretch" + a, 1.0) for a in "XYZ"]
-    cx, cy, cz = (math.cos(math.radians(parts.get("rotate" + a, 0.0))) for a in "XYZ")
-    sx, sy, sz = (math.sin(math.radians(parts.get("rotate" + a, 0.0))) for a in "XYZ")
+    """Octane's 3x4 matrix (row major): scale, then rotation about X, Y and
+    Z (radians, as Operandi keeps angles), then position. None for the
+    identity."""
+    s = [parts.get("scale" + a, 1.0) for a in "XYZ"]
+    angles = [parts.get("rotation" + a, 0.0) for a in "XYZ"]
+    cx, cy, cz = map(math.cos, angles)
+    sx, sy, sz = map(math.sin, angles)
     rot = [[cy * cz, sx * sy * cz - cx * sz, cx * sy * cz + sx * sz],
            [cy * sz, sx * sy * sz + cx * cz, cx * sy * sz - sx * cz],
            [-sy, sx * cy, cx * cy]]
-    m = [[round(rot[r][c] * s[c], 9) for c in range(3)] + [parts.get("offset" + "XYZ"[r], 0.0)]
+    m = [[round(rot[r][c] * s[c], 9) for c in range(3)] + [parts.get("position" + "XYZ"[r], 0.0)]
          for r in range(3)]
     same = all(m[r][c] == (1.0 if r == c else 0.0) for r in range(3) for c in range(4))
     return None if same else m
