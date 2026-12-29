@@ -92,9 +92,9 @@ class Frame:
     def ops(self):
         """Everything Octane needs for this frame, from the job's scene."""
         link, job = self.link, self.job
-        live, sync = (link.scene, link.follow, link.anim_live), link.sync
+        live, sync = (link.scene, link.follow, link.anim_live, link.eye), link.sync
         solo, scale = sync.solo, sync.scale
-        link.scene, link.follow, link.anim_live = JobScene(job), False, False
+        link.scene, link.follow, link.anim_live, link.eye = JobScene(job), False, False, None
         sync.solo = None
         try:
             out = []
@@ -118,7 +118,7 @@ class Frame:
                 out += link.bake(snap, timeline.scene_signature(snap))
             return out
         finally:
-            link.scene, link.follow, link.anim_live = live
+            link.scene, link.follow, link.anim_live, link.eye = live
             sync.solo, sync.scale, sync.full_size = solo, scale, False
             # the live link starts over from the open scene
             link.full, link.last_time, link.bakes, link.edited = None, None, 0, None
@@ -196,6 +196,8 @@ class Frame:
             return
         self.job.progress(min(1.0, done / float(most)))
         self.job.status("%d of %d samples" % (done, most))
+        if not getattr(self.job, "previews", True):
+            return              # nobody watches: a Render Range
         if self.partial_wanted or done < 1 or done >= most:
             return
         if self.partial_at is None or now - self.partial_at >= PARTIAL_EVERY:

@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.6.0"
+version = "0.7.0"
 api_version = 3
 licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
@@ -275,6 +275,12 @@ label = "Render with Octane"
 description = "Makes Octane the scene's renderer: Render (F9) and Render Range go through it, and the Render item shows its settings. Values an older version of the kit kept with the scene move there."
 
 [[python.command]]
+name = "drawLive"
+label = "Draw Live"
+description = "Octane's picture in the Preview window or a 3D view (Operandi runs it)."
+args = ["session"]
+
+[[python.command]]
 name = "renderFrame"
 label = "Render Frame"
 description = "Renders the frame Operandi asks for in Octane (Render and Render Range run it)."
@@ -300,6 +306,10 @@ command = "octane_bridge.launch headless:false"
 [[menu]]
 path = "Octane/Render with Octane"
 command = "octane_bridge.useRenderer"
+
+[[menu]]
+path = "Octane/Settings on the Render Item"
+command = "operandi.render.showItem tab:Kernel"
 
 [[menu]]
 path = "Octane/Quit Octane (Without Window)"
@@ -3067,7 +3077,9 @@ command = "octane_bridge.convertScene apply:true"
 name = "octane"
 label = "Octane"
 command = "renderFrame"
+live_command = "drawLive"
 snapshot = "none"
+ignores = ["samples"]
 cancel_grace_seconds = 30
 
 [[renderer.setting]]
@@ -4055,6 +4067,59 @@ tab = "Imager"
 section = "Post Processing"
 
 [[renderer.setting]]
+key = "ocioConfig"
+label = "OCIO Config"
+type = "string"
+default = ""
+file = true
+extensions = ["ocio"]
+hint = "Octane takes it as its own preference, so its other projects use it too"
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "ocioView"
+label = "OCIO View"
+type = "string"
+default = ""
+choices = [{ value = "", label = "(none)" }]
+choices_change = true
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "ocioLook"
+label = "OCIO Look"
+type = "string"
+default = ""
+choices = [{ value = "", label = "(none)" }, { value = "(view look)", label = "(view look)" }]
+choices_change = true
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "lutFile"
+label = "LUT File"
+type = "string"
+default = ""
+file = true
+extensions = ["cube", "csp", "3dl", "spi1d", "spi3d", "lut"]
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "lutStrength"
+label = "LUT Strength"
+type = "float"
+default = 1.0
+min = 0.0
+max = 1.0
+unit = "percent"
+enabled_by = "lutFile"
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
 key = "passDiffuse"
 label = "Diffuse"
 type = "bool"
@@ -4661,6 +4726,30 @@ type = "float"
 default = 0.0
 tab = "Environment"
 section = "Daylight"
+
+[[renderer.button]]
+label = "Kernel Defaults"
+command = "octane_bridge.settings page:kernel action:reset"
+tab = "Kernel"
+hint = "Puts this tab's values back to Octane's own. The kernel and the clay mode stay"
+
+[[renderer.button]]
+label = "Imager Defaults"
+command = "octane_bridge.settings page:imager action:reset"
+tab = "Imager"
+hint = "Puts this tab's values back to Octane's own. OCIO and the LUT stay"
+
+[[renderer.button]]
+label = "Passes Defaults"
+command = "octane_bridge.settings page:passes action:reset"
+tab = "Passes"
+hint = "Puts this tab's values back to Octane's own"
+
+[[renderer.button]]
+label = "Environment Defaults"
+command = "octane_bridge.settings page:environment action:reset"
+tab = "Environment"
+hint = "Puts this tab's values back to Octane's own"
 
 # --- Octane renderer (end)
 

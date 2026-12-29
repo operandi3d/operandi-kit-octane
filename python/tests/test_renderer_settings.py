@@ -46,8 +46,11 @@ class ManifestTest(unittest.TestCase):
 
     def test_every_setting_has_a_row_with_the_pages_default(self):
         wanted = [k for page in pages.PAGES for k in pages.keys(page)] + list(renderer_settings.VIEW_KEYS)
-        self.assertEqual(sorted(self.rows), sorted(wanted + [renderer_settings.APPLY_IMAGER]))
-        defaults = {k: s["default"] for k, s in self.rows.items() if k != renderer_settings.APPLY_IMAGER}
+        own = [renderer_settings.APPLY_IMAGER] + list(renderer_settings.COLOR)
+        self.assertEqual(sorted(self.rows), sorted(wanted + own))
+        self.assertEqual(renderer_settings.to_color({k: s["default"] for k, s in self.rows.items()}),
+                         renderer_settings.COLOR)
+        defaults = {k: s["default"] for k, s in self.rows.items() if k not in own}
         self.assertEqual(defaults, renderer_settings.from_settings({}))
         self.assertEqual(renderer_settings.to_pages(defaults), {})
 
@@ -188,6 +191,56 @@ class SceneTest(unittest.TestCase):
         self.kit.settings("kernel", "reset")
         self.assertEqual((self.op.values["maxSamples"], self.op.values["kernelType"]), (2048, 2))
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "settings.json")))
+
+    def color_ops(self):
+        self.follow()
+        return self.kit._color_ops(self.link)
+
+    def test_ocio_and_the_lut_go_with_the_scene(self):
+        lut = os.path.join(self.tmp.name, "warm.cube")
+        open(lut, "w").close()
+        self.assertEqual(self.color_ops(), [])      # none set: Octane's own stay
+        self.op.values.update(ocioView="sRGB: Filmic", lutFile=lut, lutStrength=0.5)
+        view, lut_op = self.color_ops()
+        self.assertEqual((view["op"], view["view"], "config" in view), ("ocio", "sRGB: Filmic", False))
+        self.assertEqual((lut_op["file"], lut_op["strength"]), (lut, 0.5))
+        self.assertEqual(self.color_ops(), [])
+        self.link.sync.forget()                     # another Octane has none of it
+        self.assertEqual(len(self.kit._color_ops(self.link)), 2)
+        self.op.values.update(ocioView="", lutFile="", lutStrength=1.0)     # an undo
+        self.assertEqual([o.get("view", o.get("file")) for o in self.color_ops()], ["", ""])
+
+    def test_the_colour_command_changes_the_rows(self):
+        self.kit.color(view="sRGB: Filmic", look="(none)", lut="", config="")
+        self.assertEqual((self.op.values["ocioView"], self.op.values["ocioLook"]), ("sRGB: Filmic", ""))
+        self.assertEqual(self.color_ops(), [])      # it went already
+
+    def test_operandi_tells_what_changed(self):
+        heard = {}
+        given = {}
+        self.op.module.on = lambda kind, fn, kit=None: heard.__setitem__(kind, fn)
+        self.op.module.renderer_choices = lambda key, choices, renderer: given.__setitem__(key, choices)
+        config = os.path.join(self.tmp.name, "config.ocio")
+        with open(config, "w") as f:
+            f.write("displays:\n  sRGB:\n    - !<View> {name: Filmic, colorspace: x}\n")
+        ask = self.op.module.query
+        self.op.module.query = lambda command, key=None, **a: self.op.values[key] if key else ask(command, **a)
+        try:
+            self.kit._hear_settings()
+            self.assertEqual(given["ocioView"], [{"value": "", "label": "(none)"}])
+            self.follow()
+            self.op.values.update(exposure=2.0, ocioConfig=config)
+            self.follow()
+            self.assertEqual(self.link.sync.node_values.get("imager", {}).get("exposure", 1.0), 1.0)
+            tell = heard["render_settings_changed"]
+            tell({"settings": {"other.kit": ["exposure"]}})
+            self.assertFalse(self.kit._heard[0])
+            tell({"settings": {renderer_settings.RENDERER: ["exposure", "ocioConfig"]}})
+            self.follow()
+            self.assertEqual(self.link.sync.node_values["imager"]["exposure"], 2.0)
+            self.assertEqual([c["value"] for c in given["ocioView"]], ["", "sRGB: Filmic"])
+        finally:
+            self.kit._heard[0] = None
 
     def test_a_refused_value_keeps_the_row(self):
         self.op.locked = True

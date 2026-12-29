@@ -193,12 +193,15 @@ def _start_host_beat():
 
 
 def start(kit):
-    global _kit, _idle_timer, _frames
+    global _kit, _idle_timer, _frames, _view
     _kit = kit
+    if _view is not None:       # turned off meanwhile: Operandi ended the view
+        _view.link.eye = _view = None
     if _frames is not None:     # turned off while it rendered: Operandi ended the frame
         _frames.link.exchange.release()
         _frames = None
     _start_host_beat()
+    _hear_settings()
     try:
         _octane_program()       # the Octane Program of the last session
     except Exception:
@@ -239,7 +242,10 @@ def _idle_comps():
 
 
 def stop():
-    global _timer
+    global _timer, _view
+    if _view is not None:
+        view, _view = _view, None
+        view.end("The live link was turned off")
     with _timer_lock:
         timer, _timer = _timer, None
     if timer is not None:
@@ -344,11 +350,20 @@ def _tick_once():
     global _job
     import time
     if _frames is not None:
+        if _view is not None:
+            _view.interrupted()
         return              # Octane has a render's scene, not the open one
+    if _view is not None:
+        if _view.over:
+            _end_view()
+            return
+        _view.before()
     now = time.monotonic()
     if _job is None and now < _scene_due[0]:
         try:
             _live.follow_camera()
+            if _view is not None:
+                _view.after()
             _compare_tick()
         except Exception:       # the next whole tick says what is wrong
             _scene_due[0] = 0.0
@@ -379,6 +394,9 @@ def _tick_once():
             _live.follow = follow
         _live.tick()
         _follow_settings(_live)
+        _live.exchange.send(_color_ops(_live))
+        if _view is not None:
+            _view.after()
         _follow_comp_undo()
         if _comps and (comp_time.timed(_comps) or _following(_comps)):
             _send_comps(_live, quiet=True)
@@ -396,8 +414,23 @@ def _tick_once():
 
 # -- commands (kit.toml [[python.command]]) -----------------------------------------
 
+def _link_on(link):
+    global _since_gen
+    _load_settings(link)
+    _since_gen = link.resend() or link.exchange.gen
+    _comp_sent[0] = None
+    # the pass shown before is given back once the comps went over;
+    # a kit reload keeps the module, so here and not at import
+    _display_restored[0] = False
+    _send_comps(link)
+    _load_light_values(link)
+    _load_link_masks(link)
+    _load_blur(link)
+    _start_timer()
+    _log("live link on")
+
+
 def live(on="true"):
-    global _timer, _since_gen
     import operandi
     link = _need_live()
     if str(on).lower() == "toggle":
@@ -405,19 +438,10 @@ def live(on="true"):
     if _flag(on):
         if _timer is None:
             _move_old_settings(link)
-            _load_settings(link)
-            _since_gen = link.resend() or link.exchange.gen
-            _comp_sent[0] = None
-            # the pass shown before is given back once the comps went over;
-            # a kit reload keeps the module, so here and not at import
-            _display_restored[0] = False
-            _send_comps(link)
-            _load_light_values(link)
-            _load_link_masks(link)
-            _load_blur(link)
-            _start_timer()
-            _log("live link on")
+            _link_on(link)
             askLaunch()
+        elif _view is not None:
+            _view.started_link = False      # stays on when the view closes
         print("Octane: live link on, bridge folder %s" % link.exchange.root)
     else:
         stop()
@@ -801,6 +825,8 @@ def color(view=None, look=None, lut=None, strength="1", config=None):
         print("Octane: no LUT file at %s" % path)
         path = ""
     ops_.append({"op": "lut", "file": path, "strength": float(strength)})
+    _keep_color({"ocioConfig": config, "ocioView": view, "ocioLook": look, "lutFile": path,
+                 "lutStrength": float(strength)}, ops_)
     link.exchange.send(ops_)
     print("Octane: OCIO view %s, look %s, LUT %s" % (view or "(none)", look or "(none)", path or "(none)"))
 
@@ -3193,6 +3219,7 @@ def _take_settings(link, values):
     _seen_settings[0] = seen
     _settings = renderer_settings.to_pages(values, _settings if same else None)
     _settings["view"] = renderer_settings.to_view(values)
+    _settings["color"] = renderer_settings.to_color(values)
     _restore_view(link, _settings["view"])
     return True
 
@@ -3263,9 +3290,14 @@ def _follow_settings(link):
     """A row changed on the Render item, an undo or another scene: the live
     tick takes the values over and sends what changed."""
     from . import pages as cfg
-    if link.kit_items is None or link.kit_items is _items_seen[0]:
-        return                  # no newer snapshot than the last time
-    _items_seen[0] = link.kit_items
+    if _heard[0] is None:       # an Operandi that doesn't tell: ask with every snapshot
+        if link.kit_items is None or link.kit_items is _items_seen[0]:
+            return              # no newer snapshot than the last time
+        _items_seen[0] = link.kit_items
+    elif not _heard[0]:
+        return
+    else:
+        _heard[0] = False
     before = _settings or {}
     values = _scene_settings(link)
     if values is None or not _take_settings(link, values):
@@ -3281,6 +3313,95 @@ def _follow_settings(link):
     _write_view()
 
 
+_heard = [None]     # whether Octane's rows changed since the last look; None: Operandi doesn't tell
+
+
+def _hear_settings():
+    """Operandi tells when a row of the Render item changed."""
+    import operandi
+    kit = _kit.id if _kit else "octane_bridge"
+    try:
+        operandi.on("render_settings_changed", _rows_changed, kit=kit)
+        operandi.on("scene_loaded", lambda event: _rows_changed(None), kit=kit)
+    except Exception:           # the tests' stand-ins, an older Operandi
+        return
+    _rows_changed(None)
+
+
+def _rows_changed(event):
+    """`event` None: another scene, everything is new."""
+    from . import renderer_settings
+    keys = None if event is None else (event.get("settings") or {}).get(renderer_settings.RENDERER) or []
+    if keys == []:
+        return
+    _heard[0] = True
+    _scene_due[0] = 0.0         # the next tick takes them over
+    if keys is None or renderer_settings.OCIO_CONFIG in keys:
+        try:
+            _name_ocio()
+        except Exception:
+            _log("ocio choices:\n" + _traceback())
+
+
+def _name_ocio():
+    """The views and looks of the scene's OCIO config as the choices of
+    their rows. A value the config doesn't have stays with the scene."""
+    import operandi
+    from . import renderer_settings as rs
+    config = operandi.query(rs.SETTING, renderer=rs.RENDERER, key=rs.OCIO_CONFIG)
+    info = ocio.read(config) if config else {}
+    operandi.renderer_choices(rs.OCIO_VIEW, rs.named(ocio.view_choices(info)), renderer=rs.NAME)
+    operandi.renderer_choices(rs.OCIO_LOOK, rs.named(ocio.look_choices(info)), renderer=rs.NAME)
+
+
+def _color_ops(link):
+    """The scene's OCIO and LUT for Octane, when they changed. A scene
+    that sets none leaves Octane's own alone."""
+    import os
+    from . import renderer_settings as rs
+    color = (_settings or {}).get("color")
+    if color is None or (color == rs.COLOR and "color" not in link.sync.sent):
+        return []
+    op = {"op": "ocio", "view": color[rs.OCIO_VIEW], "look": color[rs.OCIO_LOOK]}
+    if color[rs.OCIO_CONFIG]:
+        if os.path.isfile(color[rs.OCIO_CONFIG]):
+            op.update(config=os.path.abspath(color[rs.OCIO_CONFIG]), use_config=True)
+        else:
+            _say_once("Octane: no OCIO config at %s" % color[rs.OCIO_CONFIG])
+    lut = color[rs.LUT]
+    if lut and not os.path.isfile(lut):
+        _say_once("Octane: no LUT file at %s" % lut)
+        lut = ""
+    ops_ = [op, {"op": "lut", "file": os.path.abspath(lut) if lut else "", "strength": float(color[rs.LUT_STRENGTH])}]
+    return ops_ if link.sync._changed("color", ops_) else []
+
+
+def _keep_color(color, ops_):
+    """What the colour command sent, on the Render item too: saved with the
+    scene, one undo step."""
+    try:
+        import operandi
+    except ImportError:         # outside Operandi
+        return
+    from . import renderer_settings as rs
+    now = rs.read(operandi)
+    if now is None:
+        return
+    for key, text in rs.changes(now, color):
+        operandi.run(rs.SETTING, renderer=rs.RENDERER, key=key, value=text)
+    _load_settings(_live)
+    _live.sync._changed("color", ops_)
+
+
+_said = set()
+
+
+def _say_once(text):
+    if text not in _said:
+        _said.add(text)
+        print(text)
+
+
 _items_seen = [None]     # the snapshot's list as last looked at
 
 
@@ -3291,6 +3412,10 @@ def useRenderer():
     from . import renderer_settings
     operandi.run("operandi.render.renderer", name=renderer_settings.RENDERER)
     _move_old_settings(_need_live())
+    try:
+        operandi.run("operandi.render.showItem", tab=renderer_settings.TABS["kernel"])
+    except operandi.CommandError:   # no window
+        pass
     print("Octane: Render (F9) uses Octane; its settings are on the Render item in the Shader Tree")
 
 
@@ -3298,6 +3423,21 @@ def useRenderer():
 
 _frames = None      # a render_frame.Session while Operandi renders through Octane
 _frame_timer = None
+
+
+def _wake_octane(link, again):
+    """Starts Octane without its window when none answers; returns what to
+    say meanwhile. Raises when it can't."""
+    import operandi
+    from . import octane_app
+    if link.exchange.service_alive():
+        return ""
+    if _still_running(octane_app):
+        raise operandi.CommandError(ASK_RUNNING.rpartition(";")[0] + ", then " + again)
+    line = octane_app.launch(link.exchange, True, _octane_program())
+    if not line.startswith("Starting"):
+        raise operandi.CommandError(line)
+    return line
 
 
 def renderFrame(job):
@@ -3310,13 +3450,8 @@ def renderFrame(job):
         raise operandi.CommandError("Octane is rendering an animation: Kits > Octane > Stop Render first")
     link = _need_live()
     job = operandi.render_job(job)
-    if not link.exchange.service_alive():
-        from . import octane_app
-        if _still_running(octane_app):
-            raise operandi.CommandError(ASK_RUNNING.rpartition(";")[0] + ", then render again")
-        line = octane_app.launch(link.exchange, True, _octane_program())
-        if not line.startswith("Starting"):
-            raise operandi.CommandError(line)
+    line = _wake_octane(link, "render again")
+    if line:
         job.status(line)
     if _frames is None:
         _frames = render_frame.Session(link, _FrameHost())
@@ -3340,6 +3475,43 @@ def _frame_tick():
         _show_status()
 
 
+# -- the picture in Operandi's Preview and 3D views (live_view.py) -----------
+
+_view = None        # the live_view.LiveView that has Octane's picture
+
+
+def drawLive(session):
+    """Operandi opens a Preview or a 3D view that Octane draws. Octane has
+    one picture, so the newest view gets it."""
+    global _view
+    import operandi
+    from . import live_view
+    link = _need_live()
+    session = operandi.live_session(session)
+    line = _wake_octane(link, "restart the view")
+    if line:
+        session.status(line)
+    started = _timer is None
+    if _view is not None:
+        old, _view = _view, None
+        started = started or old.started_link
+        old.end(live_view.ONE_VIEW)
+    if _timer is None:
+        _link_on(link)
+    _view = live_view.LiveView(session, link, started).start()
+    _show_status()
+
+
+def _end_view():
+    global _view
+    view, _view = _view, None
+    view.end()
+    if view.started_link:
+        stop()
+    _show_status()
+    _write_view()
+
+
 class _FrameHost:
     """What a frame needs from the kit's state besides the live link."""
 
@@ -3352,7 +3524,7 @@ class _FrameHost:
             _load_light_values(link)
             _load_link_masks(link)
             _load_blur(link)
-        return [{"op": "clay", "mode": _clay}]
+        return [{"op": "clay", "mode": _clay}] + _color_ops(link)
 
     def comps(self, link, frame):
         comps = _load_comps()

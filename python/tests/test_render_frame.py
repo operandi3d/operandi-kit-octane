@@ -154,6 +154,15 @@ class FrameTests(unittest.TestCase):
         self.assertNotIn("region", names)
         self.assertEqual(names[-1], "saveimage")
 
+    def test_a_range_makes_no_pictures_meanwhile(self):
+        job = Job(self.tmp.name)
+        job.previews = False
+        session, _ = self.start(job)
+        self.octane(spp=16, maxSpp=64)
+        session.tick()
+        self.assertIn(("progress", 0.25), job.said)
+        self.assertEqual(self.new_ops(), [])
+
     def test_motion_blur_is_sampled_from_the_jobs_scene(self):
         self.live.blur = (0.5, 2)
         job = Job(self.tmp.name, 5)

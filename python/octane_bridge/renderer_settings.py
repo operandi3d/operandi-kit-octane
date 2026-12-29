@@ -17,7 +17,7 @@ kit.toml's tables are made from its own panels, so a field looks the same
 in both places (`python3 -m octane_bridge.renderer_settings` in python/,
 checked by a test)."""
 
-from . import pages, viewtools
+from . import ocio, pages, viewtools
 
 NAME = "octane"
 RENDERER = "octane_bridge." + NAME
@@ -35,6 +35,9 @@ VIEW_KEYS = {KERNEL_TYPE: ("kernel", pages.KERNEL_TYPES),
              CLAY: ("clay", tuple(v for _, v in viewtools.CLAY)),
              PREVIEW_SIZE: ("scale", tuple(float(v) for _, v in viewtools.SCALES))}
 VIEW_DEFAULTS = {PREVIEW_SIZE: VIEW_KEYS[PREVIEW_SIZE][1].index(0.5)}
+# Octane's colour management. Not in pages.FIELDS: it isn't pins of a node
+OCIO_CONFIG, OCIO_VIEW, OCIO_LOOK, LUT, LUT_STRENGTH = "ocioConfig", "ocioView", "ocioLook", "lutFile", "lutStrength"
+COLOR = {OCIO_CONFIG: "", OCIO_VIEW: "", OCIO_LOOK: "", LUT: "", LUT_STRENGTH: 1.0}
 # Only F9 reads this one, from its job
 APPLY_IMAGER = "applyImager"
 TABS = {"kernel": "Kernel", "imager": "Imager", "passes": "Passes", "environment": "Environment"}
@@ -92,6 +95,15 @@ def to_view(values):
         if isinstance(i, int) and 0 <= i < len(words):
             out[name] = words[i]
     return out
+
+
+def to_color(values):
+    return {k: values.get(k, default) for k, default in COLOR.items()}
+
+
+def named(choices):
+    """The panel's OCIO choices for the Render item: "" stands for none."""
+    return [{"value": "" if c == ocio.NONE else c, "label": c} for c in choices]
 
 
 def from_settings(settings):
@@ -166,6 +178,24 @@ OWN = (
 )
 
 
+# What a tab's Defaults button leaves alone
+STAYS = {"kernel": ". The kernel and the clay mode stay", "imager": ". OCIO and the LUT stay"}
+_COLOR_PLACE = [("tab", TABS["imager"]), ("section", "Colour")]
+COLOR_ROWS = (
+    [("key", OCIO_CONFIG), ("label", "OCIO Config"), ("type", "string"), ("default", ""),
+     ("file", True), ("extensions", ["ocio"]),
+     ("hint", "Octane takes it as its own preference, so its other projects use it too")],
+    [("key", OCIO_VIEW), ("label", "OCIO View"), ("type", "string"), ("default", ""),
+     ("choices", named(ocio.view_choices({}))), ("choices_change", True)],
+    [("key", OCIO_LOOK), ("label", "OCIO Look"), ("type", "string"), ("default", ""),
+     ("choices", named(ocio.look_choices({}))), ("choices_change", True)],
+    [("key", LUT), ("label", "LUT File"), ("type", "string"), ("default", ""),
+     ("file", True), ("extensions", ["cube", "csp", "3dl", "spi1d", "spi3d", "lut"])],
+    [("key", LUT_STRENGTH), ("label", "LUT Strength"), ("type", "float"), ("default", 1.0),
+     ("min", 0.0), ("max", 1.0), ("unit", "percent"), ("enabled_by", LUT)],
+)
+
+
 def _toml(value):
     from .materials import _toml_value
     if isinstance(value, dict):
@@ -181,12 +211,20 @@ def manifest_tables(panels):
     lines = ["# Octane as a renderer of the Render item, with its settings (made by",
              "# `python3 -m octane_bridge.renderer_settings` from the panels above; edit there).", "",
              "[[renderer]]", "name = %s" % _toml(NAME), 'label = "Octane"', 'command = "renderFrame"',
-             'snapshot = "none"', "cancel_grace_seconds = 30", ""]
+             'live_command = "drawLive"', 'snapshot = "none"', 'ignores = ["samples"]',
+             "cancel_grace_seconds = 30", ""]
     rows = [_setting(f) for f in OWN]
     for page in pages.PAGES:
         rows += [_setting(f, page) for f in _fields(panels[page], page)]
+        if page == "imager":
+            rows += [row + _COLOR_PLACE for row in COLOR_ROWS]
     for row in rows:
         lines += ["[[renderer.setting]]"] + ["%s = %s" % (k, _toml(v)) for k, v in row] + [""]
+    for page in pages.PAGES:
+        lines += ["[[renderer.button]]", "label = %s" % _toml("%s Defaults" % TABS[page]),
+                  "command = %s" % _toml("octane_bridge.settings page:%s action:reset" % page),
+                  "tab = %s" % _toml(TABS[page]),
+                  "hint = %s" % _toml("Puts this tab's values back to Octane's own" + STAYS.get(page, "")), ""]
     return "\n".join(lines)
 
 

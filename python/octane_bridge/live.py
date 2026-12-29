@@ -134,6 +134,9 @@ def follow_view(snap, view):
     if not view or view.get("through") or not view.get("world"):
         return snap
     snap["camera"] = view
+    if view.get("pixels"):      # one of Operandi's views shows the picture itself
+        snap["render"] = dict(snap.get("render") or {}, width=view["pixels"][0], height=view["pixels"][1])
+        return snap
     aspect = float(view.get("aspect") or 0.0)
     if aspect > 0.0:
         # a very thin view would ask for a frame many times the render's size
@@ -154,6 +157,10 @@ class Live:
         self.batches = 0
         # The camera follows the 3D view (True) or is the render camera.
         self.follow = follow
+        # The view of Operandi's that shows Octane's picture (live_view.py):
+        # its camera, over both. And the scene's own render camera.
+        self.eye = None
+        self.scene_camera = None
         # Animation Live: the timeline sampled into Octane's animators, so
         # moving the time only sends the time. Motion blur: (shutter in
         # frames, alignment 1 before / 2 centred / 3 after) or None.
@@ -186,9 +193,16 @@ class Live:
         # as on Windows with a headless start) gets everything again
         self.boot = None
 
+    @property
+    def free(self):
+        """Whether the picture's camera is a view's, not the render camera."""
+        return self.follow or self.eye is not None
+
     def view(self):
         """The 3D view's eye, or None (an Operandi without the query, a
         scene object for tests that has none)."""
+        if self.eye is not None:
+            return self.eye
         ask = getattr(self.scene, "view_camera", None)
         if ask is None:
             return None
@@ -200,7 +214,7 @@ class Live:
     def prepare(self, snap):
         """The live picture's snapshot: the view's camera, the geometry
         Octane hasn't got yet."""
-        if self.follow:
+        if self.free:
             follow_view(snap, self.view())
         else:
             through_view(snap, self.view())
@@ -229,6 +243,7 @@ class Live:
         snap = self.scatter_rows.read(self.scene)
         self.snapshot_cost = time.perf_counter() - t0
         self.kit_items = snap.get("kit_items") or []
+        self.scene_camera = snap.get("camera")
         snap = self.prepare(snap)
         self.full = snap
         self.picker.keep(snap)
@@ -244,6 +259,7 @@ class Live:
             self.instant = False
             self.note = "Send Moves at Once needs a newer Operandi"
             self.moves_read = None
+        self.scene_camera = (self.moves_read or {}).get("camera") or self.scene_camera
         return self.moves_read
 
     def refresh(self):
@@ -290,6 +306,7 @@ class Live:
             return gen
         snap = self.scene.snapshot()
         self.kit_items = snap.get("kit_items") or []
+        self.scene_camera = snap.get("camera")
         gen = self.exchange.send(self.animated_ops(snap))
         if gen is not None:
             self.batches += 1
@@ -315,7 +332,7 @@ class Live:
             return None         # another Octane: tick() sends it everything
         snap = dict(self.full, camera=copy.deepcopy(self.full.get("camera")),
                     render=dict(self.full.get("render") or {}))
-        (follow_view if self.follow else through_view)(snap, self.view())
+        (follow_view if self.free else through_view)(snap, self.view())
         if self.focus is not None and snap.get("camera"):
             snap["camera"] = dict(snap["camera"], focus_distance=self.focus)
         gen = self.exchange.send(self.sync.collect_view(snap))
@@ -345,7 +362,7 @@ class Live:
             self.baked = None
             self.edited = None
             return [{"op": "animate"}] + self.sync.collect(self.prepare(snap))
-        sig = animation.scene_signature(snap, skip_camera=self.follow)
+        sig = animation.scene_signature(snap, skip_camera=self.free)
         key = animation.frame_key(t or 0.0, fps)
         if self.baked is not None and self.baked["sigs"].get(key) == sig and \
                 (self.anim_live or self.baked["t"] == t):
@@ -380,7 +397,7 @@ class Live:
         else:
             times = [t + o for o in animation.shutter_offsets(self.blur[0], self.blur[1], fps)]
         anim, sigs = animation.sample(self.scene, times, self.exchange,
-                                      camera="none" if self.follow else "varying")
+                                      camera="none" if self.free else "varying")
         self.bakes += 1
         key = animation.frame_key(t, fps)
         self.baked = {"sigs": sigs if self.anim_live else {key: sig}, "t": t, "anim": anim}
