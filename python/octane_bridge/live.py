@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The live link on Operandi's turn: every tick reads the scene snapshot,
 asks again for the geometry of meshes whose revision changed, and sends one
 batch when the service took the last one. The flow of qkLiveBridge's

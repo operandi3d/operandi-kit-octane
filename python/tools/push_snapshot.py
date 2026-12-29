@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Local test without the app: sends a saved Operandi scene snapshot (with
 "lxo" records, from Operandi's lxo_kept::probe test) to a running Octane
 service, waits until the picture has its samples and copies it.

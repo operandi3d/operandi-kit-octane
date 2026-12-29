@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Octane's own settings that Operandi's scene has no place for: the
 kernel's depths and sampling, the camera imager (exposure, tone mapping,
 denoiser), post processing and how the environment is used. Each page is

@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Octane materials in Operandi's Shader Tree (kit API 3 `[[material]]`).
 
 Each Octane material type is a kit material kind: a Material layer in the

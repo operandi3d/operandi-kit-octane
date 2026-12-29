@@ -1,7 +1,13 @@
 # Dependencies and licences
 
-The kit is MIT (`LICENSE`), Copyright (c) 2026 Leonard Billeke. It is a
-port of the Modo kit qkLiveBridge 0.8.9 by the same author (MIT).
+The kit is GPL-3.0-or-later (`LICENSE`), Copyright (c) 2026 Leonard Billeke,
+with an additional permission under section 7 (`LICENSE-EXCEPTION`): its Lua
+scripts run inside Octane, which is proprietary, and the permission says that
+this combination may be passed on. It is a port of the Modo kit qkLiveBridge
+0.8.9 by the same author (MIT).
+
+Versions up to and including 0.5.9 were made under the MIT licence. Copies of
+those that were given out stay MIT.
 
 The Octane-side Lua service (`octane/`) is taken over from qkLiveBridge;
 the Operandi side (`python/octane_bridge`) is rewritten from the kit's own

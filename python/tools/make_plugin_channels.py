@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Writes octane_bridge/plugin_channels.json from a dump of the channel
 definitions of Octane's plug-in for the reference (item types and channel
 packages, as qkOctaneCompat's plugin_definitions_v2.json has them).

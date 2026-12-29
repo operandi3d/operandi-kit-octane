@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """What changed since the last batch, as protocol ops.
 
 The flow of qkLiveBridge's engine.py, without Modo: compare the snapshot

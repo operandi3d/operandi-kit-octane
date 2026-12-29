@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Octane's own settings for Operandi's lights: the Octane Light panel.
 
 Operandi's lights have no place for Octane's light switches (Octane quad or

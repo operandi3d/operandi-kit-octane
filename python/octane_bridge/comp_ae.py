@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The comps described for After Effects: what the After Effects Export
 kit (ae_export, `comps:` argument) rebuilds as AE comps over the rendered
 passes.

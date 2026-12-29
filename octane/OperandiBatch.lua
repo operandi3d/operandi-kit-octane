@@ -1,5 +1,6 @@
--- SPDX-License-Identifier: MIT
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (c) 2026 Leonard Billeke
+-- Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 --
 -- Operandi Batch: a second Octane, without a window, that renders the jobs
 -- the kit queued while the first Octane stays live (Leo, 2026-12-10).

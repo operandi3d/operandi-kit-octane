@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The compositor: comps made of layers over Octane's render passes, built
 by the service as Octane output AOVs (op `comps`). Octane composites again
 when a layer changes, without rendering again.

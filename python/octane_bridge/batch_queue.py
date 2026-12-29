@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The render batch: scenes queued as they were, rendered one after
 another by a second Octane without a window (octane/OperandiBatch.lua)
 while the first one stays live (Leo, 2026-12-10).

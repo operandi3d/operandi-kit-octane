@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The folder shared with the Octane service (see PROTOCOL.md).
 
 Command batches go into inbox/, meshes into meshes/; the service writes

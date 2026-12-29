@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The right-click menus of the Compositor view (comp_stack.py): a row's
 settings, every number and switch with a stopwatch that keys it, and its
 commands (add an effect or a mask, change the pass, duplicate, delete);

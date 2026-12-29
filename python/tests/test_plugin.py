@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Scenes made with Octane's plug-in for the reference (plugin.py): the
 records Operandi's LXO import keeps, turned into the service's ops.
 

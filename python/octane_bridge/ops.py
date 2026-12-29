@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Protocol ops (PROTOCOL.md) from a host-neutral scene snapshot.
 
 The snapshot is plain data (see SNAPSHOT in PROTOCOL.md); in Operandi the

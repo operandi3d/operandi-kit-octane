@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Light linking: which lights light an object, the Light Linking panel.
 
 Octane links lights by their light pass ID (1-20, the Octane Light panel's

@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Whether the Octane on the other side fits the kit: Octane 2027.1 or
 newer (the compositor's nodes, blend modes and passes are Octane 2027.1's)
 and the service script the kit ships (octane/OperandiLiveBridge_service.lua);

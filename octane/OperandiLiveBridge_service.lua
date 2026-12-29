@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (c) 2026 Leonard Billeke
+-- Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 -- Operandi LiveBridge service for Octane Standalone (from qkLiveBridge)
 -- Lives inside a scripted node graph ("Operandi LiveBridge Service") so that its Lua
 -- state and timer survive between script calls. Reads command files written by
