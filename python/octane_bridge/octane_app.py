@@ -283,6 +283,23 @@ def launch(exchange, headless=False, configured=""):
     return "Starting Octane%s ..." % (" without a window" if headless else "")
 
 
+# Operandi's beat for an Octane without a window (OperandiLiveBridge_start.lua):
+# the time in seconds, written every HOST_EVERY seconds while the kit is
+# loaded; a headless Octane quits once it is a minute old.
+HOST_FILE = "host"
+HOST_EVERY = 10
+
+
+def beat_host(root):
+    """Writes the host beat into the bridge folder."""
+    import time
+    os.makedirs(root, exist_ok=True)
+    tmp = os.path.join(root, HOST_FILE + ".tmp")
+    with open(tmp, "w") as f:
+        f.write(str(int(time.time())))
+    os.replace(tmp, os.path.join(root, HOST_FILE))
+
+
 def quit_headless(exchange):
     """Asks an Octane started without a window to quit (the service looks
     for the file once a second)."""

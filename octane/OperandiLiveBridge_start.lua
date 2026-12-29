@@ -100,6 +100,20 @@ if headless then
   -- writes it, qklb.octane_app.quit_headless). With --no-gui Octane stops
   -- once this script ends.
   local quitFile = operandiBridgeDir() .. "/quit"
+  -- The kit writes the time (seconds) into "host" every 10 s while Operandi
+  -- runs (octane_app.HOST_FILE). Once it is a minute old Operandi is gone
+  -- and nothing else uses this Octane, so it quits; on Windows it stayed
+  -- in the Task Manager (kit issue). No "host" file (an older kit): stays.
+  local hostFile = operandiBridgeDir() .. "/host"
+  local HOST_TIMEOUT = 60
+  local lastLook, graceUntil = os.time(), os.time() + HOST_TIMEOUT
+  local function hostGone(t)
+    local f = io.open(hostFile, "rb")
+    if not f then return false end
+    local beat = tonumber((f:read("a") or ""):match("%d+"))
+    f:close()
+    return beat ~= nil and t - beat > HOST_TIMEOUT
+  end
   _G.__qkLiveBridgeStay = true
   while _G.__qkLiveBridgeStay do
     octane.gui.dispatchGuiEvents(100)
@@ -107,9 +121,20 @@ if headless then
     if q then
       q:close()
       os.remove(quitFile)
+      print("Operandi LiveBridge: quit requested")
       break
     end
+    local t = os.time()
+    if t - lastLook >= 5 then
+      -- a long gap is the computer waking from sleep: give the kit time
+      -- to beat again before reading its silence as Operandi being gone
+      if t - lastLook > 30 then graceUntil = t + HOST_TIMEOUT end
+      lastLook = t
+      if t > graceUntil and hostGone(t) then
+        print("Operandi LiveBridge: Operandi is gone, quitting")
+        break
+      end
+    end
   end
-  print("Operandi LiveBridge: quit requested")
 end
 return 0
