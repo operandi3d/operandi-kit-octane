@@ -386,6 +386,18 @@ Octane's own settings that Operandi's scene has no place for:
   the daylight's sky model, turbidity, power, sun intensity and size and
   north offset.
 
+**The same settings in Properties.** *Kits > Octane > Settings in
+Properties* (or the button on a camera's Octane tab) adds an **Octane
+Settings** item to the scene, with the values the scene has now, and
+selects it. Its Properties hold every value of the four pages in the tabs
+Kernel, Imager, Passes and Environment. A change goes to Octane at once
+while the live link is on, is saved with the scene and is one undo step.
+The panels keep working and show the same values. Without the item (or
+after deleting it) the values are the render camera's, as before.
+Two limits: the Kernel tab shows the values of every kernel, as a kit
+can't hide single rows there, and Operandi's own Render item takes no
+rows of a kit, so the settings can't stand on it.
+
 Choices are drop-downs. Options whose Octane default differs between
 kernels (or environments) are only sent once you set them, so the other
 kernels keep their own values. The Kernel page shows only the values
@@ -424,6 +436,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_time.py` | the compositor over time: keyed layer values on user channels, layer ranges |
 | `python/octane_bridge/versions.py` | whether Octane (2027.1 or newer) and its bridge script fit the kit; a note in the status line when not |
 | `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
+| `python/octane_bridge/settings_item.py` | the same settings as an item with sections in Properties; makes their tables in kit.toml |
 | `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |

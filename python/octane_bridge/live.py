@@ -170,6 +170,8 @@ class Live:
         self.full = None
         self.next_full = 0.0
         self.snapshot_cost = 0.0
+        # the kits' items of the last whole snapshot (settings_item.py)
+        self.kit_items = None
         # Send Moves at Once: between full snapshots, every tick asks where
         # the camera, lights and meshes are and sends what moved (on unless
         # turned off: moves should reach Octane while the mouse drags)
@@ -225,6 +227,7 @@ class Live:
         t0 = time.perf_counter()
         snap = self.scatter_rows.read(self.scene)
         self.snapshot_cost = time.perf_counter() - t0
+        self.kit_items = snap.get("kit_items") or []
         snap = self.prepare(snap)
         self.full = snap
         self.picker.keep(snap)
@@ -284,7 +287,9 @@ class Live:
             if gen is not None:
                 self.batches += 1
             return gen
-        gen = self.exchange.send(self.animated_ops(self.scene.snapshot()))
+        snap = self.scene.snapshot()
+        self.kit_items = snap.get("kit_items") or []
+        gen = self.exchange.send(self.animated_ops(snap))
         if gen is not None:
             self.batches += 1
         return gen

@@ -368,6 +368,7 @@ def _tick_once():
         if follow is not None:
             _live.follow = follow
         _live.tick()
+        _follow_settings_item(_live)
         _follow_comp_undo()
         if _comps and (comp_time.timed(_comps) or _following(_comps)):
             _send_comps(_live, quiet=True)
@@ -2946,6 +2947,7 @@ def _catalog_result():
 # -- the settings pages (pages.py; panels kernel, imager, environment) -------
 
 _settings = None     # the pages' values as last loaded or applied
+_item_seen = [None]  # (id, values) of the Octane Settings item as last taken over
 
 
 def _settings_store():
@@ -2957,7 +2959,9 @@ def _settings_store():
 
 def _load_settings(link):
     """The stored pages into the live link (once per session), and the
-    render view's kernel, clay mode and preview size kept with them."""
+    render view's kernel, clay mode and preview size kept with them. The
+    scene's Octane Settings item, when it has one, is read every time: its
+    rows in Properties change it without a command of the kit."""
     global _settings
     if _settings is None:
         try:
@@ -2965,7 +2969,125 @@ def _load_settings(link):
         except Exception:
             _settings = {}
         _restore_view(link, _settings.get("view") or {})
+    _take_settings_item(link, _read_settings_item())
     link.sync.node_values = _settings
+
+
+# -- the Octane Settings item (settings_item.py): the pages in Properties ----
+
+def _read_settings_item():
+    """The scene's Octane Settings item now, as the snapshot lists it, or
+    None (also in an Operandi that can't say)."""
+    import operandi
+    from . import settings_item
+    snapshot = getattr(operandi, "scene_snapshot", None)
+    if snapshot is None:
+        return None
+    try:
+        return settings_item.find((snapshot(matrices="none") or {}).get("kit_items"))
+    except Exception:
+        _log("settings item:\n" + _traceback())
+        return None
+
+
+def _take_settings_item(link, item):
+    """The item's values become the kit's settings. True when they changed."""
+    global _settings
+    from . import settings_item
+    if item is None:
+        _item_seen[0] = None
+        return False
+    values = item.get("values") or {}
+    seen = (item["id"], values)
+    if _item_seen[0] == seen:
+        return False
+    same = _item_seen[0] is None or _item_seen[0][0] == item["id"]
+    _item_seen[0] = seen
+    old = _settings or {}
+    _settings = settings_item.to_pages(values, old if same else None)
+    view = dict(old.get("view") or {})
+    view.update(settings_item.to_view(values))
+    _settings["view"] = view
+    _restore_view(link, view)
+    return True
+
+
+def _keep_settings():
+    """The settings into the scene: the render camera's tag (or the file)
+    and the Octane Settings item, when the scene has one. Inside a command
+    both are one undo step."""
+    import operandi
+    from . import settings_item
+    _settings_store().save(_render_camera(), _settings)
+    item = _read_settings_item()
+    if item is None:
+        return
+    now = item.get("values") or {}
+    wanted = settings_item.from_settings(_settings)
+    kept = dict(now)
+    for key, text in settings_item.changes(now, wanted):
+        try:
+            operandi.run("item.channel", item=item["id"], name=key, value=text)
+            kept[key] = wanted[key]
+        except operandi.CommandError as e:      # such as a locked item
+            print("Octane: the Octane Settings item kept its %s: %s" % (key, e))
+            break
+    _item_seen[0] = (item["id"], kept)
+
+
+def _follow_settings_item(link):
+    """A row changed in Properties, or an undo: the live tick takes the
+    item's values over and sends what changed."""
+    global _settings
+    from . import settings_item
+    if link.kit_items is None or link.kit_items is _items_seen[0]:
+        return                  # no newer snapshot than the last time
+    _items_seen[0] = link.kit_items
+    item = settings_item.find(link.kit_items)
+    before = _settings or {}
+    if item is None:
+        if _item_seen[0] is None:
+            return
+        # deleted, undone or another scene: the render camera's tag counts
+        _item_seen[0] = None
+        _settings = None
+        _load_settings(link)
+    elif not _take_settings_item(link, item):
+        return
+    link.sync.node_values = _settings
+    out = []
+    link.sync._node_ops(out)
+    if out:
+        link.exchange.send(out)
+    link.refresh()              # the kernel type and the passes go with the scene
+    from . import pages as cfg
+    for page in cfg.PAGES:
+        _settings_panel(page, before)
+    _write_view()
+
+
+_items_seen = [None]     # the snapshot's list as last looked at
+
+
+def settingsItem():
+    """Octane's settings in the normal Properties: selects the scene's
+    Octane Settings item, and adds it when there is none, with the values
+    the scene has now."""
+    import operandi
+    from . import settings_item
+    link = _need_live()
+    _load_settings(link)
+    item = _read_settings_item()
+    if item is None:
+        operandi.run("item.create", type=settings_item.KIND)
+        item = _read_settings_item()
+        if item is None:
+            raise operandi.CommandError("Couldn't add the Octane Settings item")
+        _settings["view"] = {"kernel": link.sync.kernel or "pathtracing", "clay": _clay,
+                             "scale": link.sync.scale}
+        _keep_settings()
+    operandi.run("select.item", item=item["id"])
+    print("Octane: the settings are in the Properties of the Octane Settings item")
 
 
 def _restore_view(link, view):
@@ -2986,13 +3108,15 @@ def _remember_view(link):
     if _settings.get("view") != view:
         _settings["view"] = view
         try:
-            _settings_store().save(_render_camera(), _settings)
+            _keep_settings()
         except Exception:
             _log("view settings:\n" + _traceback())
 
 
-def _settings_panel(page):
-    """The page's panel shows the stored values and what they change."""
+def _settings_panel(page, before=None):
+    """The page's panel shows the stored values and what they change;
+    with `before` (settings), only the values that differ from those: each
+    field is a call to Operandi, too many for every step of a drag."""
     import operandi
     from . import pages as cfg
     panel_set = getattr(operandi, "panel_set", None)
@@ -3000,6 +3124,12 @@ def _settings_panel(page):
         return
     vals = dict(cfg.defaults()[page])
     vals.update((_settings or {}).get(page, {}))
+    if before is not None:
+        was = dict(cfg.defaults()[page])
+        was.update(before.get(page, {}))
+        vals = {k: v for k, v in vals.items() if v != was[k]}
+        if not vals:
+            return
     try:
         for key, value in vals.items():
             panel_set("octane_bridge." + page, key, value)
@@ -3041,7 +3171,7 @@ def settings(page="kernel", action="apply", **values):
     else:
         raise operandi.CommandError("action: open, apply or reset")
     link.sync.node_values = _settings
-    _settings_store().save(_render_camera(), _settings)
+    _keep_settings()
     if _timer is not None:
         out = []
         link.sync._node_ops(out)
