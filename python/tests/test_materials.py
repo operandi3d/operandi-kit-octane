@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Leonard Billeke
 import json
+import math
 import os
 import sys
 import tomllib
@@ -8,7 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from octane_bridge import Sync, materials  # noqa: E402
+from octane_bridge import Sync, materials, node_kinds  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 
@@ -172,7 +173,7 @@ class KitNodeTests(unittest.TestCase):
         }
         tree = materials.material_op("A", {}, layers["1"], NoFiles(), layers)["tree"]
         inner = tree["links"]["albedo"]["links"]["texture"]
-        self.assertNotIn("texture", inner["links"], "the loop stops")
+        self.assertEqual(inner["links"]["texture"]["nt"], "NT_TEX_RGB", "the loop stops at the colour")
         layers["2"]["enabled"] = False
         op = materials.material_op("A", {}, layers["1"], NoFiles(), layers)
         self.assertEqual(op["kind"], "universal")
@@ -185,6 +186,123 @@ class KitNodeTests(unittest.TestCase):
         ops_ = [o for o in sync.collect(snap) if o.get("op") == "material"]
         self.assertEqual(ops_[0]["kind"], "tree")
         self.assertEqual(ops_[0]["tree"]["links"]["diffuse"]["values"]["value"], [0.1, 0.2, 0.3])
+
+
+class OctaneTextureTests(unittest.TestCase):
+    """The nodes made from Octane's own list (node_kinds.py)."""
+
+    def tree(self, kind, links=None, layers=None, **values):
+        every = dict(layers or {}, **{"1": wired(kind, links or {}, **values)})
+        return materials.node_tree("1", every)
+
+    def test_the_noises_and_the_rest_are_in_the_menu(self):
+        with open(os.path.join(ROOT, "kit.toml"), "rb") as f:
+            paths = {m["path"]: m["command"] for m in tomllib.load(f)["menu"]}
+        self.assertEqual(paths["Octane/Add Node/Noise/Noise Texture"],
+                         "operandi.shader.create octane_bridge.noiseTexture")
+        for path in ("Noise/Fractal Noise", "Noise/Turbulence Texture", "Noise/Cell Noise",
+                     "Pattern/Checks Texture", "Geometry/Dirt Texture", "Colour/Gradient Map"):
+            self.assertIn("Octane/Add Node/" + path, paths)
+
+    def test_an_untouched_node_sends_no_values(self):
+        for name, spec in materials.NODE_KINDS.items():
+            if spec.get("group"):
+                tree = self.tree(name)
+                self.assertEqual((tree["values"], tree["links"]), ({}, {}), name)
+
+    def test_every_value_goes_to_a_pin_octane_listed(self):
+        with open(node_kinds.FILE) as f:
+            pins = {n["nt"]: {p["name"] for p in n["pins"]} for n in json.load(f)["nodes"]}
+        for name, spec in materials.NODE_KINDS.items():
+            if not spec.get("group"):
+                continue
+            changed = {}
+            for f in spec["fields"]:
+                changed[f["key"]] = {"check": not f["default"], "text": "x", "color": [0.11, 0.22, 0.33],
+                                     "choice": 1 if f["default"] == 0 else 0}.get(f["kind"])
+                if changed[f["key"]] is None:
+                    changed[f["key"]] = f["default"] + 1
+            tree = self.tree(name, **changed)
+            sent = (set(tree["values"]) | set(tree["links"])) - {"filename"}
+            want = pins[spec["nt"]] - {"colorSpace"}
+            self.assertEqual(sent, want, name)
+
+    def test_noise_values_transform_and_projection(self):
+        tree = self.tree("noiseTexture", octaves=8, omega=0.5, projection=2, transform_positionX=3.0,
+                         transform_scaleX=2.0, transform_scaleY=2.0, transform_scaleZ=2.0)
+        self.assertEqual(tree["nt"], "NT_TEX_NOISE")
+        self.assertEqual(tree["values"], {"octaves": 8, "transform": [
+            [2.0, 0.0, 0.0, 3.0], [0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 2.0, 0.0]]})
+        self.assertEqual(tree["links"]["projection"]["nt"], "NT_PROJ_BOX")
+
+    def test_a_transform_reads_like_an_items(self):
+        def rows(kind):
+            fields = materials.NODE_KINDS[kind]["fields"]
+            at = next(i for i, f in enumerate(fields) if f["role"] == "transform")
+            self.assertEqual({f["role"] for f in fields[at:]}, {"transform"}, "together, last")
+            return [(f["label"], f["kind"]) for f in fields[at:]]
+        self.assertEqual(rows("noiseTexture"), (
+            [("Position " + a, "distance") for a in "XYZ"] + [("Rotation " + a, "angle") for a in "XYZ"]
+            + [("Scale Factor " + a, "number") for a in "XYZ"]))
+        # in UV space: no metres, one angle
+        self.assertEqual(rows("imageTexture"), [
+            ("Position X", "number"), ("Position Y", "number"), ("Rotation Z", "angle"),
+            ("Scale Factor X", "number"), ("Scale Factor Y", "number")])
+
+    def test_options_have_octanes_names_and_send_its_values(self):
+        def options(kind, key):
+            f = next(f for f in materials.NODE_KINDS[kind]["fields"] if f["key"] == key)
+            return [name for name, _ in f["choices"]]
+        self.assertEqual(options("noiseTexture", "noiseType"),
+                         ["Perlin", "Turbulence", "Circular", "Chips", "Voronoi"])
+        self.assertEqual(options("mathBinaryTexture", "operationType")[:2], ["Add", "Divide"])
+        # Octane's numbers aren't the places in its list
+        tree = self.tree("mathBinaryTexture", operationType=1)
+        self.assertEqual(tree["values"]["operationType"], 3)
+        for name, spec in materials.NODE_KINDS.items():
+            for f in spec["fields"]:
+                if f["kind"] == "choice":
+                    names = [c[0] for c in f["choices"]]
+                    self.assertEqual(len(names), len(set(names)), (name, f["key"]))
+
+    def test_every_row_of_a_node_has_a_label_of_its_own(self):
+        # Operandi keeps a row's typed text and focus by its label
+        for name, spec in materials.NODE_KINDS.items():
+            labels = [f["label"] for f in spec["fields"]]
+            self.assertEqual(sorted(labels), sorted(set(labels)), name)
+
+    def test_rotation_about_z_turns_x_to_y(self):
+        m = node_kinds.matrix({"rotationZ": math.pi / 2})
+        self.assertEqual([row[0] for row in m], [0.0, 1.0, 0.0])
+        self.assertIsNone(node_kinds.matrix({"scaleX": 1.0}))
+
+    def test_a_pin_name_with_a_space_and_a_vector_pin(self):
+        tree = self.tree("falloffTexture", falloff_index=2.0, direction_x=1.0, mode=1)
+        self.assertEqual(tree["values"], {"falloff index": 2.0, "direction": [1.0, 1.0, 0.0], "mode": 1})
+
+    def test_a_colour_on_an_empty_texture_pin_is_a_node_and_a_wire_replaces_it(self):
+        # Octane ignores a plain value on a texture pin without a default node
+        tree = self.tree("addTexture", texture1=[0.5, 0.0, 0.0])
+        self.assertEqual(tree["links"]["texture1"]["values"], {"value": [0.5, 0.0, 0.0]})
+        self.assertNotIn("texture1", tree["values"])
+        tree = self.tree("addTexture", {"texture1": "2"}, {"2": layer("turbulenceTexture", octaves=3)},
+                         texture1=[0.5, 0.0, 0.0])
+        self.assertEqual(tree["links"]["texture1"]["nt"], "NT_TEX_TURBULENCE")
+
+    def test_the_mix_texture_colours_reach_octane(self):
+        tree = self.tree("mixTexture", texture1=[1.0, 0.0, 0.0])
+        self.assertEqual(tree["links"]["texture1"]["values"]["value"], [1.0, 0.0, 0.0])
+        self.assertEqual(tree["values"], {"amount": 0.5})
+
+    def test_a_noise_drives_the_roughness(self):
+        layers = {"10": wired("universal", {"roughness": "11"}), "11": layer("noiseTexture", contrast=1.0)}
+        op = materials.material_op("A", {}, layers["10"], NoFiles(), layers)
+        self.assertEqual(op["tree"]["links"]["roughness"]["values"], {"contrast": 1.0})
+
+    def test_old_image_layers_keep_their_gamma_and_file(self):
+        tree = self.tree("imageTexture", filename="/a.png", gamma=2.2)
+        self.assertEqual((tree["values"], tree["links"]), ({"filename": "/a.png", "gamma": 2.2}, {}))
+
 
 if __name__ == "__main__":
     unittest.main()

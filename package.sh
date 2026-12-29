@@ -19,5 +19,5 @@ ZIP="$OUT/$ID-$VERSION.opkit"
 rm -f "$ZIP"
 cd "$KIT"
 zip -q -r -X "$ZIP" . -x '.*' -x '*/.*' -x 'dist/*' -x '*/__pycache__/*' \
-    -x '*.pyc' -x '*.tmp' -x 'package.sh' -x 'python/tests/*'
+    -x '*.pyc' -x '*.tmp' -x '*.whl' -x 'package.sh' -x 'python/tests/*'
 echo "Packed $ZIP"

@@ -170,6 +170,8 @@ class Live:
         self.full = None
         self.next_full = 0.0
         self.snapshot_cost = 0.0
+        # the kits' items of the last whole snapshot (settings_item.py)
+        self.kit_items = None
         # Send Moves at Once: between full snapshots, every tick asks where
         # the camera, lights and meshes are and sends what moved (on unless
         # turned off: moves should reach Octane while the mouse drags)
@@ -225,6 +227,7 @@ class Live:
         t0 = time.perf_counter()
         snap = self.scatter_rows.read(self.scene)
         self.snapshot_cost = time.perf_counter() - t0
+        self.kit_items = snap.get("kit_items") or []
         snap = self.prepare(snap)
         self.full = snap
         self.picker.keep(snap)
@@ -284,9 +287,41 @@ class Live:
             if gen is not None:
                 self.batches += 1
             return gen
-        gen = self.exchange.send(self.animated_ops(self.scene.snapshot()))
+        snap = self.scene.snapshot()
+        self.kit_items = snap.get("kit_items") or []
+        gen = self.exchange.send(self.animated_ops(snap))
         if gen is not None:
             self.batches += 1
+        return gen
+
+    def follow_camera(self):
+        """Between ticks, while a view is navigated: only the camera, the
+        newest one, and only once Octane took the last batch. The service
+        takes the next when the last one's picture is out; a camera that
+        still waits for that is replaced by the newer one. So moves go as
+        fast as pictures come back, never queue and are never old. Returns
+        the gen sent, or None."""
+        if self.full is None or self.animating() or self.baked is not None:
+            return None
+        status = self.exchange.status()
+        stale = None
+        if not self.exchange.acknowledged(status):
+            stale = self.exchange.camera_gen    # only a camera may be replaced
+            if stale is None or not self.exchange.waiting(stale):
+                return None
+        boot = (status or {}).get("boot")
+        if boot is not None and boot != self.boot:
+            return None         # another Octane: tick() sends it everything
+        snap = dict(self.full, camera=copy.deepcopy(self.full.get("camera")),
+                    render=dict(self.full.get("render") or {}))
+        (follow_view if self.follow else through_view)(snap, self.view())
+        if self.focus is not None and snap.get("camera"):
+            snap["camera"] = dict(snap["camera"], focus_distance=self.focus)
+        gen = self.exchange.send(self.sync.collect_view(snap))
+        if gen is not None:
+            self.batches += 1
+            if stale is not None:
+                self.exchange.withdraw(stale)
         return gen
 
     def blurs(self):

@@ -78,6 +78,15 @@ class WatchdogTest(unittest.TestCase):
         self.assertFalse(kit._check_timer(1e9))
         self.assertEqual(self.timers, [])
 
+    def test_ticks_in_between_only_follow_the_camera(self):
+        kit, calls = self.kit, []
+        kit._live.tick = lambda: calls.append("scene")
+        kit._live.follow_camera = lambda: calls.append("camera")
+        kit._scene_due[0] = 0.0
+        kit._tick()
+        kit._tick()
+        self.assertEqual(calls, ["scene", "camera"])
+
     def test_a_failing_tick_keeps_the_timer_and_logs(self):
         kit = self.kit
 
@@ -85,8 +94,9 @@ class WatchdogTest(unittest.TestCase):
             raise RuntimeError("scene went away")
         kit._live.tick = broken
         kit._live.exchange.service_alive = lambda: True
-        kit._tick()
-        kit._tick()     # the same error is logged once
+        for _ in range(2):      # the same error is logged once
+            kit._scene_due[0] = 0.0
+            kit._tick()
         self.assertEqual(kit._live.note, "Octane: scene went away")
         self.assertEqual(self.log().count("Octane: scene went away"), 1)
         self.assertIn("RuntimeError", self.log())

@@ -120,6 +120,84 @@ class LiveTests(unittest.TestCase):
         self.assertIsNotNone(self.live.tick())
         self.assertEqual(len(calls), 4)
 
+    def test_a_navigated_view_sends_only_its_newest_camera(self):
+        import json
+        eye = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 5, 1]]
+
+        def at(x):
+            eye[3] = [x, 0, 5, 1]
+        self.live.follow = False
+        self.scene.view_camera = lambda: {"world": [list(r) for r in eye], "through": True}
+        self.beat()
+        self.assertIsNone(self.live.follow_camera(), "no scene sent yet")
+        self.live.tick()
+        at(1.0)
+        self.assertIsNone(self.live.follow_camera(), "Octane still has the last batch")
+        at(2.0)
+        self.ack()
+        asked = list(self.scene.asked)
+        gen = self.live.follow_camera()
+        self.assertIsNotNone(gen)
+        with open(os.path.join(self.ex.inbox, "%012d.json" % gen)) as f:
+            ops = json.load(f)["ops"]
+        self.assertEqual([o["op"] for o in ops], ["camera"])
+        self.assertEqual(ops[0]["pos"][0], 2.0, "the one in between is left out")
+        self.assertEqual(self.scene.asked, asked, "no scene snapshot for it")
+        self.ack()
+        self.assertIsNone(self.live.follow_camera(), "nothing moved since")
+
+    def test_a_waiting_camera_is_replaced_by_the_newer_one(self):
+        import json
+        x = [0.0]
+        self.live.follow = False
+        self.scene.view_camera = lambda: {
+            "world": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [x[0], 0, 5, 1]], "through": True}
+        self.beat()
+        self.live.tick()
+        for name in os.listdir(self.ex.inbox):      # the service took it
+            os.remove(os.path.join(self.ex.inbox, name))
+        self.ack()
+        x[0] = 1.0
+        self.assertIsNotNone(self.live.follow_camera())
+        x[0] = 2.0
+        self.assertIsNotNone(self.live.follow_camera(), "the first one still waits")
+        waiting = os.listdir(self.ex.inbox)
+        self.assertEqual(waiting, ["%012d.json" % self.ex.gen])
+        with open(os.path.join(self.ex.inbox, waiting[0])) as f:
+            self.assertEqual(json.load(f)["ops"][0]["pos"][0], 2.0)
+        self.ex.withdraw(self.ex.gen)               # taken, not answered yet
+        x[0] = 3.0
+        self.assertIsNone(self.live.follow_camera())
+
+    def test_a_waiting_scene_is_never_replaced(self):
+        self.live.follow = False
+        self.beat()
+        self.live.tick()
+        self.scene.view_camera = lambda: {"world": IDENT, "through": True}
+        self.assertIsNone(self.live.follow_camera())
+        self.assertEqual(len(os.listdir(self.ex.inbox)), 1)
+
+    def test_another_octane_waits_for_the_whole_scene(self):
+        self.beat()
+        self.live.tick()
+        with open(os.path.join(self.ex.out, "status.json"), "w") as f:
+            f.write('{"gen": %d, "boot": "new"}' % self.ex.gen)
+        self.scene.view_camera = lambda: {"world": IDENT, "through": True}
+        self.assertIsNone(self.live.follow_camera())
+
+    def test_the_service_learns_that_the_view_shows_the_shared_frame(self):
+        import json
+
+        def settings():
+            name = sorted(os.listdir(self.ex.inbox))[-1]
+            with open(os.path.join(self.ex.inbox, name)) as f:
+                return [o for o in json.load(f)["ops"] if o["op"] == "settings"][0]
+        self.live.resend()
+        self.assertNotIn("sharedView", settings())
+        self.live.sync.shared_view = True
+        self.live.resend()
+        self.assertIs(settings()["sharedView"], True)
+
     def test_camera_from_the_snapshot(self):
         self.beat()
         self.live.tick()

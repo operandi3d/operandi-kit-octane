@@ -47,6 +47,9 @@ for the camera until Operandi moves it on release). With
 `octane_bridge.camera source:view` (the panel's "Camera Follows 3D View")
 it follows the 3D view (`operandi.view_camera()`) while you navigate, at
 the render's width and the view's aspect.
+The same navigation drags (Alt+drag and the rest of your preset) also work
+on the picture in the Render View: they move the 3D view, and Octane follows
+it under the same conditions.
 
 Replicators become Octane scatters (the source mesh once, a matrix per
 copy), Mesh Instances share one Octane mesh, and a shader's Visible to
@@ -383,6 +386,18 @@ Octane's own settings that Operandi's scene has no place for:
   the daylight's sky model, turbidity, power, sun intensity and size and
   north offset.
 
+**The same settings in Properties.** *Kits > Octane > Settings in
+Properties* (or the button on a camera's Octane tab) adds an **Octane
+Settings** item to the scene, with the values the scene has now, and
+selects it. Its Properties hold every value of the four pages in the tabs
+Kernel, Imager, Passes and Environment. A change goes to Octane at once
+while the live link is on, is saved with the scene and is one undo step.
+The panels keep working and show the same values. Without the item (or
+after deleting it) the values are the render camera's, as before.
+Two limits: the Kernel tab shows the values of every kernel, as a kit
+can't hide single rows there, and Operandi's own Render item takes no
+rows of a kit, so the settings can't stand on it.
+
 Choices are drop-downs. Options whose Octane default differs between
 kernels (or environments) are only sent once you set them, so the other
 kernels keep their own values. The Kernel page shows only the values
@@ -421,11 +436,12 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_time.py` | the compositor over time: keyed layer values on user channels, layer ranges |
 | `python/octane_bridge/versions.py` | whether Octane (2027.1 or newer) and its bridge script fit the kit; a note in the status line when not |
 | `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
+| `python/octane_bridge/settings_item.py` | the same settings as an item with sections in Properties; makes their tables in kit.toml |
 | `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic) |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
 | `python/octane_bridge/batch_queue.py` | the render batch's queue, jobs and states (`batch/` in the bridge folder) |
@@ -470,11 +486,20 @@ physical camera form (`focal_length`, `aperture`, `film_fit`), which
 
 ## Octane nodes for the Schematic (groundwork)
 
+**Solo Node** (Kits > Octane > Solo Node, or its button on the Render
+View; `octane_bridge.solo`) shows only the Octane texture node selected in
+the Schematic. Octane gets the material with that texture as its colour and
+renders the info channel Diffuse Filter: no light, shading, noise or tone
+mapping, so other objects show their plain colours too. The scene isn't
+changed and nothing is saved with it. Again on the same node turns it off,
+on another node moves it there. A node that isn't wired yet shows on its
+group's material. Files (animation, batch, export) wait until it is off.
+
 Kits > Octane > Read Node Types (`octane_bridge.nodeCatalog`) asks the
 running Octane for every node type it makes, with its output type and its
-input pins, types and defaults (service 0.8.47, `out/node_catalog.json`).
-The kit ships no list of Octane's nodes: the list always matches the Octane
-in use. `node_catalog.py` turns it into node kinds with typed ports in the
+input pins, types and defaults, and Octane's number constants (service
+0.8.48, `out/node_catalog.json`), so the list always matches the Octane in
+use. (The texture nodes under Add Node are a fixed pick from such a list.) `node_catalog.py` turns it into node kinds with typed ports in the
 node graph's terms (value pins as `number`, `integer`, `boolean`,
 `vector3`, `color3`, `text`; other pins as kit types `octane.texture`,
 `octane.material` ...) and a header family.
@@ -491,7 +516,9 @@ unknown pins and wrong types) and sent as format 1.
 With an Operandi that has kit nodes (operandi3d/operandi#1412; older
 builds refuse this kit), Kits > Octane > Add Node adds Octane texture
 nodes to the Shader Tree: Image Texture, RGB Color, Float, Mix Texture,
-Multiply Texture and Invert Texture. Each is a Shader Tree item that
+Multiply Texture and Invert Texture, and 96 more in submenus: Noise,
+Pattern, Field, Geometry (dirt, curvature, falloff ...), Image, Mapping,
+Colour and Math. Each is a Shader Tree item that
 doesn't shade on its own; sort them into Folders inside the Material
 Group if there are many.
 
@@ -503,7 +530,19 @@ material with wired pins goes to Octane as a node tree: the wired pins
 use the nodes, the others keep the material's values. Texture layers
 above it in the Shader Tree don't reach those trees.
 
-`materials.py` (`NODE_KINDS`) lists the nodes; `kit.toml` is made from it.
+A node's transform is Position, Rotation and Scale Factor per axis, as an
+item's (metres where the texture lies in the scene, plain numbers in UV
+space); its projection is a drop-down. Options have Octane's own names.
+Only values that differ from Octane's defaults are sent.
+
+`materials.py` (`NODE_KINDS`) holds the first six nodes; the others come
+from Octane's own list: `node_kinds.py` picks them from the
+`node_catalog.json` Read Node Types writes and keeps their pins in
+`octane_textures.json`. `kit.toml` is made from both. To add nodes, list
+them in `GROUPS`, then run `python3 python/octane_bridge/node_kinds.py
+<node_catalog.json>` and `python3 -m octane_bridge.materials` in python/.
+Not included: MaterialX nodes, OSL, UV tiles and tile grids, Composite, Decal,
+baking, light fields, AOV capture and nodes that need a VDB or an SDF.
 
 ## Scenes from Octane's plug-in
 
