@@ -9,7 +9,22 @@ that reads operandi.scene_snapshot() and writes batches to the bridge
 folder the Octane service reads (PROTOCOL.md).
 """
 import os
+import sys
 import time
+
+
+def _forget_old_modules():
+    """Operandi reloads only this module when the kit is updated while it
+    runs; the modules it imports stayed the old version's (#33: 0.5.4 with
+    an older compositor.py had no live link, and the old picture stayed)."""
+    for name in [n for n in sys.modules if n.startswith(__name__ + ".")]:
+        old = sys.modules.pop(name)
+        # `from . import x` takes the package's attribute before it imports
+        if globals().get(name.rpartition(".")[2]) is old:
+            del globals()[name.rpartition(".")[2]]
+
+
+_forget_old_modules()
 
 from . import comp_masks, comp_menu, comp_time, compositor, light_link, light_settings, ocio
 from .exchange import Exchange, default_dir
@@ -260,8 +275,15 @@ def _show_idle():
         from . import viewtools
         root = _live.exchange.root if _live is not None else default_dir()
         viewtools.write_display(root, False, _live.exchange.status() if _live is not None else None)
+        if _live is None:
+            # no link yet, so _write_view writes nothing: the last session's
+            # state (live, meshes, passes) would stay beside the picture
+            viewtools.write_passes(root, [], "Beauty")
+            viewtools.write_view(root, None, {
+                "click": "octane_bridge.live on:true", "live": False, "anim": False,
+                "follow": False, "pass": "Beauty"}, alive=False, idle=viewtools.LINK_OFF)
     except Exception:
-        pass
+        _log("idle picture:\n" + _traceback())
 
 
 def _panel_follow():
