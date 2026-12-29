@@ -2794,7 +2794,7 @@ def _catalog_result():
               % (len(kinds), doc.get("octane") or "Octane", len(doc.get("failed") or [])))
     elif time.time() - sent > 30.0:
         _catalog_wait = None
-        print("Octane: no node catalog from Octane (is the service %s or newer running?)" % "0.8.47")
+        print("Octane: no node catalog from Octane (is the service %s or newer running?)" % "0.8.48")
 
 # -- the settings pages (pages.py; panels kernel, imager, environment) -------
 

@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.47"
+SVC.VERSION = "0.8.48"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1728,8 +1728,12 @@ function OPS.nodecatalog(op)
     return nil
   end
   local ntName, ptName = {}, {}
+  -- Octane's other number constants (NOISE_TYPE_..., ...): the names of the
+  -- values an enum pin takes (0.8.48)
+  local constants = {}
   for k, v in pairs(octane) do
     if type(k) == "string" and type(v) == "number" then
+      if k:match("^%u[%u%d_]+$") and not k:match("^[NP]T_") and not k:match("^[AP]_") then constants[k] = v end
       if k:sub(1, 3) == "NT_" then if not ntName[v] or k < ntName[v] then ntName[v] = k end
       elseif k:sub(1, 3) == "PT_" then if not ptName[v] or k < ptName[v] then ptName[v] = k end end
     end
@@ -1753,6 +1757,8 @@ function OPS.nodecatalog(op)
                         group = info.groupName, dims = info.dimensionCount }
           local okV, v = pcall(n.getPinValueIx, n, i)
           if okV then pin.default = plain(v) end
+          -- whatever else Octane says about an enum pin (0.8.48)
+          if info.type == octane.PT_ENUM then pin.info = plain(info) end
           pins[#pins + 1] = pin
         end
       end
@@ -1767,7 +1773,8 @@ function OPS.nodecatalog(op)
   local version
   pcall(function() version = octane.apiinfo.octaneName() .. " " .. octane.apiinfo.octaneVersion() end)
   writeAtomic(OUT .. "/node_catalog.json", octane.json.encode({
-    gen = op.gen, service = SVC.VERSION, octane = version, nodes = nodes, failed = failed }))
+    gen = op.gen, service = SVC.VERSION, octane = version, nodes = nodes, failed = failed,
+    constants = constants }))
 end
 
 -- Shader-Tree-Stapel (Prototyp, Konzept qkLiveBridge-ShaderTree-Konzept): Modo sendet je Material-Tag
