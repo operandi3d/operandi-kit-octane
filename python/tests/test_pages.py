@@ -37,6 +37,11 @@ class PagesTest(unittest.TestCase):
         menus = {m["path"]: m["command"] for m in kit["menu"]}
         self.assertEqual(menus.get("Octane/Read Node Types"), "octane_bridge.nodeCatalog")
 
+    def test_the_render_view_takes_navigation_drags(self):
+        with open(KIT, "rb") as f:
+            views = {v["id"]: v for v in tomllib.load(f)["view"]}
+        self.assertIs(views["render"].get("navigate"), True)
+
     def test_max_samples_goes_to_the_kernel(self):
         # the Kernel page's Max Samples, kept with the scene like its other values
         op = pages.node_ops({"kernel": {"maxSamples": 500}})["Kernel"]

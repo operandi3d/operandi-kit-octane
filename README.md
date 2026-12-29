@@ -47,6 +47,9 @@ for the camera until Operandi moves it on release). With
 `octane_bridge.camera source:view` (the panel's "Camera Follows 3D View")
 it follows the 3D view (`operandi.view_camera()`) while you navigate, at
 the render's width and the view's aspect.
+The same navigation drags (Alt+drag and the rest of your preset) also work
+on the picture in the Render View: they move the 3D view, and Octane follows
+it under the same conditions.
 
 Replicators become Octane scatters (the source mesh once, a matrix per
 copy), Mesh Instances share one Octane mesh, and a shader's Visible to
