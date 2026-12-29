@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.3"
+version = "0.5.4"
 api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
