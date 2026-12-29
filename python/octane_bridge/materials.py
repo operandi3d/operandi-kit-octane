@@ -294,6 +294,31 @@ def node_tree(layer_id, layers, _seen=()):
     return tree
 
 
+# Octane's info channel "Diffuse Filter": a surface's own colour, without
+# light, shading, noise or tone mapping (pages.CHOICES["infoType"]).
+SOLO_CHANNEL = 20
+
+
+def reaches(layer_id, node_id, layers, _seen=()):
+    """Whether node `node_id` is wired into layer `layer_id`, directly or
+    through other nodes."""
+    if str(layer_id) == str(node_id):
+        return True
+    if str(layer_id) in _seen:
+        return False
+    links = (layers.get(str(layer_id)) or {}).get("links") or {}
+    return any(reaches(src, node_id, layers, _seen + (str(layer_id),)) for src in links.values())
+
+
+def solo_op(tag, tree):
+    """The material op of Solo Node: `tag` shows only the texture `tree`."""
+    from . import ops, plugin
+    top = {"cm": "NT_MAT_DIFFUSE", "nt": "NT_MAT_DIFFUSE", "label": "Solo Node",
+           "values": {}, "links": {KINDS["diffuse"]["pin"]: tree}}
+    return {"op": "material", "tag": ops.pin_name(tag), "kind": "tree", "tree": top,
+            "sig": plugin._sig(top)}
+
+
 def _wired_tree(name, spec, op, layer, layers):
     """A material whose pins take kit nodes, as a node tree (format 1)."""
     values = dict(op["values"])

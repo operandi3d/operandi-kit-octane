@@ -473,6 +473,15 @@ physical camera form (`focal_length`, `aperture`, `film_fit`), which
 
 ## Octane nodes for the Schematic (groundwork)
 
+**Solo Node** (Kits > Octane > Solo Node, or its button on the Render
+View; `octane_bridge.solo`) shows only the Octane texture node selected in
+the Schematic. Octane gets the material with that texture as its colour and
+renders the info channel Diffuse Filter: no light, shading, noise or tone
+mapping, so other objects show their plain colours too. The scene isn't
+changed and nothing is saved with it. Again on the same node turns it off,
+on another node moves it there. A node that isn't wired yet shows on its
+group's material. Files (animation, batch, export) wait until it is off.
+
 Kits > Octane > Read Node Types (`octane_bridge.nodeCatalog`) asks the
 running Octane for every node type it makes, with its output type and its
 input pins, types and defaults, and Octane's number constants (service

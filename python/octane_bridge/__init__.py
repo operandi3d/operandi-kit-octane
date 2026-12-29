@@ -523,6 +523,7 @@ def export(path, optimize="true", animation="false"):
     meshes, Replicators)."""
     import os
     from . import timeline as anim_mod
+    _solo_refuses("export")
     link = _need_live()
     op = {"op": "export", "path": os.path.abspath(os.path.expanduser(path)),
           "optimize": _flag(optimize)}
@@ -804,6 +805,7 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None, pas
     path = path or _panel_text("renderPath") or "~/Documents/Octane Renders/frame.####.png"
     if format_of(frame_path(path, 0)) is None:
         raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
+    _solo_refuses("render to files")
     link = _need_live()
     if not link.exchange.service_alive():
         askLaunch()
@@ -877,6 +879,7 @@ def addToBatch(name=None, path=None, animation="false", start=None, end=None, st
     import operandi
     from . import timeline as anim_mod
     from .render_job import format_of, frame_path
+    _solo_refuses("add a job")
     link = _need_live()
     if not link.exchange.service_alive():
         askLaunch()
@@ -1404,9 +1407,10 @@ def _write_view():
             "frameCurrent": bool(current),
             "live": _timer is not None, "anim": bool(_live.anim_live),
             "drawMask": _draw_mask[0],
+            "solo": _live.sync.solo is not None,
             "follow": bool(_live.follow), "instant": bool(_live.instant),
             "scale": viewtools.scale_label(_live.sync.scale),
-            "pass": _shown_pass, "clay": _clay, "realtime": _realtime,
+            "pass": ("Solo: " + _live.sync.solo["name"]) if _live.sync.solo_tree else _shown_pass, "clay": _clay, "realtime": _realtime,
             "kernel": _live.sync.kernel or "pathtracing"}, alive=ours,
             idle=viewtools.LINK_OFF if alive else viewtools.NOT_RUNNING)
     except Exception:
@@ -1457,6 +1461,73 @@ def clay(value="normal"):
     _remember_view(link)
     print("Octane: clay mode %s" % value)
     _write_view()
+
+
+def _solo_refuses(what):
+    """Files are never rendered with a node solo by accident."""
+    import operandi
+    if _live is not None and _live.sync.solo is not None:
+        raise operandi.CommandError("Solo Node is on: turn it off before you " + what)
+
+
+def _selected_node(layers):
+    """The layer id of the Octane texture node selected in the Schematic,
+    else in the Shader Tree; None when there is none."""
+    import operandi
+    ids = []
+    for query, key in (("operandi.graph.selection", "nodes"), ("operandi.shader.selection", "layers")):
+        try:
+            answer = operandi.query(query)
+        except Exception:       # an older Operandi, or no window
+            continue
+        for node in (answer.get(key) or []) if isinstance(answer, dict) else []:
+            ids.append(str(node).rpartition(":")[2] if str(node).startswith("layer:") else str(node))
+    from . import materials
+    return next((i for i in ids if materials.node_kind_of(layers.get(i))), None)
+
+
+def solo(action="toggle"):
+    """Solo Node: the render view shows only the selected Octane texture
+    node on its material, without light. The scene stays as it is.
+    action:toggle (another node: that one instead), on or off."""
+    import operandi
+    from . import materials
+    if action not in ("toggle", "on", "off"):
+        raise operandi.CommandError("action: toggle, on or off")
+    link = _need_live()
+    now = link.sync.solo
+    node = None
+    layers = {}
+    if action != "off":
+        layers = (link.scene.snapshot() or {}).get("kit_layers") or {}
+        node = _selected_node(layers)
+    if action == "off" or (action == "toggle" and now and node in (None, now["node"])):
+        link.sync.solo = None
+        print("Octane: Solo Node off")
+    elif node is None:
+        raise operandi.CommandError("Select an Octane texture node in the Schematic first")
+    elif materials.node_tree(node, layers) is None:
+        raise operandi.CommandError("This node is switched off")
+    else:
+        link.sync.solo = dict(_solo_group(node), node=node, kind=layers[node].get("kind"),
+                              name=layers[node].get("name") or "node")
+        print("Octane: Solo Node: %s" % link.sync.solo["name"])
+    if _timer is not None:
+        link.next_full = 0.0        # the next tick sends it
+    elif link.sync.solo is not None:
+        print("Octane: the live link is off; it shows once the link is on")
+    _write_view()
+
+
+def _solo_group(node):
+    """The solo node's Material Group: its tag and its layers' ids."""
+    rows = {str(r.get("layer", r.get("id"))): r for r in _shader_layers() or []}
+    parent = (rows.get(node) or {}).get("parent")
+    if parent is None:
+        return {"near": [], "tag": None}
+    group = rows.get(str(parent)) or {}
+    return {"near": [i for i, r in rows.items() if r.get("parent") == parent],
+            "tag": group.get("tag") if group.get("tag_type", "Material") == "Material" else None}
 
 
 def pick(mode="object", x=None, y=None, **rest):

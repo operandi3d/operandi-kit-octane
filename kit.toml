@@ -83,6 +83,12 @@ description = "Octane's clay mode: value:normal, clay (grey) or color (coloured 
 args = ["value"]
 
 [[python.command]]
+name = "solo"
+label = "Solo Node"
+description = "The render view shows only the Octane texture node selected in the Schematic, on its material and without light; the scene stays as it is. action:toggle (with another node selected: that one instead), on or off."
+args = ["action"]
+
+[[python.command]]
 name = "pick"
 label = "Pick in Render"
 description = "At x y of the render (0..1 from its top left): mode:object selects the item, material names its material, focus sets the focus distance, whitebalance makes the pixel neutral, matte picks the name under it for the Cryptomatte layer or mask chosen in the Compositor (with:shift adds it, with:command removes it)."
@@ -317,6 +323,10 @@ command = "octane_bridge.motionblur shutter:0"
 path = "Octane/Stop Animation Render"
 command = "octane_bridge.stopRender"
 separator_before = true
+
+[[menu]]
+path = "Octane/Solo Node"
+command = "octane_bridge.solo action:toggle"
 
 [[menu]]
 path = "Octane/Status"
@@ -2833,6 +2843,12 @@ file = "{cache}/OctaneRender/OperandiLiveBridge/ui/passes.json"
 current = "pass"
 # a row of buttons under the picture, as in Octane Standalone (Leo, 2026-12-10)
 tabs = true
+
+[[view.button]]
+label = "Solo Node: show only the selected Octane texture node, without light"
+command = "octane_bridge.solo action:toggle"
+icon = "icons/solo.svg"
+on = "solo"
 
 [[view.button]]
 label = "Pick object: click selects the item"
