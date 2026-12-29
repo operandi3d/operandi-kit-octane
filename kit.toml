@@ -323,6 +323,10 @@ path = "Octane/Status"
 command = "octane_bridge.status"
 
 [[menu]]
+path = "Octane/Read Node Types"
+command = "octane_bridge.nodeCatalog"
+
+[[menu]]
 path = "Octane/Render View"
 command = "operandi.panel.kind kind:{Kit View octane_bridge.render}"
 separator_before = true
