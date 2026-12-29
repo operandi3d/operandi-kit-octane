@@ -87,12 +87,14 @@ class FakeOperandi:
     def __init__(self):
         self.tags, self.values, self.selected, self.panel = {}, None, None, {}
         self.locked = False
+        self.discs = {}
         self.fields = {f["key"]: f for i in manifest()["item"] if i["name"] == "settings" for f in i["field"]}
         m = self.module = types.ModuleType("operandi")
         m.CommandError = type("CommandError", (Exception,), {})
         m.run = self.run
         m.tag = lambda item, kind: self.tags.get((item, kind), "")
         m.set_tag = lambda item, kind, value: self.tags.__setitem__((item, kind), value)
+        m.items = self.items
         m.scene_snapshot = lambda **_: self.snapshot()
         m.panel_set = lambda panel, key, value: self.panel.__setitem__((panel, key), value)
 
@@ -101,8 +103,17 @@ class FakeOperandi:
             {"id": 9, "kind": settings_item.KIND, "values": dict(self.values)}]
         return {"camera": {"id": 1}, "kit_items": items, "meshes": []}
 
+    def items(self, tag=None):
+        out = [{"id": 9}] if self.values is not None else []
+        out += [{"id": i, "parent": d["parent"]} for i, d in self.discs.items()]
+        return [i for i in out if tag is None or (i["id"], tag) in self.tags]
+
     def run(self, command, **a):
-        if command == "item.create":
+        if command == "item.create" and a["type"] == "locator":
+            self.discs[20 + len(self.discs)] = {"parent": a["parent"]}
+        elif command == "item.channel" and a["item"] in self.discs:
+            self.discs[a["item"]][a["name"]] = a["value"]
+        elif command == "item.create":
             self.values = {k: f["default"] for k, f in self.fields.items()}
         elif command == "select.item":
             self.selected = a["item"]
@@ -152,6 +163,16 @@ class ItemTest(unittest.TestCase):
         self.op.values["exposure"] = 3.0
         self.kit.settingsItem()             # there is one: only selected
         self.assertEqual(self.op.values["exposure"], 3.0)
+
+    def test_a_disc_in_the_3d_view_selects_the_settings(self):
+        self.kit.settingsItem()
+        self.kit.settingsItem()
+        [disc] = self.op.discs.values()         # one, however often it runs
+        self.assertEqual((disc["parent"], disc["redirect"], disc["isShape"]), (9, "9", "Circle"))
+        self.assertEqual(self.op.selected, 9)
+        self.op.discs.clear()                   # deleted: made again
+        self.kit.settingsItem()
+        self.assertEqual(len(self.op.discs), 1)
 
     def test_a_row_changes_octane_and_the_panel(self):
         self.kit.settingsItem()

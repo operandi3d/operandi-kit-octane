@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.7"
+version = "0.5.8"
 api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -2958,7 +2958,7 @@ command = "octane_bridge.convertScene apply:true"
 [[item]]
 name = "settings"
 label = "Octane Settings"
-size = [0.05, 0.05, 0.05]
+size = [0.5, 0.001, 0.5]
 
 [[item.field]]
 key = "kernelType"

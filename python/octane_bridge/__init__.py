@@ -3069,6 +3069,26 @@ def _follow_settings_item(link):
 _items_seen = [None]     # the snapshot's list as last looked at
 
 
+def _settings_disc(item):
+    """The coloured disc that shows the settings item in the 3D view and
+    selects it when clicked; made again when it was deleted."""
+    import operandi
+    from . import settings_item
+    if any(i.get("parent") == item for i in operandi.items(tag=settings_item.DISC_TAG)):
+        return
+    before = {i["id"] for i in operandi.items()}
+    try:
+        operandi.run("item.create", type="locator", parent=item)
+        disc = next(i["id"] for i in operandi.items() if i["id"] not in before)
+        operandi.run("item.name", name=settings_item.DISC_NAME, item=disc)
+        operandi.set_tag(disc, settings_item.DISC_TAG, "1")
+        for name, value in settings_item.DISC_CHANNELS + (("redirect", str(item)),):
+            operandi.run("item.channel", item=disc, name=name, value=value)
+    except (operandi.CommandError, StopIteration) as e:     # the settings work without it
+        print("Octane: no disc for the settings item: %s" % e)
+        _log("settings disc:\n" + _traceback())
+
+
 def settingsItem():
     """Octane's settings in the normal Properties: selects the scene's
     Octane Settings item, and adds it when there is none, with the values
@@ -3086,6 +3106,7 @@ def settingsItem():
         _settings["view"] = {"kernel": link.sync.kernel or "pathtracing", "clay": _clay,
                              "scale": link.sync.scale}
         _keep_settings()
+    _settings_disc(item["id"])
     operandi.run("select.item", item=item["id"])
     print("Octane: the settings are in the Properties of the Octane Settings item")
 

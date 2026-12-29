@@ -16,6 +16,17 @@ by a test)."""
 from . import pages, viewtools
 
 KIND = "octane_bridge.settings"
+
+# How the item shows in the 3D view: a kit's item can draw only a dashed box
+# (its own drawing needs a kit API 4 worker), so a Locator under it draws a
+# solid disc. Its Redirect hands a click on the disc to the settings item,
+# and as its child it moves along when that is moved.
+DISC_TAG = "octaneSettingsDisc"
+DISC_NAME = "Octane Settings Disc"
+RADIUS = 0.25       # metres
+# Style Replace and Solid are a Locator's defaults: setting them again is refused.
+DISC_CHANNELS = (("drawShape", "Custom"), ("isShape", "Circle"), ("isAxis", "Y"), ("isRadius", str(RADIUS)),
+                 ("drawOptions", "true"), ("fill", "User"), ("fillColor", "1,0.35,0.05"))
 BEGIN, END = "# --- Octane settings item (begin)", "# --- Octane settings item (end)"
 
 # The Kernel panel's fields that aren't in pages.FIELDS but in the view values
@@ -103,7 +114,7 @@ def manifest_tables(panels):
     from .materials import _toml_value as toml
     lines = ["# Octane's settings in Properties (made by `python3 -m octane_bridge.settings_item`",
              "# from the panels above; edit there).", "",
-             "[[item]]", 'name = "settings"', 'label = "Octane Settings"', "size = [0.05, 0.05, 0.05]", ""]
+             "[[item]]", 'name = "settings"', 'label = "Octane Settings"', "size = [%s, 0.001, %s]" % (2 * RADIUS, 2 * RADIUS), ""]
     fields = [(page, f) for page in pages.PAGES for f in _fields(panels[page], page)]
     labels = [f["label"] for _, f in fields]
     for page, f in fields:

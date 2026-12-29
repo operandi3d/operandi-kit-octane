@@ -394,6 +394,11 @@ Kernel, Imager, Passes and Environment. A change goes to Octane at once
 while the live link is on, is saved with the scene and is one undo step.
 The panels keep working and show the same values. Without the item (or
 after deleting it) the values are the render camera's, as before.
+In the 3D view the item is an orange disc: a click on it in Items mode
+selects the settings, and it can stand anywhere, as the item's place
+means nothing. The disc is a Locator under the item; without it (deleted)
+the settings work the same, and *Settings in Properties* makes a new one.
+Position, Rotation and Scale show only in the Kit Item tab.
 Two limits: the Kernel tab shows the values of every kernel, as a kit
 can't hide single rows there, and Operandi's own Render item takes no
 rows of a kit, so the settings can't stand on it.
