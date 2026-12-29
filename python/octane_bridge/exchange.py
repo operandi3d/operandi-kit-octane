@@ -81,14 +81,29 @@ class Exchange:
         self.camera_gen = None
         self.gen = int(time.time() * 1000) % 10**11
         self.sent_at = 0.0
+        self.held = None        # what waits while a render has Octane (hold)
 
     @property
     def frame_path(self):
         return newest_frame(self.out)
 
-    def send(self, ops):
+    def hold(self):
+        """From now on only send(held=False) goes out: Operandi's Render
+        has Octane (render_frame.py). The rest waits for release()."""
+        if self.held is None:
+            self.held = []
+
+    def release(self, first=()):
+        """`first` and what waited go out, in their order."""
+        ops, self.held = list(first) + (self.held or []), None
+        return self.send(ops)
+
+    def send(self, ops, held=True):
         if not ops:
             return None
+        if held and self.held is not None:
+            self.held += ops
+            return self.gen
         self.gen += 1
         write_atomic(os.path.join(self.inbox, "%012d.json" % self.gen),
                      json.dumps({"gen": self.gen, "ops": ops}, separators=(",", ":")))

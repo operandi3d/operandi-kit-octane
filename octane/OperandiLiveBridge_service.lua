@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.50"
+SVC.VERSION = "0.8.51"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -5297,7 +5297,10 @@ function OPS.saveimage(op)
     op.at = now()
     S.pendingSave = op
   else
-    doSave(op)
+    -- 0.8.51: "now" with the id of a save that waits replaces it (a render
+    -- finished early), "never" only takes it back (one cancelled)
+    if S.pendingSave and S.pendingSave.id == op.id then S.pendingSave = nil end
+    if op.when ~= "never" then doSave(op) end
   end
 end
 

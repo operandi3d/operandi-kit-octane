@@ -47,6 +47,8 @@ class Sync:
         self.link_masks = {}      # the Light Linking panel's masks by mesh id (light_link.py)
         # whether the render view reads Octane's shared frame (kit.toml `shared`)
         self.shared_view = False
+        # a render's frame: not held to the size the render view can show
+        self.full_size = False
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -284,7 +286,8 @@ class Sync:
         animation, nothing else may be set over its animators."""
         out = []
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples, self._kernel_now(), self.shared_view)
+        op = ops.settings_op(render, self.scale, self.max_samples, self._kernel_now(), self.shared_view,
+                             self.full_size)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
@@ -414,7 +417,8 @@ class Sync:
         kit_layers = snap.get("kit_layers") or {}
         self._find_solo(kit_layers)
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples, self._kernel_now(), self.shared_view)
+        op = ops.settings_op(render, self.scale, self.max_samples, self._kernel_now(), self.shared_view,
+                             self.full_size)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
@@ -555,9 +559,9 @@ class Sync:
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
         pl, key, lights, links = self.plugin, self.plugin_key, self.light_values, self.link_masks
-        shared, solo, shown = self.shared_view, self.solo, self.solo_shown
+        shared, solo, shown, full = self.shared_view, self.solo, self.solo_shown, self.full_size
         self.__init__(self.exchange, self.scale, self.max_samples)
-        self.shared_view, self.solo, self.solo_shown = shared, solo, shown
+        self.shared_view, self.solo, self.solo_shown, self.full_size = shared, solo, shown, full
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
         self.plugin, self.plugin_key, self.light_values, self.link_masks = pl, key, lights, links
 

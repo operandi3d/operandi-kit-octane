@@ -57,7 +57,7 @@ and send the newest state afterwards.
 | `complayertypes` | | writes `out/comp_layers.json` {`nodes` [{`nt`, `pins`}], `blends` [{`name`, `value`}]}: the output AOV layers and blend modes this Octane has (service 0.8.13) |
 | `ocio` | `view` ("Display: View"), `look`, `force` | Octane's imager OCIO view and look |
 | `lut` | `file` (empty: none), `strength` | a custom LUT on the imager |
-| `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples) | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`} |
+| `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples), `"now"` or `"never"` | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`}. Since service 0.8.51, `now` with the `id` of a save that still waits takes its place, and `never` only drops it (Operandi's Render finished early or cancelled, render_frame.py) |
 | `render` | `action`: `pause`, `resume`, `restart` | render control |
 | `selftest` | `gen`, `expect` {`objects` [{`id`, `key`}], `lights` [id], `scatters` [{`id`, `count`}]} | checks what arrived; writes `out/selftest.json` |
 | `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX) | packs an ORBX (identical meshes and textures merged) |

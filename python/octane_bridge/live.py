@@ -171,7 +171,7 @@ class Live:
         self.full = None
         self.next_full = 0.0
         self.snapshot_cost = 0.0
-        # the kits' items of the last whole snapshot (settings_item.py)
+        # the kits' items of the last whole snapshot (renderer_settings.py)
         self.kit_items = None
         # Send Moves at Once: between full snapshots, every tick asks where
         # the camera, lights and meshes are and sends what moved (on unless

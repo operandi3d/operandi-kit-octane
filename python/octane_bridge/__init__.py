@@ -106,6 +106,8 @@ class _Scene:
 
 
 def _status_text():
+    if _frames is not None:
+        return "Octane: " + _frames.note
     if _job is not None:
         return "Octane: " + _job.note
     if _timer is None:
@@ -191,8 +193,11 @@ def _start_host_beat():
 
 
 def start(kit):
-    global _kit, _idle_timer
+    global _kit, _idle_timer, _frames
     _kit = kit
+    if _frames is not None:     # turned off while it rendered: Operandi ended the frame
+        _frames.link.exchange.release()
+        _frames = None
     _start_host_beat()
     try:
         _octane_program()       # the Octane Program of the last session
@@ -338,6 +343,8 @@ def _traceback():
 def _tick_once():
     global _job
     import time
+    if _frames is not None:
+        return              # Octane has a render's scene, not the open one
     now = time.monotonic()
     if _job is None and now < _scene_due[0]:
         try:
@@ -371,7 +378,7 @@ def _tick_once():
         if follow is not None:
             _live.follow = follow
         _live.tick()
-        _follow_settings_item(_live)
+        _follow_settings(_live)
         _follow_comp_undo()
         if _comps and (comp_time.timed(_comps) or _following(_comps)):
             _send_comps(_live, quiet=True)
@@ -397,6 +404,7 @@ def live(on="true"):
         on = "false" if _timer is not None else "true"
     if _flag(on):
         if _timer is None:
+            _move_old_settings(link)
             _load_settings(link)
             _since_gen = link.resend() or link.exchange.gen
             _comp_sent[0] = None
@@ -504,6 +512,9 @@ def _draw_mask_box(box):
     print("Octane: %s %.2f %.2f - %.2f %.2f" % ((what,) + tuple(box)))
 
 
+_region = [None]    # the render region as last set, None: the whole picture
+
+
 def region(x0=None, y0=None, x1=None, y1=None):
     """The render region in fractions of the picture from its top left
     (the Octane Render view drags it); no values renders all of it. With
@@ -513,10 +524,12 @@ def region(x0=None, y0=None, x1=None, y1=None):
             _draw_mask_box([float(x0), float(y0), float(x1), float(y1)])
         return
     if None in (x0, y0, x1, y1):
+        _region[0] = None
         _need_live().send({"op": "region"})
         print("Octane: whole picture")
         return
     r = [float(x0), float(y0), float(x1), float(y1)]
+    _region[0] = r
     _need_live().send({"op": "region", "rel": r})
     print("Octane: region %.2f %.2f - %.2f %.2f" % tuple(r))
 
@@ -806,6 +819,8 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None, pas
     from .render_job import RenderJob, format_of, frame_path
     if _job is not None:
         raise operandi.CommandError("An animation is rendering: octane_bridge.stopRender first")
+    if _frames is not None:
+        raise operandi.CommandError("Operandi's Render is using Octane: wait for it, or cancel it in the Render window")
     path = path or _panel_text("renderPath") or "~/Documents/Octane Renders/frame.####.png"
     if format_of(frame_path(path, 0)) is None:
         raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
@@ -3108,7 +3123,7 @@ def _catalog_result():
 # -- the settings pages (pages.py; panels kernel, imager, environment) -------
 
 _settings = None     # the pages' values as last loaded or applied
-_item_seen = [None]  # (id, values) of the Octane Settings item as last taken over
+_seen_settings = [None]  # (render camera, {key: value}) as last taken over from the scene
 
 
 def _settings_store():
@@ -3119,101 +3134,141 @@ def _settings_store():
 
 
 def _load_settings(link):
-    """The stored pages into the live link (once per session), and the
-    render view's kernel, clay mode and preview size kept with them. The
-    scene's Octane Settings item, when it has one, is read every time: its
-    rows in Properties change it without a command of the kit."""
+    """The scene's Octane settings (the Render item's, renderer_settings.py)
+    into the live link. Read every time: its rows change without a command
+    of the kit. Without Operandi's renderer settings (the tests) the render
+    camera's tag or the file counts, read once per session."""
     global _settings
-    if _settings is None:
+    values = _scene_settings(link)
+    if values is not None:
+        _take_settings(link, values)
+    elif _settings is None:
         try:
             _settings = _settings_store().load(_render_camera())
         except Exception:
             _settings = {}
         _restore_view(link, _settings.get("view") or {})
-    _take_settings_item(link, _read_settings_item())
     link.sync.node_values = _settings
 
 
-# -- the Octane Settings item (settings_item.py): the pages in Properties ----
+# -- the settings on the Render item (renderer_settings.py) ------------------
 
-def _read_settings_item():
-    """The scene's Octane Settings item now, as the snapshot lists it, or
-    None (also in an Operandi that can't say)."""
+def _old_settings(link):
+    """Every value an older version of the kit kept with the scene (on the
+    render camera's tag or a settings item), or None when there are none."""
     import operandi
-    from . import settings_item
-    snapshot = getattr(operandi, "scene_snapshot", None)
-    if snapshot is None:
+    from . import pages as cfg
+    from . import renderer_settings
+    item = renderer_settings.old_item(link.kit_items)
+    if item is not None:
+        return dict(renderer_settings.from_settings({}), **(item.get("values") or {}))
+    tag, camera = getattr(operandi, "tag", None), _render_camera()
+    if tag is None or camera is None:
         return None
     try:
-        return settings_item.find((snapshot(matrices="none") or {}).get("kit_items"))
+        kept = cfg.decode(tag(camera, cfg.TAG))
     except Exception:
-        _log("settings item:\n" + _traceback())
+        _log("old settings:\n" + _traceback())
         return None
+    return renderer_settings.from_settings(kept) if kept else None
 
 
-def _take_settings_item(link, item):
-    """The item's values become the kit's settings. True when they changed."""
+def _scene_settings(link, values=None):
+    """Every Octane setting of the scene now: the Render item's values (or
+    a render job's), over an older kit's. None when Operandi can't say."""
+    import operandi
+    from . import renderer_settings
+    values = renderer_settings.read(operandi) if values is None else values
+    return None if values is None else renderer_settings.merged(values, _old_settings(link))
+
+
+def _take_settings(link, values):
+    """The scene's values become the kit's. True when they changed."""
     global _settings
-    from . import settings_item
-    if item is None:
-        _item_seen[0] = None
+    from . import renderer_settings
+    seen = (_render_camera(), values)
+    if _seen_settings[0] == seen and _settings is not None:
         return False
-    values = item.get("values") or {}
-    seen = (item["id"], values)
-    if _item_seen[0] == seen:
-        return False
-    same = _item_seen[0] is None or _item_seen[0][0] == item["id"]
-    _item_seen[0] = seen
-    old = _settings or {}
-    _settings = settings_item.to_pages(values, old if same else None)
-    view = dict(old.get("view") or {})
-    view.update(settings_item.to_view(values))
-    _settings["view"] = view
-    _restore_view(link, view)
+    same = _seen_settings[0] is not None and _seen_settings[0][0] == seen[0]
+    _seen_settings[0] = seen
+    _settings = renderer_settings.to_pages(values, _settings if same else None)
+    _settings["view"] = renderer_settings.to_view(values)
+    _restore_view(link, _settings["view"])
     return True
 
 
 def _keep_settings():
-    """The settings into the scene: the render camera's tag (or the file)
-    and the Octane Settings item, when the scene has one. Inside a command
-    both are one undo step."""
+    """The settings into the scene's Render item, one undo step inside a
+    command; what an older kit kept elsewhere goes."""
     import operandi
-    from . import settings_item
-    _settings_store().save(_render_camera(), _settings)
-    item = _read_settings_item()
-    if item is None:
+    from . import renderer_settings
+    link = _need_live()
+    now = renderer_settings.read(operandi)
+    if now is None:
+        _settings_store().save(_render_camera(), _settings)
         return
-    now = item.get("values") or {}
-    wanted = settings_item.from_settings(_settings)
+    wanted = renderer_settings.from_settings(_settings)
     kept = dict(now)
-    for key, text in settings_item.changes(now, wanted):
+    for key, text in renderer_settings.changes(now, wanted):
         try:
-            operandi.run("item.channel", item=item["id"], name=key, value=text)
+            operandi.run(renderer_settings.SETTING, renderer=renderer_settings.RENDERER, key=key, value=text)
             kept[key] = wanted[key]
-        except operandi.CommandError as e:      # such as a locked item
-            print("Octane: the Octane Settings item kept its %s: %s" % (key, e))
-            break
-    _item_seen[0] = (item["id"], kept)
+        except operandi.CommandError as e:
+            print("Octane: %s stays as it is: %s" % (key, e))
+    _drop_old_settings(link)
+    _seen_settings[0] = (_render_camera(), kept)
 
 
-def _follow_settings_item(link):
-    """A row changed in Properties, or an undo: the live tick takes the
-    item's values over and sends what changed."""
-    global _settings
-    from . import settings_item
+def _drop_old_settings(link):
+    """After their values moved to the Render item: the camera's tag, and
+    the settings item of the test versions with its disc."""
+    import operandi
+    from . import pages as cfg
+    from . import renderer_settings
+    tag, camera = getattr(operandi, "tag", None), _render_camera()
+    try:
+        if tag is not None and camera is not None and tag(camera, cfg.TAG):
+            operandi.set_tag(camera, cfg.TAG, "")
+        item = renderer_settings.old_item(link.kit_items)
+        if item is not None:
+            for disc in operandi.items(tag=renderer_settings.OLD_DISC_TAG):
+                if disc.get("parent") == item["id"]:
+                    operandi.run("item.delete", item=disc["id"])
+            operandi.run("item.delete", item=item["id"])
+            link.kit_items = [i for i in link.kit_items if i is not item]
+    except operandi.CommandError as e:      # such as a locked item: it stays, its values are moved
+        print("Octane: the old settings stay in the scene too: %s" % e)
+
+
+def _move_old_settings(link):
+    """An older scene's settings to the Render item, where they show."""
+    link.kit_items = _kit_items()
+    if _old_settings(link) is not None:
+        _load_settings(link)
+        _keep_settings()
+        print("Octane: the scene's Octane settings are on the Render item now")
+
+
+def _kit_items():
+    import operandi
+    snapshot = getattr(operandi, "scene_snapshot", None)
+    try:
+        return (snapshot(matrices="none") or {}).get("kit_items") or [] if snapshot else []
+    except Exception:
+        _log("kit items:\n" + _traceback())
+        return []
+
+
+def _follow_settings(link):
+    """A row changed on the Render item, an undo or another scene: the live
+    tick takes the values over and sends what changed."""
+    from . import pages as cfg
     if link.kit_items is None or link.kit_items is _items_seen[0]:
         return                  # no newer snapshot than the last time
     _items_seen[0] = link.kit_items
-    item = settings_item.find(link.kit_items)
     before = _settings or {}
-    if item is None:
-        if _item_seen[0] is None:
-            return
-        # deleted, undone or another scene: the render camera's tag counts
-        _item_seen[0] = None
-        _settings = None
-        _load_settings(link)
-    elif not _take_settings_item(link, item):
+    values = _scene_settings(link)
+    if values is None or not _take_settings(link, values):
         return
     link.sync.node_values = _settings
     out = []
@@ -3221,7 +3276,6 @@ def _follow_settings_item(link):
     if out:
         link.exchange.send(out)
     link.refresh()              # the kernel type and the passes go with the scene
-    from . import pages as cfg
     for page in cfg.PAGES:
         _settings_panel(page, before)
     _write_view()
@@ -3230,46 +3284,103 @@ def _follow_settings_item(link):
 _items_seen = [None]     # the snapshot's list as last looked at
 
 
-def _settings_disc(item):
-    """The coloured disc that shows the settings item in the 3D view and
-    selects it when clicked; made again when it was deleted."""
+def useRenderer():
+    """Octane becomes the scene's renderer: Render (F9) goes through it and
+    the Render item shows its settings."""
     import operandi
-    from . import settings_item
-    if any(i.get("parent") == item for i in operandi.items(tag=settings_item.DISC_TAG)):
-        return
-    before = {i["id"] for i in operandi.items()}
-    try:
-        operandi.run("item.create", type="locator", parent=item)
-        disc = next(i["id"] for i in operandi.items() if i["id"] not in before)
-        operandi.run("item.name", name=settings_item.DISC_NAME, item=disc)
-        operandi.set_tag(disc, settings_item.DISC_TAG, "1")
-        for name, value in settings_item.DISC_CHANNELS + (("redirect", str(item)),):
-            operandi.run("item.channel", item=disc, name=name, value=value)
-    except (operandi.CommandError, StopIteration) as e:     # the settings work without it
-        print("Octane: no disc for the settings item: %s" % e)
-        _log("settings disc:\n" + _traceback())
+    from . import renderer_settings
+    operandi.run("operandi.render.renderer", name=renderer_settings.RENDERER)
+    _move_old_settings(_need_live())
+    print("Octane: Render (F9) uses Octane; its settings are on the Render item in the Shader Tree")
 
 
-def settingsItem():
-    """Octane's settings in the normal Properties: selects the scene's
-    Octane Settings item, and adds it when there is none, with the values
-    the scene has now."""
+# -- Render (F9) and Render Range (render_frame.py) --------------------------
+
+_frames = None      # a render_frame.Session while Operandi renders through Octane
+_frame_timer = None
+
+
+def renderFrame(job):
+    """Operandi's Render asks for one frame. Only starts it: the frame's
+    timer waits for Octane and ends the job."""
+    global _frames, _frame_timer
     import operandi
-    from . import settings_item
+    from . import render_frame
+    if _job is not None:
+        raise operandi.CommandError("Octane is rendering an animation: Kits > Octane > Stop Render first")
     link = _need_live()
-    _load_settings(link)
-    item = _read_settings_item()
-    if item is None:
-        operandi.run("item.create", type=settings_item.KIND)
-        item = _read_settings_item()
-        if item is None:
-            raise operandi.CommandError("Couldn't add the Octane Settings item")
-        _settings["view"] = {"kernel": link.sync.kernel or "pathtracing", "clay": _clay,
-                             "scale": link.sync.scale}
-        _keep_settings()
-    _settings_disc(item["id"])
-    operandi.run("select.item", item=item["id"])
-    print("Octane: the settings are in the Properties of the Octane Settings item")
+    job = operandi.render_job(job)
+    if not link.exchange.service_alive():
+        from . import octane_app
+        if _still_running(octane_app):
+            raise operandi.CommandError(ASK_RUNNING.rpartition(";")[0] + ", then render again")
+        line = octane_app.launch(link.exchange, True, _octane_program())
+        if not line.startswith("Starting"):
+            raise operandi.CommandError(line)
+        job.status(line)
+    if _frames is None:
+        _frames = render_frame.Session(link, _FrameHost())
+        _frame_timer = operandi.every(render_frame.TICK, _frame_tick, "Octane Render",
+                                      kit=_kit.id if _kit else "octane_bridge")
+    _frames.add(job)
+
+
+def _frame_tick():
+    global _frames, _frame_timer
+    try:
+        running = _frames.tick()
+    except Exception as e:
+        _log("render:\n" + _traceback())
+        _frames.fail("%s: %s" % (type(e).__name__, e))
+        running = True
+    if not running:
+        _frame_timer.stop()
+        _frames = _frame_timer = None
+        _comp_sent[0] = None
+        _show_status()
+
+
+class _FrameHost:
+    """What a frame needs from the kit's state besides the live link."""
+
+    def settings(self, link, values):
+        """The job's values into the link; the ops that aren't in the scene's."""
+        _take_settings(link, _scene_settings(link, values))
+        link.sync.node_values = _settings
+        if _timer is None:
+            # the live link reads these when it starts
+            _load_light_values(link)
+            _load_link_masks(link)
+            _load_blur(link)
+        return [{"op": "clay", "mode": _clay}]
+
+    def comps(self, link, frame):
+        comps = _load_comps()
+        if not comps:
+            return []
+        timed = _comps_by_frame(link, [frame])
+        if timed:
+            return timed[frame]
+        return [compositor.comps_op(comps, _passes(link)[0], *_mask_target())[0]]
+
+    def before(self, link):
+        """(ops, ops that take them back): the full picture, rendering, the
+        Beauty or the comp shown."""
+        ops, back = [], []
+        if _realtime:
+            ops.append({"op": "realtime", "on": False})
+            back.append({"op": "realtime", "on": True})
+        if (link.exchange.status() or {}).get("paused"):
+            ops.append({"op": "render", "action": "resume"})
+            back.append({"op": "render", "action": "pause"})
+        ops.append({"op": "region"})
+        if _region[0] is not None:
+            back.append({"op": "region", "rel": _region[0]})
+        shown = _passes(link)[1]
+        if 0 < shown < 10000:
+            ops.append({"op": "display", "id": 0})
+            back.append({"op": "display", "id": shown})
+        return ops, back
 
 
 def _restore_view(link, view):

@@ -403,22 +403,33 @@ Octane's own settings that Operandi's scene has no place for:
   the daylight's sky model, turbidity, power, sun intensity and size and
   north offset.
 
-**The same settings in Properties.** *Kits > Octane > Settings in
-Properties* (or the button on a camera's Octane tab) adds an **Octane
-Settings** item to the scene, with the values the scene has now, and
-selects it. Its Properties hold every value of the four pages in the tabs
-Kernel, Imager, Passes and Environment. A change goes to Octane at once
-while the live link is on, is saved with the scene and is one undo step.
-The panels keep working and show the same values. Without the item (or
-after deleting it) the values are the render camera's, as before.
-In the 3D view the item is an orange disc: a click on it in Items mode
-selects the settings, and it can stand anywhere, as the item's place
-means nothing. The disc is a Locator under the item; without it (deleted)
-the settings work the same, and *Settings in Properties* makes a new one.
-Position, Rotation and Scale show only in the Kit Item tab.
-Two limits: the Kernel tab shows the values of every kernel, as a kit
-can't hide single rows there, and Operandi's own Render item takes no
-rows of a kit, so the settings can't stand on it.
+**Octane as Operandi's renderer.** *Kits > Octane > Render with Octane*
+(or Octane as the Renderer on the Render item) makes Octane the scene's
+renderer. Needs an Operandi with kit renderers by command (operandi
+#2899; older ones refuse this kit) and Octane restarted once for the
+service 0.8.51.
+
+- **Render (F9) and Render Range** go through Octane: the full picture in
+  its full size, up to Kernel > Max Samples, with a preview while it
+  renders. The scene is the one from the start of the frame, so work can
+  go on. Finish early keeps the samples so far. If Octane isn't running,
+  it is started.
+- **The Render item** holds every value of the four pages in the tabs
+  Kernel, Imager, Passes and Environment. Rows the chosen kernel doesn't
+  have are greyed. Each change is one undo step, is saved with the scene
+  and goes to the live picture. The panels show the same values.
+- **The live link rests** during a render and catches up two seconds
+  after the last frame.
+- **Apply Imager** (on): the picture has the Imager's exposure and tone
+  mapping, stored as linear light. Off: the light as Octane renders it.
+- **Older scenes:** settings on the render camera or on the test versions'
+  Octane Settings item count for a render at once. They move to the Render
+  item with *Render with Octane*, when the live link starts or when a
+  settings panel changes something.
+
+Limits: one picture (no Render Outputs from Octane's passes yet); a render
+region renders the full picture; the comps are the open scene's, not the
+frozen ones; the Render item's own Samples don't count.
 
 Choices are drop-downs. Options whose Octane default differs between
 kernels (or environments) are only sent once you set them, so the other
@@ -428,8 +439,7 @@ Operandi with `operandi.panel_hide`, an older one shows them all). The pin names
 Octane 2027's nodes (service 0.8.34 wires the denoiser and upsampler
 nodes into the imager).
 
-Apply sends the page and keeps it with the scene (on the render camera,
-like the comps); Octane Defaults goes back. The defaults are Octane's
+Apply sends the page and keeps it with the scene (on the Render item); Octane Defaults goes back. The defaults are Octane's
 own: a node is only touched once one of its values differs, so a kernel
 keeps its own depths until you change them. The kernel type, the clay
 mode and the preview size are kept with the scene too, and come back
@@ -459,12 +469,13 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_time.py` | the compositor over time: keyed layer values on user channels, layer ranges |
 | `python/octane_bridge/versions.py` | whether Octane (2027.1 or newer) and its bridge script fit the kit; a note in the status line when not |
 | `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
-| `python/octane_bridge/settings_item.py` | the same settings as an item with sections in Properties; makes their tables in kit.toml |
+| `python/octane_bridge/renderer_settings.py` | the same settings as rows of the Render item; writes the `[[renderer]]` tables in kit.toml |
+| `python/octane_bridge/render_frame.py` | one frame for Operandi's Render (F9) and Render Range; the live link rests meanwhile |
 | `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame) |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
 | `python/octane_bridge/batch_queue.py` | the render batch's queue, jobs and states (`batch/` in the bridge folder) |

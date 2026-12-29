@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.9"
+version = "0.6.0"
 api_version = 3
 licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
@@ -270,9 +270,15 @@ description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive
 args = ["page", "action", "maxSamples", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "lightSampler", "lightRays", "neuralCache", "lodBias", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "workChunk", "accurateColor", "aoAlphaShadows", "opacityThreshold", "uvSet", "bump", "backfaces", "lightIds", "lightLinkInvert", "nrcTraining", "nrcSamples", "toonAmbient", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "order", "maxTonemapInterval", "denoise", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsamplePercent", "post", "cutoff", "bloom", "glare", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "infoMaxSamples", "passDiffuse", "passDiffuseDirect", "passDiffuseIndirect", "passDiffuseFilter", "passReflection", "passReflectionDirect", "passReflectionIndirect", "passReflectionFilter", "passRefraction", "passRefractionFilter", "passTransmission", "passTransmissionFilter", "passEmitters", "passEnvironment", "passSSS", "passVolume", "passVolumeEmission", "passVolumeMask", "passShadow", "passIrradiance", "passLightDirection", "passNoise", "passPostProcessing", "passSunLight", "passAmbientLight", "passLight1", "passLight2", "passLight3", "passLight4", "passLight5", "passLight6", "passLight7", "passLight8", "passZDepth", "passGeometricNormal", "passShadingNormal", "passVertexNormal", "passTangentNormal", "passPosition", "passUvCoordinates", "passMotionVector", "passMaterialId", "passObjectId", "passLightPassId", "passRenderLayerId", "passRenderLayerMask", "passWireframe", "passAmbientOcclusion", "passOpacity", "passRoughness", "passIor", "passMetalness", "passBakingGroupId", "passObjectLayerColor", "passCryptomatteMaterialNodeName", "passCryptomatteObjectNodeName", "passCryptomatteInstance", "passLayerShadows", "passLayerBlackShadows", "passLayerReflections", "importance", "castPhotons", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
 
 [[python.command]]
-name = "settingsItem"
-label = "Octane Settings Item"
-description = "Selects the scene's Octane Settings item, whose Properties hold the values of the Kernel, Imager, Passes and Environment panels; adds it with the scene's present values when there is none."
+name = "useRenderer"
+label = "Render with Octane"
+description = "Makes Octane the scene's renderer: Render (F9) and Render Range go through it, and the Render item shows its settings. Values an older version of the kit kept with the scene move there."
+
+[[python.command]]
+name = "renderFrame"
+label = "Render Frame"
+description = "Renders the frame Operandi asks for in Octane (Render and Render Range run it)."
+args = ["job"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
@@ -290,6 +296,10 @@ command = "octane_bridge.launch"
 [[menu]]
 path = "Octane/Start Octane With Window"
 command = "octane_bridge.launch headless:false"
+
+[[menu]]
+path = "Octane/Render with Octane"
+command = "octane_bridge.useRenderer"
 
 [[menu]]
 path = "Octane/Quit Octane (Without Window)"
@@ -3049,2435 +3059,1610 @@ path = "Octane/Convert Plug-in Scene"
 separator_before = true
 command = "octane_bridge.convertScene apply:true"
 
-# --- Octane settings item (begin)
-# Octane's settings in Properties (made by `python3 -m octane_bridge.settings_item`
-# from the panels above; edit there).
+# --- Octane renderer (begin)
+# Octane as a renderer of the Render item, with its settings (made by
+# `python3 -m octane_bridge.renderer_settings` from the panels above; edit there).
 
-[[item]]
-name = "settings"
-label = "Octane Settings"
-size = [0.5, 0.001, 0.5]
+[[renderer]]
+name = "octane"
+label = "Octane"
+command = "renderFrame"
+snapshot = "none"
+cancel_grace_seconds = 30
 
-[[item.field]]
+[[renderer.setting]]
+key = "previewSize"
+label = "Live Preview Size"
+type = "int"
+default = 4
+choices = [{ value = 0, label = "Fit 960" }, { value = 1, label = "Fit 1280" }, { value = 2, label = "Fit 1920" }, { value = 3, label = "25 %" }, { value = 4, label = "50 %" }, { value = 5, label = "100 %" }]
+hint = "The size of the live picture. Render (F9) always has the full size"
+
+[[renderer.setting]]
+key = "applyImager"
+label = "Apply Imager"
+type = "bool"
+default = true
+hint = "Render (F9) looks like the live picture, with the Imager's exposure and tone mapping. Off: the linear light as Octane renders it"
+
+[[renderer.setting]]
 key = "kernelType"
 label = "Kernel"
-kind = "choice"
-choices = ["Path tracing", "Direct lighting", "Photon tracing", "PMC", "Info channels"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "Path tracing" }, { value = 1, label = "Direct lighting" }, { value = 2, label = "Photon tracing" }, { value = 3, label = "PMC" }, { value = 4, label = "Info channels" }]
+tab = "Kernel"
+section = "Kernel"
 
-[[item.field]]
+[[renderer.setting]]
 key = "clayMode"
 label = "Clay Mode"
-kind = "choice"
-choices = ["Normal", "Clay: grey", "Clay: colour"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "Normal" }, { value = 1, label = "Clay: grey" }, { value = 2, label = "Clay: colour" }]
+tab = "Kernel"
+section = "Kernel"
 
-[[item.field]]
+[[renderer.setting]]
 key = "maxSamples"
 label = "Max Samples"
-kind = "count"
+type = "int"
 default = 2048
 min = 1
 max = 1000000
+tab = "Kernel"
+section = "Kernel"
 
-[[item.field]]
+[[renderer.setting]]
 key = "diffuseDepth"
 label = "Diffuse Depth"
-kind = "count"
+type = "int"
 default = 8
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "glossyDepth"
-label = "Specular Depth (Kernel)"
-kind = "count"
+label = "Specular Depth"
+type = "int"
 default = 24
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "scatterDepth"
 label = "Scatter Depth"
-kind = "count"
+type = "int"
 default = 8
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "giClamp"
 label = "GI Clamp"
-kind = "number"
+type = "float"
 default = 1000000.0
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "rayEpsilon"
 label = "Ray Epsilon"
-kind = "number"
+type = "float"
 default = 0.0001
+tab = "Kernel"
+section = "Kernel"
 
-[[item.field]]
+[[renderer.setting]]
 key = "filterSize"
 label = "Filter Size"
-kind = "number"
+type = "float"
 default = 1.2
+tab = "Kernel"
+section = "Kernel"
 
-[[item.field]]
+[[renderer.setting]]
 key = "aoDistance"
 label = "AO Distance (Direct Lighting)"
-kind = "number"
+type = "float"
 default = 3.0
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [1, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "alphaShadows"
 label = "Alpha Shadows"
-kind = "check"
+type = "bool"
 default = true
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "alphaChannel"
 label = "Alpha Channel"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Alpha"
 
-[[item.field]]
+[[renderer.setting]]
 key = "keepEnvironment"
 label = "Keep Environment"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Alpha"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "adaptive"
 label = "Adaptive Sampling"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "noiseThreshold"
 label = "Noise Threshold"
-kind = "number"
+type = "float"
 default = 0.02
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "minAdaptive"
 label = "Min Adaptive Samples"
-kind = "count"
+type = "int"
 default = 512
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "adaptiveGroup"
 label = "Pixel Grouping"
-kind = "choice"
-choices = ["None", "2x2", "4x4"]
+type = "int"
 default = 1
+choices = [{ value = 0, label = "None" }, { value = 1, label = "2x2" }, { value = 2, label = "4x4" }]
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "adaptiveExposure"
 label = "Expected Exposure"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "pathTermPower"
 label = "Path Termination Power"
-kind = "number"
+type = "float"
 default = 0.3
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "coherentRatio"
 label = "Coherent Ratio"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "staticNoise"
 label = "Static Noise"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "causticBlur"
 label = "Caustic Blur"
-kind = "number"
+type = "float"
 default = 0.01
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "irradiance"
 label = "Irradiance Mode"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "nestedDielectrics"
 label = "Nested Dielectrics"
-kind = "check"
+type = "bool"
 default = true
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "maxOverlapping"
 label = "Max Overlapping Volumes"
-kind = "count"
+type = "int"
 default = 4
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "whiteLight"
 label = "White Light Spectrum"
-kind = "choice"
-choices = ["Legacy (flat)", "D65"]
+type = "int"
 default = 1
+choices = [{ value = 0, label = "Legacy (flat)" }, { value = 1, label = "D65" }]
+tab = "Kernel"
+section = "Path Tracing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "giMode"
 label = "GI Mode"
-kind = "choice"
-choices = ["None", "Ambient Occlusion", "Diffuse"]
+type = "int"
 default = 1
+choices = [{ value = 0, label = "None" }, { value = 1, label = "Ambient Occlusion" }, { value = 2, label = "Diffuse" }]
+tab = "Kernel"
+section = "Direct Lighting"
+enabled_by = { key = "kernelType", is = [1] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "specularDepthDl"
-label = "Specular Depth (Direct Lighting)"
-kind = "count"
+label = "Specular Depth"
+type = "int"
 default = 5
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Direct Lighting"
+enabled_by = { key = "kernelType", is = [1] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "explorationStrength"
-label = "Exploration Strength (PMC)"
-kind = "number"
+label = "Exploration Strength"
+type = "float"
 default = 0.7
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "directImportance"
 label = "Direct Light Importance"
-kind = "number"
+type = "float"
 default = 0.1
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "maxRejects"
 label = "Max Rejects"
-kind = "count"
+type = "int"
 default = 500
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "parallelism"
 label = "Parallelism"
-kind = "count"
+type = "int"
 default = 4
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "workChunk"
 label = "Work Chunk Size"
-kind = "count"
+type = "int"
 default = 16
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "photonDepth"
 label = "Photon Depth"
-kind = "count"
+type = "int"
 default = 8
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "gatherRadius"
 label = "Gather Radius"
-kind = "number"
+type = "float"
 default = 0.01
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "photonCount"
 label = "Photon Count Multiplier"
-kind = "number"
+type = "float"
 default = 4.0
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "gatherSamples"
 label = "Photon Gather Samples"
-kind = "count"
+type = "int"
 default = 4
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "photonExploration"
-label = "Exploration Strength (Photon Tracing)"
-kind = "number"
+label = "Exploration Strength"
+type = "float"
 default = 0.8
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "accurateColor"
 label = "Accurate Colors"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "infoType"
 label = "Info Channel"
-kind = "choice"
-choices = ["Geometric Normals", "Shading Normals", "Position", "Z-Depth", "Material ID", "Texture Coordinates", "Texture Tangent", "Wireframe", "Vertex Normals", "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID", "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity", "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter", "Refraction Filter", "Transmission Filter", "Object Layer Color", "Gaussian Splat", "Metalness"]
+type = "int"
 default = 7
+choices = [{ value = 0, label = "Geometric Normals" }, { value = 1, label = "Shading Normals" }, { value = 2, label = "Position" }, { value = 3, label = "Z-Depth" }, { value = 4, label = "Material ID" }, { value = 5, label = "Texture Coordinates" }, { value = 6, label = "Texture Tangent" }, { value = 7, label = "Wireframe" }, { value = 8, label = "Vertex Normals" }, { value = 9, label = "Object Layer ID" }, { value = 10, label = "Ambient Occlusion" }, { value = 11, label = "Motion Vector" }, { value = 12, label = "Render Layer ID" }, { value = 13, label = "Render Layer Mask" }, { value = 14, label = "Light Pass ID" }, { value = 15, label = "Tangent Normal" }, { value = 16, label = "Opacity" }, { value = 17, label = "Baking Group ID" }, { value = 18, label = "Roughness" }, { value = 19, label = "IOR" }, { value = 20, label = "Diffuse Filter" }, { value = 21, label = "Reflection Filter" }, { value = 22, label = "Refraction Filter" }, { value = 23, label = "Transmission Filter" }, { value = 24, label = "Object Layer Color" }, { value = 25, label = "Gaussian Splat" }, { value = 26, label = "Metalness" }]
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "samplingMode"
 label = "Sampling Mode"
-kind = "choice"
-choices = ["Distributed Rays", "Non-distributed with Pixel Filtering", "Non-distributed without Pixel Filtering"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "Distributed Rays" }, { value = 1, label = "Non-distributed with Pixel Filtering" }, { value = 2, label = "Non-distributed without Pixel Filtering" }]
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "zDepthMax"
 label = "Max Z-Depth"
-kind = "number"
+type = "float"
 default = 5.0
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "uvMax"
 label = "UV Max"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "maxSpeed"
 label = "Max Speed"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "aoAlphaShadows"
 label = "AO Alpha Shadows"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "opacityThreshold"
 label = "Opacity Threshold"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "uvSet"
 label = "UV Set"
-kind = "count"
+type = "int"
 default = 1
 min = 1
 max = 3
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "bump"
 label = "Bump and Normal Mapping"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "backfaces"
 label = "Wireframe Backface Highlighting"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "aiLightUpdate"
 label = "AI Light Update"
-kind = "check"
+type = "bool"
 default = true
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "lightIdAction"
 label = "Light ID Mask Action"
-kind = "choice"
-choices = ["Enable", "Disable"]
+type = "int"
 default = 1
+choices = [{ value = 0, label = "Enable" }, { value = 1, label = "Disable" }]
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "lightIds"
 label = "Light IDs"
-kind = "text"
+type = "string"
 default = ""
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "lightLinkInvert"
 label = "Light Linking Invert"
-kind = "text"
+type = "string"
 default = ""
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "lightSampler"
 label = "Light Sampler"
-kind = "choice"
-choices = ["Power", "AI Light", "AI Light 2.0"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "Power" }, { value = 1, label = "AI Light" }, { value = 2, label = "AI Light 2.0" }]
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "lightRays"
 label = "Direct Light Rays"
-kind = "count"
+type = "int"
 default = 1
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "neuralCache"
 label = "Neural Radiance Cache"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "nrcTraining"
 label = "NRC Online Training"
-kind = "check"
+type = "bool"
 default = true
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "nrcSamples"
 label = "NRC Samples"
-kind = "count"
+type = "int"
 default = 24
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "lodBias"
 label = "LOD Bias"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Kernel"
+section = "Performance"
 
-[[item.field]]
+[[renderer.setting]]
 key = "deepEnable"
 label = "Deep Image"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Deep Image"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "deepPasses"
 label = "Deep Render Passes"
-kind = "check"
+type = "bool"
 default = false
+tab = "Kernel"
+section = "Deep Image"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "depthSamples"
 label = "Max Depth Samples"
-kind = "count"
+type = "int"
 default = 8
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Deep Image"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "depthTolerance"
 label = "Depth Tolerance"
-kind = "number"
+type = "float"
 default = 0.05
+tab = "Kernel"
+section = "Deep Image"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "parallelSamples"
 label = "Parallel Samples"
-kind = "count"
+type = "int"
 default = 32
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Performance"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "tileSamples"
 label = "Max Tile Samples"
-kind = "count"
+type = "int"
 default = 32
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Performance"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "minimizeTraffic"
 label = "Minimize Net Traffic"
-kind = "check"
+type = "bool"
 default = true
+tab = "Kernel"
+section = "Performance"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "maxSubd"
 label = "Max Subdivision Level"
-kind = "count"
+type = "int"
 default = 10
+min = 0
 max = 1000000
+tab = "Kernel"
+section = "Performance"
 
-[[item.field]]
+[[renderer.setting]]
 key = "toonAmbient"
 label = "Toon Shadow Ambient"
-kind = "number"
+type = "float"
 default = 0.5
+tab = "Kernel"
+section = "Toon Shading"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
 
-[[item.field]]
+[[renderer.setting]]
 key = "exposure"
 label = "Exposure"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Imager"
+section = "Imager"
 
-[[item.field]]
+[[renderer.setting]]
 key = "hotpixel"
 label = "Hotpixel Removal"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Imager"
+section = "Imager"
 
-[[item.field]]
+[[renderer.setting]]
 key = "vignetting"
 label = "Vignetting"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Imager"
+section = "Imager"
 
-[[item.field]]
+[[renderer.setting]]
 key = "saturation"
 label = "Saturation"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Imager"
+section = "Imager"
 
-[[item.field]]
+[[renderer.setting]]
 key = "partialAlpha"
 label = "Disable Partial Alpha"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Imager"
 
-[[item.field]]
+[[renderer.setting]]
 key = "dithering"
 label = "Dithering"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Imager"
 
-[[item.field]]
+[[renderer.setting]]
 key = "minDisplay"
 label = "Min Display Samples"
-kind = "count"
+type = "int"
 default = 1
+min = 0
 max = 1000000
+tab = "Imager"
+section = "Imager"
 
-[[item.field]]
+[[renderer.setting]]
 key = "aces"
 label = "ACES Tone Mapping"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Tone Mapping"
 
-[[item.field]]
+[[renderer.setting]]
 key = "highlights"
 label = "Highlight Compression"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Imager"
+section = "Tone Mapping"
 
-[[item.field]]
+[[renderer.setting]]
 key = "clipToWhite"
 label = "Clip to White"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Imager"
+section = "Tone Mapping"
 
-[[item.field]]
+[[renderer.setting]]
 key = "neutral"
 label = "Neutral Response"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Tone Mapping"
 
-[[item.field]]
+[[renderer.setting]]
 key = "gamma"
 label = "Gamma"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Imager"
+section = "Tone Mapping"
 
-[[item.field]]
+[[renderer.setting]]
 key = "order"
 label = "Response, Gamma, LUT Order"
-kind = "choice"
-choices = ["Response, Gamma, LUT", "Gamma, Response, LUT", "LUT, Response, Gamma", "LUT, Gamma, Response", "Response, LUT, Gamma", "Gamma, LUT, Response"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "Response, Gamma, LUT" }, { value = 1, label = "Gamma, Response, LUT" }, { value = 2, label = "LUT, Response, Gamma" }, { value = 3, label = "LUT, Gamma, Response" }, { value = 4, label = "Response, LUT, Gamma" }, { value = 5, label = "Gamma, LUT, Response" }]
+tab = "Imager"
+section = "Tone Mapping"
 
-[[item.field]]
+[[renderer.setting]]
 key = "maxTonemapInterval"
 label = "Max Tone Map Interval"
-kind = "count"
+type = "int"
 default = 20
+min = 0
 max = 1000000
+tab = "Imager"
+section = "Tone Mapping"
 
-[[item.field]]
+[[renderer.setting]]
 key = "denoise"
 label = "Denoiser"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "denoiserType"
 label = "Denoiser Type"
-kind = "choice"
-choices = ["Octane AI Denoiser", "Open Image Denoise"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "Octane AI Denoiser" }, { value = 1, label = "Open Image Denoise" }]
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "denoiserQuality"
 label = "Quality (Open Image Denoise)"
-kind = "choice"
-choices = ["Fast", "Balanced", "High"]
+type = "int"
 default = 1
+choices = [{ value = 0, label = "Fast" }, { value = 1, label = "Balanced" }, { value = 2, label = "High" }]
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "denoiseVolume"
 label = "Denoise Volumes (Octane AI)"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "denoisePrefilter"
 label = "Prefilter (Open Image Denoise)"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "denoiseOnce"
 label = "Denoise on Completion"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "minDenoiser"
 label = "Min Denoiser Samples"
-kind = "count"
+type = "int"
 default = 10
+min = 0
 max = 1000000
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "maxDenoiserInterval"
 label = "Max Denoiser Interval"
-kind = "count"
+type = "int"
 default = 20
+min = 0
 max = 1000000
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "denoiserBlend"
 label = "Blend Original"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Imager"
+section = "Denoiser"
 
-[[item.field]]
+[[renderer.setting]]
 key = "upsampler"
 label = "Upsampler"
-kind = "choice"
-choices = ["None", "Linear", "MetalFX"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "None" }, { value = 1, label = "Linear" }, { value = 2, label = "MetalFX" }]
+tab = "Imager"
+section = "Upsampler"
 
-[[item.field]]
+[[renderer.setting]]
 key = "upsamplePercent"
 label = "Source Size"
-kind = "choice"
-choices = ["100%", "66%", "50%", "33%", "25%"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "100%" }, { value = 1, label = "66%" }, { value = 2, label = "50%" }, { value = 3, label = "33%" }, { value = 4, label = "25%" }]
+tab = "Imager"
+section = "Upsampler"
 
-[[item.field]]
+[[renderer.setting]]
 key = "post"
-label = "Post Processing (Post Processing)"
-kind = "check"
+label = "Post Processing"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "cutoff"
 label = "Cutoff"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "bloom"
 label = "Bloom Power"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "glare"
 label = "Glare Power"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "glareRays"
 label = "Glare Rays"
-kind = "count"
+type = "int"
 default = 3
+min = 0
 max = 1000000
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "glareAngle"
 label = "Glare Angle"
-kind = "number"
+type = "float"
 default = 15.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "glareBlur"
 label = "Glare Blur"
-kind = "number"
+type = "float"
 default = 0.001
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "spectralIntensity"
 label = "Spectral Intensity"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "spectralShift"
 label = "Spectral Shift"
-kind = "number"
+type = "float"
 default = 2.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "scaleWithFilm"
 label = "Scale with Film"
-kind = "check"
+type = "bool"
 default = false
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "chromatic"
 label = "Chromatic Aberration"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "lensFlare"
 label = "Lens Flare"
-kind = "number"
+type = "float"
 default = 0.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "lensFlareExtent"
 label = "Lens Flare Extent"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Imager"
+section = "Post Processing"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passDiffuse"
 label = "Diffuse"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passDiffuseDirect"
 label = "Diffuse Direct"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passDiffuseIndirect"
 label = "Diffuse Indirect"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passDiffuseFilter"
 label = "Diffuse Filter"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passReflection"
 label = "Reflection"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passReflectionDirect"
 label = "Reflection Direct"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passReflectionIndirect"
 label = "Reflection Indirect"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passReflectionFilter"
 label = "Reflection Filter"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passRefraction"
 label = "Refraction"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passRefractionFilter"
 label = "Refraction Filter"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passTransmission"
 label = "Transmission"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passTransmissionFilter"
 label = "Transmission Filter"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passEmitters"
 label = "Emission"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passEnvironment"
 label = "Environment"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passSSS"
 label = "Subsurface Scattering"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passVolume"
 label = "Volume"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passVolumeEmission"
 label = "Volume Emission"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passVolumeMask"
 label = "Volume Mask"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passShadow"
 label = "Shadow"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passIrradiance"
 label = "Irradiance"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLightDirection"
 label = "Light Direction"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passNoise"
 label = "Noise"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passPostProcessing"
-label = "Post Processing (Beauty Passes)"
-kind = "check"
+label = "Post Processing"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Beauty Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passSunLight"
 label = "Sunlight"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passAmbientLight"
 label = "Environment Light"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLight1"
 label = "Light Pass 1"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLight2"
 label = "Light Pass 2"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLight3"
 label = "Light Pass 3"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLight4"
 label = "Light Pass 4"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLight5"
 label = "Light Pass 5"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLight6"
 label = "Light Pass 6"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLight7"
 label = "Light Pass 7"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLight8"
 label = "Light Pass 8"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Light Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passZDepth"
 label = "Z-Depth"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passGeometricNormal"
 label = "Geometric Normal"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passShadingNormal"
 label = "Shading Normal"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passVertexNormal"
 label = "Smooth Normal"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passTangentNormal"
 label = "Tangent Normal"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passPosition"
 label = "Position"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passUvCoordinates"
 label = "UV Coordinates"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passMotionVector"
 label = "Motion Vector"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passMaterialId"
 label = "Material ID"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passObjectId"
 label = "Object ID"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLightPassId"
 label = "Light Pass ID"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passRenderLayerId"
 label = "Render Layer ID"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passRenderLayerMask"
 label = "Render Layer Mask"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passWireframe"
 label = "Wireframe"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passAmbientOcclusion"
 label = "Ambient Occlusion"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passOpacity"
 label = "Opacity"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passRoughness"
 label = "Roughness"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passIor"
 label = "IOR"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passMetalness"
 label = "Metalness"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passBakingGroupId"
 label = "Baking Group ID"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passObjectLayerColor"
 label = "Object Layer Color"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passCryptomatteMaterialNodeName"
 label = "Material Node Name"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Cryptomatte"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passCryptomatteObjectNodeName"
 label = "Object Node Name"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Cryptomatte"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passCryptomatteInstance"
 label = "Instance"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Cryptomatte"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLayerShadows"
 label = "Layer Shadows"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Render Layer Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLayerBlackShadows"
 label = "Layer Black Shadows"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Render Layer Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "passLayerReflections"
 label = "Layer Reflections"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Render Layer Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "layerOn"
 label = "Render Layer"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Render Layer"
 
-[[item.field]]
+[[renderer.setting]]
 key = "layerId"
 label = "Active Layer ID"
-kind = "count"
+type = "int"
 default = 1
+min = 0
 max = 1000000
+tab = "Passes"
+section = "Render Layer"
 
-[[item.field]]
+[[renderer.setting]]
 key = "layerInvert"
 label = "Invert"
-kind = "check"
+type = "bool"
 default = false
+tab = "Passes"
+section = "Render Layer"
 
-[[item.field]]
+[[renderer.setting]]
 key = "layerMode"
 label = "Mode"
-kind = "choice"
-choices = ["Normal", "Hide Inactive Layers", "Only Side Effects", "Hide From Camera"]
+type = "int"
 default = 0
+choices = [{ value = 0, label = "Normal" }, { value = 1, label = "Hide Inactive Layers" }, { value = 2, label = "Only Side Effects" }, { value = 3, label = "Hide From Camera" }]
+tab = "Passes"
+section = "Render Layer"
 
-[[item.field]]
+[[renderer.setting]]
 key = "cryptoBins"
 label = "Cryptomatte Bins"
-kind = "count"
+type = "int"
 default = 6
+min = 0
 max = 1000000
+tab = "Passes"
+section = "Cryptomatte"
 
-[[item.field]]
+[[renderer.setting]]
 key = "infoMaxSamples"
 label = "Info Pass Max Samples"
-kind = "count"
+type = "int"
 default = 128
+min = 0
 max = 1000000
+tab = "Passes"
+section = "Info Passes"
 
-[[item.field]]
+[[renderer.setting]]
 key = "importance"
 label = "Importance Sampling"
-kind = "check"
+type = "bool"
 default = true
+tab = "Environment"
+section = "Environment"
 
-[[item.field]]
+[[renderer.setting]]
 key = "castPhotons"
 label = "Cast Photons"
-kind = "check"
+type = "bool"
 default = true
+tab = "Environment"
+section = "Environment"
 
-[[item.field]]
+[[renderer.setting]]
 key = "mediumRadius"
 label = "Medium Radius"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Environment"
+section = "Environment"
 
-[[item.field]]
+[[renderer.setting]]
 key = "skyModel"
 label = "Sky Model"
-kind = "choice"
-choices = ["Old", "New", "Nishita", "Hosek"]
+type = "int"
 default = 1
+choices = [{ value = 0, label = "Old" }, { value = 1, label = "New" }, { value = 2, label = "Nishita" }, { value = 3, label = "Hosek" }]
+tab = "Environment"
+section = "Daylight"
 
-[[item.field]]
+[[renderer.setting]]
 key = "turbidity"
 label = "Turbidity"
-kind = "number"
+type = "float"
 default = 2.2
+tab = "Environment"
+section = "Daylight"
 
-[[item.field]]
+[[renderer.setting]]
 key = "skyPower"
 label = "Power"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Environment"
+section = "Daylight"
 
-[[item.field]]
+[[renderer.setting]]
 key = "sunIntensity"
 label = "Sun Intensity"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Environment"
+section = "Daylight"
 
-[[item.field]]
+[[renderer.setting]]
 key = "sunSize"
 label = "Sun Size"
-kind = "number"
+type = "float"
 default = 1.0
+tab = "Environment"
+section = "Daylight"
 
-[[item.field]]
+[[renderer.setting]]
 key = "northOffset"
 label = "North Offset"
-kind = "number"
+type = "float"
 default = 0.0
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Kernel"
-
-[[properties.field]]
-channel = "kernelType"
-label = "Kernel"
-kind = "choice"
-choices = ["Path tracing", "Direct lighting", "Photon tracing", "PMC", "Info channels"]
-default = 0
-
-[[properties.field]]
-channel = "clayMode"
-label = "Clay Mode"
-kind = "choice"
-choices = ["Normal", "Clay: grey", "Clay: colour"]
-default = 0
-
-[[properties.field]]
-channel = "maxSamples"
-label = "Max Samples"
-kind = "count"
-default = 2048
-min = 1
-max = 1000000
-
-[[properties.field]]
-channel = "diffuseDepth"
-label = "Diffuse Depth"
-kind = "count"
-default = 8
-max = 1000000
-
-[[properties.field]]
-channel = "glossyDepth"
-label = "Specular Depth"
-kind = "count"
-default = 24
-max = 1000000
-
-[[properties.field]]
-channel = "scatterDepth"
-label = "Scatter Depth"
-kind = "count"
-default = 8
-max = 1000000
-
-[[properties.field]]
-channel = "giClamp"
-label = "GI Clamp"
-kind = "number"
-default = 1000000.0
-
-[[properties.field]]
-channel = "rayEpsilon"
-label = "Ray Epsilon"
-kind = "number"
-default = 0.0001
-
-[[properties.field]]
-channel = "filterSize"
-label = "Filter Size"
-kind = "number"
-default = 1.2
-
-[[properties.field]]
-channel = "aoDistance"
-label = "AO Distance (Direct Lighting)"
-kind = "number"
-default = 3.0
-
-[[properties.field]]
-channel = "alphaShadows"
-label = "Alpha Shadows"
-kind = "check"
-default = true
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Alpha"
-
-[[properties.field]]
-channel = "alphaChannel"
-label = "Alpha Channel"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "keepEnvironment"
-label = "Keep Environment"
-kind = "check"
-default = false
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Adaptive Sampling"
-
-[[properties.field]]
-channel = "adaptive"
-label = "Adaptive Sampling"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "noiseThreshold"
-label = "Noise Threshold"
-kind = "number"
-default = 0.02
-
-[[properties.field]]
-channel = "minAdaptive"
-label = "Min Adaptive Samples"
-kind = "count"
-default = 512
-max = 1000000
-
-[[properties.field]]
-channel = "adaptiveGroup"
-label = "Pixel Grouping"
-kind = "choice"
-choices = ["None", "2x2", "4x4"]
-default = 1
-
-[[properties.field]]
-channel = "adaptiveExposure"
-label = "Expected Exposure"
-kind = "number"
-default = 0.0
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Path Tracing"
-
-[[properties.field]]
-channel = "pathTermPower"
-label = "Path Termination Power"
-kind = "number"
-default = 0.3
-
-[[properties.field]]
-channel = "coherentRatio"
-label = "Coherent Ratio"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "staticNoise"
-label = "Static Noise"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "causticBlur"
-label = "Caustic Blur"
-kind = "number"
-default = 0.01
-
-[[properties.field]]
-channel = "irradiance"
-label = "Irradiance Mode"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "nestedDielectrics"
-label = "Nested Dielectrics"
-kind = "check"
-default = true
-
-[[properties.field]]
-channel = "maxOverlapping"
-label = "Max Overlapping Volumes"
-kind = "count"
-default = 4
-max = 1000000
-
-[[properties.field]]
-channel = "whiteLight"
-label = "White Light Spectrum"
-kind = "choice"
-choices = ["Legacy (flat)", "D65"]
-default = 1
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Direct Lighting"
-
-[[properties.field]]
-channel = "giMode"
-label = "GI Mode"
-kind = "choice"
-choices = ["None", "Ambient Occlusion", "Diffuse"]
-default = 1
-
-[[properties.field]]
-channel = "specularDepthDl"
-label = "Specular Depth"
-kind = "count"
-default = 5
-max = 1000000
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "PMC"
-
-[[properties.field]]
-channel = "explorationStrength"
-label = "Exploration Strength"
-kind = "number"
-default = 0.7
-
-[[properties.field]]
-channel = "directImportance"
-label = "Direct Light Importance"
-kind = "number"
-default = 0.1
-
-[[properties.field]]
-channel = "maxRejects"
-label = "Max Rejects"
-kind = "count"
-default = 500
-max = 1000000
-
-[[properties.field]]
-channel = "parallelism"
-label = "Parallelism"
-kind = "count"
-default = 4
-max = 1000000
-
-[[properties.field]]
-channel = "workChunk"
-label = "Work Chunk Size"
-kind = "count"
-default = 16
-max = 1000000
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Photon Tracing"
-
-[[properties.field]]
-channel = "photonDepth"
-label = "Photon Depth"
-kind = "count"
-default = 8
-max = 1000000
-
-[[properties.field]]
-channel = "gatherRadius"
-label = "Gather Radius"
-kind = "number"
-default = 0.01
-
-[[properties.field]]
-channel = "photonCount"
-label = "Photon Count Multiplier"
-kind = "number"
-default = 4.0
-
-[[properties.field]]
-channel = "gatherSamples"
-label = "Photon Gather Samples"
-kind = "count"
-default = 4
-max = 1000000
-
-[[properties.field]]
-channel = "photonExploration"
-label = "Exploration Strength"
-kind = "number"
-default = 0.8
-
-[[properties.field]]
-channel = "accurateColor"
-label = "Accurate Colors"
-kind = "check"
-default = false
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Info Channels"
-
-[[properties.field]]
-channel = "infoType"
-label = "Info Channel"
-kind = "choice"
-choices = ["Geometric Normals", "Shading Normals", "Position", "Z-Depth", "Material ID", "Texture Coordinates", "Texture Tangent", "Wireframe", "Vertex Normals", "Object Layer ID", "Ambient Occlusion", "Motion Vector", "Render Layer ID", "Render Layer Mask", "Light Pass ID", "Tangent Normal", "Opacity", "Baking Group ID", "Roughness", "IOR", "Diffuse Filter", "Reflection Filter", "Refraction Filter", "Transmission Filter", "Object Layer Color", "Gaussian Splat", "Metalness"]
-default = 7
-
-[[properties.field]]
-channel = "samplingMode"
-label = "Sampling Mode"
-kind = "choice"
-choices = ["Distributed Rays", "Non-distributed with Pixel Filtering", "Non-distributed without Pixel Filtering"]
-default = 0
-
-[[properties.field]]
-channel = "zDepthMax"
-label = "Max Z-Depth"
-kind = "number"
-default = 5.0
-
-[[properties.field]]
-channel = "uvMax"
-label = "UV Max"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "maxSpeed"
-label = "Max Speed"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "aoAlphaShadows"
-label = "AO Alpha Shadows"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "opacityThreshold"
-label = "Opacity Threshold"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "uvSet"
-label = "UV Set"
-kind = "count"
-default = 1
-min = 1
-max = 3
-
-[[properties.field]]
-channel = "bump"
-label = "Bump and Normal Mapping"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "backfaces"
-label = "Wireframe Backface Highlighting"
-kind = "check"
-default = false
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Light"
-
-[[properties.field]]
-channel = "aiLightUpdate"
-label = "AI Light Update"
-kind = "check"
-default = true
-
-[[properties.field]]
-channel = "lightIdAction"
-label = "Light ID Mask Action"
-kind = "choice"
-choices = ["Enable", "Disable"]
-default = 1
-
-[[properties.field]]
-channel = "lightIds"
-label = "Light IDs"
-kind = "text"
-default = ""
-
-[[properties.field]]
-channel = "lightLinkInvert"
-label = "Light Linking Invert"
-kind = "text"
-default = ""
-
-[[properties.field]]
-channel = "lightSampler"
-label = "Light Sampler"
-kind = "choice"
-choices = ["Power", "AI Light", "AI Light 2.0"]
-default = 0
-
-[[properties.field]]
-channel = "lightRays"
-label = "Direct Light Rays"
-kind = "count"
-default = 1
-max = 1000000
-
-[[properties.field]]
-channel = "neuralCache"
-label = "Neural Radiance Cache"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "nrcTraining"
-label = "NRC Online Training"
-kind = "check"
-default = true
-
-[[properties.field]]
-channel = "nrcSamples"
-label = "NRC Samples"
-kind = "count"
-default = 24
-max = 1000000
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Performance"
-
-[[properties.field]]
-channel = "lodBias"
-label = "LOD Bias"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "parallelSamples"
-label = "Parallel Samples"
-kind = "count"
-default = 32
-max = 1000000
-
-[[properties.field]]
-channel = "tileSamples"
-label = "Max Tile Samples"
-kind = "count"
-default = 32
-max = 1000000
-
-[[properties.field]]
-channel = "minimizeTraffic"
-label = "Minimize Net Traffic"
-kind = "check"
-default = true
-
-[[properties.field]]
-channel = "maxSubd"
-label = "Max Subdivision Level"
-kind = "count"
-default = 10
-max = 1000000
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Deep Image"
-
-[[properties.field]]
-channel = "deepEnable"
-label = "Deep Image"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "deepPasses"
-label = "Deep Render Passes"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "depthSamples"
-label = "Max Depth Samples"
-kind = "count"
-default = 8
-max = 1000000
-
-[[properties.field]]
-channel = "depthTolerance"
-label = "Depth Tolerance"
-kind = "number"
-default = 0.05
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Kernel"
-label = "Toon Shading"
-
-[[properties.field]]
-channel = "toonAmbient"
-label = "Toon Shadow Ambient"
-kind = "number"
-default = 0.5
-
-[[properties.button]]
-label = "Octane Defaults"
-command = "octane_bridge.settings page:kernel action:reset"
-hint = "Every value of this tab back to Octane's own"
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Imager"
-label = "Imager"
-
-[[properties.field]]
-channel = "exposure"
-label = "Exposure"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "hotpixel"
-label = "Hotpixel Removal"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "vignetting"
-label = "Vignetting"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "saturation"
-label = "Saturation"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "partialAlpha"
-label = "Disable Partial Alpha"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "dithering"
-label = "Dithering"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "minDisplay"
-label = "Min Display Samples"
-kind = "count"
-default = 1
-max = 1000000
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Imager"
-label = "Tone Mapping"
-
-[[properties.field]]
-channel = "aces"
-label = "ACES Tone Mapping"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "highlights"
-label = "Highlight Compression"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "clipToWhite"
-label = "Clip to White"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "neutral"
-label = "Neutral Response"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "gamma"
-label = "Gamma"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "order"
-label = "Response, Gamma, LUT Order"
-kind = "choice"
-choices = ["Response, Gamma, LUT", "Gamma, Response, LUT", "LUT, Response, Gamma", "LUT, Gamma, Response", "Response, LUT, Gamma", "Gamma, LUT, Response"]
-default = 0
-
-[[properties.field]]
-channel = "maxTonemapInterval"
-label = "Max Tone Map Interval"
-kind = "count"
-default = 20
-max = 1000000
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Imager"
-label = "Denoiser"
-
-[[properties.field]]
-channel = "denoise"
-label = "Denoiser"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "denoiserType"
-label = "Denoiser Type"
-kind = "choice"
-choices = ["Octane AI Denoiser", "Open Image Denoise"]
-default = 0
-
-[[properties.field]]
-channel = "denoiserQuality"
-label = "Quality (Open Image Denoise)"
-kind = "choice"
-choices = ["Fast", "Balanced", "High"]
-default = 1
-
-[[properties.field]]
-channel = "denoiseVolume"
-label = "Denoise Volumes (Octane AI)"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "denoisePrefilter"
-label = "Prefilter (Open Image Denoise)"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "denoiseOnce"
-label = "Denoise on Completion"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "minDenoiser"
-label = "Min Denoiser Samples"
-kind = "count"
-default = 10
-max = 1000000
-
-[[properties.field]]
-channel = "maxDenoiserInterval"
-label = "Max Denoiser Interval"
-kind = "count"
-default = 20
-max = 1000000
-
-[[properties.field]]
-channel = "denoiserBlend"
-label = "Blend Original"
-kind = "number"
-default = 0.0
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Imager"
-label = "Upsampler"
-
-[[properties.field]]
-channel = "upsampler"
-label = "Upsampler"
-kind = "choice"
-choices = ["None", "Linear", "MetalFX"]
-default = 0
-
-[[properties.field]]
-channel = "upsamplePercent"
-label = "Source Size"
-kind = "choice"
-choices = ["100%", "66%", "50%", "33%", "25%"]
-default = 0
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Imager"
-label = "Post Processing"
-
-[[properties.field]]
-channel = "post"
-label = "Post Processing"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "cutoff"
-label = "Cutoff"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "bloom"
-label = "Bloom Power"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "glare"
-label = "Glare Power"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "glareRays"
-label = "Glare Rays"
-kind = "count"
-default = 3
-max = 1000000
-
-[[properties.field]]
-channel = "glareAngle"
-label = "Glare Angle"
-kind = "number"
-default = 15.0
-
-[[properties.field]]
-channel = "glareBlur"
-label = "Glare Blur"
-kind = "number"
-default = 0.001
-
-[[properties.field]]
-channel = "spectralIntensity"
-label = "Spectral Intensity"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "spectralShift"
-label = "Spectral Shift"
-kind = "number"
-default = 2.0
-
-[[properties.field]]
-channel = "scaleWithFilm"
-label = "Scale with Film"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "chromatic"
-label = "Chromatic Aberration"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "lensFlare"
-label = "Lens Flare"
-kind = "number"
-default = 0.0
-
-[[properties.field]]
-channel = "lensFlareExtent"
-label = "Lens Flare Extent"
-kind = "number"
-default = 1.0
-
-[[properties.button]]
-label = "Octane Defaults"
-command = "octane_bridge.settings page:imager action:reset"
-hint = "Every value of this tab back to Octane's own"
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Passes"
-label = "Beauty Passes"
-
-[[properties.field]]
-channel = "passDiffuse"
-label = "Diffuse"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passDiffuseDirect"
-label = "Diffuse Direct"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passDiffuseIndirect"
-label = "Diffuse Indirect"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passDiffuseFilter"
-label = "Diffuse Filter"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passReflection"
-label = "Reflection"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passReflectionDirect"
-label = "Reflection Direct"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passReflectionIndirect"
-label = "Reflection Indirect"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passReflectionFilter"
-label = "Reflection Filter"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passRefraction"
-label = "Refraction"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passRefractionFilter"
-label = "Refraction Filter"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passTransmission"
-label = "Transmission"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passTransmissionFilter"
-label = "Transmission Filter"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passEmitters"
-label = "Emission"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passEnvironment"
-label = "Environment"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passSSS"
-label = "Subsurface Scattering"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passVolume"
-label = "Volume"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passVolumeEmission"
-label = "Volume Emission"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passVolumeMask"
-label = "Volume Mask"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passShadow"
-label = "Shadow"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passIrradiance"
-label = "Irradiance"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLightDirection"
-label = "Light Direction"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passNoise"
-label = "Noise"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passPostProcessing"
-label = "Post Processing"
-kind = "check"
-default = false
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Passes"
-label = "Light Passes"
-
-[[properties.field]]
-channel = "passSunLight"
-label = "Sunlight"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passAmbientLight"
-label = "Environment Light"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLight1"
-label = "Light Pass 1"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLight2"
-label = "Light Pass 2"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLight3"
-label = "Light Pass 3"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLight4"
-label = "Light Pass 4"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLight5"
-label = "Light Pass 5"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLight6"
-label = "Light Pass 6"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLight7"
-label = "Light Pass 7"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLight8"
-label = "Light Pass 8"
-kind = "check"
-default = false
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Passes"
-label = "Info Passes"
-
-[[properties.field]]
-channel = "passZDepth"
-label = "Z-Depth"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passGeometricNormal"
-label = "Geometric Normal"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passShadingNormal"
-label = "Shading Normal"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passVertexNormal"
-label = "Smooth Normal"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passTangentNormal"
-label = "Tangent Normal"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passPosition"
-label = "Position"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passUvCoordinates"
-label = "UV Coordinates"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passMotionVector"
-label = "Motion Vector"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passMaterialId"
-label = "Material ID"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passObjectId"
-label = "Object ID"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLightPassId"
-label = "Light Pass ID"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passRenderLayerId"
-label = "Render Layer ID"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passRenderLayerMask"
-label = "Render Layer Mask"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passWireframe"
-label = "Wireframe"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passAmbientOcclusion"
-label = "Ambient Occlusion"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passOpacity"
-label = "Opacity"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passRoughness"
-label = "Roughness"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passIor"
-label = "IOR"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passMetalness"
-label = "Metalness"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passBakingGroupId"
-label = "Baking Group ID"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passObjectLayerColor"
-label = "Object Layer Color"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "infoMaxSamples"
-label = "Info Pass Max Samples"
-kind = "count"
-default = 128
-max = 1000000
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Passes"
-label = "Cryptomatte"
-
-[[properties.field]]
-channel = "passCryptomatteMaterialNodeName"
-label = "Material Node Name"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passCryptomatteObjectNodeName"
-label = "Object Node Name"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passCryptomatteInstance"
-label = "Instance"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "cryptoBins"
-label = "Cryptomatte Bins"
-kind = "count"
-default = 6
-max = 1000000
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Passes"
-label = "Render Layer Passes"
-
-[[properties.field]]
-channel = "passLayerShadows"
-label = "Layer Shadows"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLayerBlackShadows"
-label = "Layer Black Shadows"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "passLayerReflections"
-label = "Layer Reflections"
-kind = "check"
-default = false
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Passes"
-label = "Render Layer"
-
-[[properties.field]]
-channel = "layerOn"
-label = "Render Layer"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "layerId"
-label = "Active Layer ID"
-kind = "count"
-default = 1
-max = 1000000
-
-[[properties.field]]
-channel = "layerInvert"
-label = "Invert"
-kind = "check"
-default = false
-
-[[properties.field]]
-channel = "layerMode"
-label = "Mode"
-kind = "choice"
-choices = ["Normal", "Hide Inactive Layers", "Only Side Effects", "Hide From Camera"]
-default = 0
-
-[[properties.button]]
-label = "Octane Defaults"
-command = "octane_bridge.settings page:passes action:reset"
-hint = "Every value of this tab back to Octane's own"
-
-[[properties]]
-target = "item:octane_bridge.settings"
 tab = "Environment"
-label = "Environment"
+section = "Daylight"
 
-[[properties.field]]
-channel = "importance"
-label = "Importance Sampling"
-kind = "check"
-default = true
-
-[[properties.field]]
-channel = "castPhotons"
-label = "Cast Photons"
-kind = "check"
-default = true
-
-[[properties.field]]
-channel = "mediumRadius"
-label = "Medium Radius"
-kind = "number"
-default = 1.0
-
-[[properties]]
-target = "item:octane_bridge.settings"
-tab = "Environment"
-label = "Daylight"
-
-[[properties.field]]
-channel = "skyModel"
-label = "Sky Model"
-kind = "choice"
-choices = ["Old", "New", "Nishita", "Hosek"]
-default = 1
-
-[[properties.field]]
-channel = "turbidity"
-label = "Turbidity"
-kind = "number"
-default = 2.2
-
-[[properties.field]]
-channel = "skyPower"
-label = "Power"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "sunIntensity"
-label = "Sun Intensity"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "sunSize"
-label = "Sun Size"
-kind = "number"
-default = 1.0
-
-[[properties.field]]
-channel = "northOffset"
-label = "North Offset"
-kind = "number"
-default = 0.0
-
-[[properties.button]]
-label = "Octane Defaults"
-command = "octane_bridge.settings page:environment action:reset"
-hint = "Every value of this tab back to Octane's own"
-
-[[properties]]
-target = "item:camera"
-label = "Octane"
-
-[[properties.button]]
-label = "Octane Settings"
-command = "octane_bridge.settingsItem"
-hint = "Selects the scene's Octane Settings item, and adds it when there is none"
-
-[[menu]]
-path = "Octane/Settings in Properties"
-command = "octane_bridge.settingsItem"
-# --- Octane settings item (end)
+# --- Octane renderer (end)
 
 # --- Octane materials (begin)
 # Octane materials in the Shader Tree (made by `python3 -m octane_bridge.materials`

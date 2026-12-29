@@ -58,8 +58,9 @@ def preview_resolution(render, scale):
     return [max(16, int(w * f)), max(16, int(h * f))]
 
 
-def settings_op(render, scale=0.5, max_samples=None, kernel=None, shared_view=False):
-    op = {"op": "settings", "res": preview_resolution(render, scale)}
+def settings_op(render, scale=0.5, max_samples=None, kernel=None, shared_view=False,
+                full_size=False):
+    op = {"op": "settings", "res": (resolution if full_size else preview_resolution)(render, scale)}
     if max_samples:
         op["maxSamples"] = int(max_samples)
     if kernel:
