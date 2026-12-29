@@ -2380,9 +2380,25 @@ function OPS.material(op)
     m = m or ensure(nt, name)
     S.matKit[op.tag] = op.values and true or nil
     local cpin = op.colorPin or "albedo"
+    -- a plain value where a texture was (another render pass, a layer turned
+    -- off): the texture goes first, a value on its pin never reaches Octane
+    local function free(ix, imagesOnly)
+      local ok, c = pcall(m.getConnectedNodeIx, m, ix)
+      if not (ok and c) or c:getProperties().pinOwned then return end
+      if imagesOnly and INAME(c):sub(1, #PFX + 4) ~= PFX .. "tex " then return end
+      if not pcall(m.disconnectIx, m, ix) then pcall(m.connectToIx, m, ix, nil) end
+    end
+    local function plain(pin, value)
+      local ix = pinIndex(m, pin)
+      if ix then free(ix); setPinIx(m, ix, value) end
+    end
+    for _, pin in ipairs({ "bump", "normal" }) do    -- an image that is gone
+      local ix = not op[pin .. "Tex"] and pinIndex(m, pin)
+      if ix then free(ix, true) end
+    end
     if op.albedoOsl then connect(m, cpin, oslNode(op.tag, "albedo", op.albedoOsl))
     elseif op.albedoTex then connect(m, cpin, imageNode(op.albedoTex))
-    elseif op.albedo then setPin(m, cpin, op.albedo) end
+    elseif op.albedo then plain(cpin, op.albedo) end
     if not op.albedoOsl then dropOsl(op.tag, "albedo") end
     -- 0.8.27: texture layer stacks on roughness, metallic, specular,
     -- opacity and bump (Operandi's OSL of the stack, else its image file,
@@ -2391,7 +2407,7 @@ function OPS.material(op)
       local osl, tex = op[slot .. "Osl"], op[slot .. "Tex"]
       if osl and pinIndex(m, slot) then connect(m, slot, oslNode(op.tag, slot, osl))
       elseif tex then connect(m, slot, imageNode(tex, true))
-      elseif op[slot] ~= nil then setPin(m, slot, op[slot]) end
+      elseif op[slot] ~= nil then plain(slot, op[slot]) end
       if not (osl and pinIndex(m, slot)) then dropOsl(op.tag, slot) end
     end
     if op.normalTex then connect(m, "normal", imageNode(op.normalTex, true)) end
