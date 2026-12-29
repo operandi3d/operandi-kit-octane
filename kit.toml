@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.8"
+version = "0.5.9"
 api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -168,6 +168,30 @@ name = "kernel"
 label = "Kernel"
 description = "Octane's kernel: type (or value) pathtracing, directlighting, photontracing, pmc or info; samples: the most samples per pixel (the Kernel page's Max Samples, kept with the scene)."
 args = ["type", "samples", "value"]
+
+[[python.command]]
+name = "snapshot"
+label = "Keep Snapshot"
+description = "Keeps Octane's picture as it is now (a PNG in Documents/Octane Renders/Snapshots) to compare later renders with; name: else the panel's Name, else Snapshot 1, 2 ..."
+args = ["name"]
+
+[[python.command]]
+name = "compare"
+label = "Compare"
+description = "Lays a snapshot over Octane's picture up to a line: on:true, false or toggle; value:<snapshot> chooses it (Newest: the last one kept) and turns it on."
+args = ["on", "value"]
+
+[[python.command]]
+name = "compareLine"
+label = "Compare Line"
+description = "Moves the line between snapshot and render to x y (0..1 from the picture's top left)."
+args = ["x", "y"]
+
+[[python.command]]
+name = "deleteSnapshot"
+label = "Delete Snapshot"
+description = "Deletes the snapshot chosen in the render view's Compare With list, or name."
+args = ["name"]
 
 [[python.command]]
 name = "saveImage"
@@ -345,6 +369,10 @@ command = "octane_bridge.nodeCatalog"
 path = "Octane/Render View"
 command = "operandi.panel.kind kind:{Kit View octane_bridge.render}"
 separator_before = true
+
+[[menu]]
+path = "Octane/Compare Renders"
+command = "octane_bridge.panel name:compare"
 
 [[menu]]
 path = "Octane/Octane Panel"
@@ -2758,6 +2786,49 @@ section = "Timeline"
 # comps as tabs, layers with mode, opacity and track matte, effects and
 # masks under them, a bar and keys per layer in the scene's time range.
 # Needs Operandi's stack views.
+[[panel]]
+id = "compare"
+label = "Octane Compare"
+status = "No snapshots yet: Keep Snapshot keeps Octane's picture."
+
+# read on every tick, so the line follows while it is dragged
+[[panel.field]]
+key = "position"
+label = "Position"
+kind = "percent"
+default = 50.0
+
+[[panel.field]]
+key = "direction"
+label = "Direction"
+kind = "choice"
+choices = ["Left / Right", "Top / Bottom"]
+default = 0
+
+[[panel.button]]
+label = "Compare"
+command = "octane_bridge.compare on:toggle"
+icon = "icons/compare.svg"
+
+[[panel.field]]
+key = "name"
+label = "Name (empty: Snapshot 1, 2 ...)"
+kind = "text"
+default = ""
+section = "Snapshots"
+
+[[panel.button]]
+label = "Keep Snapshot"
+command = "octane_bridge.snapshot"
+icon = "icons/snapshot.svg"
+section = "Snapshots"
+
+[[panel.button]]
+label = "Delete Chosen Snapshot"
+command = "octane_bridge.deleteSnapshot name:{}"
+icon = "icons/delete.svg"
+section = "Snapshots"
+
 [[view]]
 id = "compositor"
 label = "Octane Compositor"
@@ -2840,6 +2911,11 @@ label = "Preview size"
 command = "octane_bridge.scale"
 items = [["Fit 960", "-960"], ["Fit 1280", "-1280"], ["Fit 1920", "-1920"], ["25 %", "0.25"], ["50 %", "0.5"], ["100 %", "1"]]
 current = "scale"
+
+[[view.choice]]
+label = "Compare With"
+command = "octane_bridge.compare"
+file = "{cache}/OctaneRender/OperandiLiveBridge/ui/snapshots.json"
 
 [[view.choice]]
 label = "Pass"
@@ -2935,6 +3011,28 @@ icon = "icons/export.svg"
 label = "Save image (once the frame has all its samples)"
 command = "octane_bridge.saveImage when:done"
 icon = "icons/camera.svg"
+
+[[view.button]]
+label = "Keep Snapshot: keep this picture to compare later renders with"
+command = "octane_bridge.snapshot"
+icon = "icons/snapshot.svg"
+
+[[view.button]]
+label = "Compare: the snapshot over Octane's picture, up to a line"
+command = "octane_bridge.compare on:toggle"
+icon = "icons/compare.svg"
+on = "compare"
+
+[[view.button]]
+label = "Place Compare Line: click the picture where the line should be (Esc ends)"
+command = "octane_bridge.compareLine"
+icon = "icons/compare_line.svg"
+pick = true
+
+[[view.button]]
+label = "Compare settings: a slider for the line, its direction, the snapshots"
+command = "octane_bridge.panel name:compare"
+icon = "icons/compare_settings.svg"
 
 [[view.button]]
 label = "Self test: did everything arrive in Octane?"

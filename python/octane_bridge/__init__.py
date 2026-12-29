@@ -27,6 +27,7 @@ def _forget_old_modules():
 _forget_old_modules()
 
 from . import comp_masks, comp_menu, comp_time, compositor, light_link, light_settings, ocio
+from . import snapshots
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -340,6 +341,7 @@ def _tick_once():
     if _job is None and now < _scene_due[0]:
         try:
             _live.follow_camera()
+            _compare_tick()
         except Exception:       # the next whole tick says what is wrong
             _scene_due[0] = 0.0
         return
@@ -1061,7 +1063,8 @@ def stopRender():
     _show_status()
 
 
-PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light", "linking")
+PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light", "linking",
+          "compare")
 
 
 def panel(name="live"):
@@ -1400,12 +1403,16 @@ def _write_view():
             octane_app.mark_connected(_live.exchange)
             _connected_marked[0] = True
         current = viewtools.frame_current(status, _timer is not None, alive, _since_gen)
-        viewtools.write_display(root, current, status)
+        comparing = _write_compare(root, current)
+        if not comparing:
+            viewtools.write_display(root, current, status)
         viewtools.write_view(root, status, {
             # the idle picture's play symbol is a button: it starts the live
             # link, or Octane when the link waits for it
             "click": _idle_click(current),
-            "frameCurrent": bool(current),
+            # the comparison is a picture file: the shared frame is Octane's alone
+            "frameCurrent": bool(current) and not comparing,
+            "compare": _compare.on,
             "live": _timer is not None, "anim": bool(_live.anim_live),
             "drawMask": _draw_mask[0],
             "solo": _live.sync.solo is not None,
@@ -1416,6 +1423,159 @@ def _write_view():
             idle=viewtools.LINK_OFF if alive else viewtools.NOT_RUNNING)
     except Exception:
         pass
+
+
+# -- render snapshots and Compare (snapshots.py) --------------------------------------
+
+_compare = snapshots.Compare()
+
+
+def _compare_panel(key, value=None):
+    """The Compare panel's value, or sets it; None without kit panels."""
+    import operandi
+    call = getattr(operandi, "panel_get" if value is None else "panel_set", None)
+    if call is None:
+        return None
+    try:
+        return call("octane_bridge.compare", key) if value is None else \
+            call("octane_bridge.compare", key, value)
+    except Exception:
+        return None
+
+
+def _read_compare_panel():
+    """The line follows the panel while its Position is dragged."""
+    position, direction = _compare_panel("position"), _compare_panel("direction")
+    if isinstance(position, (int, float)) and not isinstance(position, bool):
+        _compare.position = min(1.0, max(0.0, position / 100.0))
+    if direction in (0, 1) and not isinstance(direction, bool) and direction != _compare.direction:
+        _compare.direction = int(direction)
+        _compare_status()
+
+
+def _write_compare(root, current):
+    """The render view's picture as the comparison; False when it shows
+    Octane's frame (or the idle picture) as always."""
+    snapshots.write_list(root, _compare)
+    if not _compare.on or not current:
+        return False
+    try:
+        _read_compare_panel()
+        return _compare.write(root)
+    except Exception:
+        _log("compare:\n" + _traceback())
+        return False
+
+
+def _compare_tick():
+    """Between two whole ticks: a dragged line needn't wait for the scene."""
+    if _compare.on and _compare.shown:
+        _read_compare_panel()
+        _compare.write(_live.exchange.root)
+
+
+def _compare_status():
+    name = _compare.name()
+    if name is None:
+        text = "No snapshots yet: Keep Snapshot keeps Octane's picture."
+    elif _compare.on:
+        text = "%s: %s. %s: Octane now." % (
+            ("Left", name, "Right") if _compare.direction == 0 else ("Top", name, "Bottom"))
+    else:
+        text = "Compare is off. Newest snapshot: %s" % snapshots.names()[0]
+    _compare_panel("status", text)
+
+
+def _show_compare():
+    """After a command: the view and the panel's status, also with the live
+    link off (its ticks then don't write them)."""
+    if _live is not None:
+        _write_view()
+    else:
+        snapshots.write_list(default_dir(), _compare)
+    _read_compare_panel()
+    _compare_status()
+
+
+def _frame_is_ours():
+    from . import viewtools
+    return _live is not None and viewtools.frame_current(
+        _live.exchange.status(), _timer is not None, _live.exchange.service_alive(), _since_gen)
+
+
+def snapshot(name=None):
+    """Keeps Octane's picture as it is now, as a PNG in Documents/Octane
+    Renders/Snapshots, to compare later renders with. name: else the
+    panel's Name, else Snapshot 1, 2 ..."""
+    import operandi
+    if not _frame_is_ours():
+        raise operandi.CommandError("No picture of this scene to keep yet: turn Live on first")
+    wanted = name or _compare_panel("name") or ""
+    try:
+        kept = snapshots.keep(_live.exchange.root, wanted)
+    except OSError as e:
+        raise operandi.CommandError("Can't write the snapshot: %s" % e)
+    if kept is None:
+        raise operandi.CommandError("Can't read Octane's picture; try again when it has samples")
+    print("Octane: kept %s" % snapshots.path_of(kept))
+    _show_compare()
+
+
+def compare(on="toggle", value=None):
+    """Lays a snapshot over Octane's picture up to a line. on: true, false
+    or toggle; value: the snapshot (Newest follows the last one kept),
+    which turns it on."""
+    import operandi
+    if value is not None:
+        if value == snapshots.NONE:
+            raise operandi.CommandError("No snapshots yet: Keep Snapshot first")
+        if value != snapshots.NEWEST and value not in snapshots.names():
+            raise operandi.CommandError("No snapshot named %s" % value)
+        _compare.snapshot, wanted = value, True
+    else:
+        wanted = not _compare.on if str(on).lower() == "toggle" else _flag(on)
+    if wanted and _compare.name() is None:
+        raise operandi.CommandError("No snapshots yet: Keep Snapshot first")
+    _compare.on = wanted
+    if not wanted:
+        _compare.forget()
+    print("Octane: compare %s" % ("with " + _compare.name() if wanted else "off"))
+    _show_compare()
+
+
+def compareLine(x=None, y=None, **rest):
+    """Moves the line to x y (0..1 from the picture's top left): the render
+    view's picking tool. Turns Compare on."""
+    import operandi
+    if x is None or y is None:
+        raise operandi.CommandError("x and y: where the line goes, 0..1 from the top left")
+    if _compare.name() is None:
+        raise operandi.CommandError("No snapshots yet: Keep Snapshot first")
+    _read_compare_panel()
+    at = min(1.0, max(0.0, float(y if _compare.direction == 1 else x)))
+    _compare.position = at
+    _compare_panel("position", round(at * 100.0, 1))
+    _compare.on = True
+    _show_compare()
+
+
+def deleteSnapshot(name=None):
+    """Deletes the snapshot chosen in the view's Compare With list, or name.
+    Newest isn't enough: it could be another one than meant."""
+    import operandi
+    name = name or _compare.snapshot
+    if name == snapshots.NEWEST or name not in snapshots.names():
+        raise operandi.CommandError("Choose the snapshot by its name first (Compare With, under the picture)")
+    try:
+        os.remove(snapshots.path_of(name))
+    except OSError as e:
+        raise operandi.CommandError("Can't delete %s: %s" % (name, e))
+    if _compare.snapshot == name:
+        _compare.snapshot = snapshots.NEWEST
+        _compare.on = False         # not another picture in its place unasked
+        _compare.forget()
+    print("Octane: deleted snapshot %s" % name)
+    _show_compare()
 
 
 def _idle_click(current):

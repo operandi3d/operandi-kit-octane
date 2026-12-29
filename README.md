@@ -279,11 +279,15 @@ the Octane Render view shows it (see below).
 | `octane_bridge.clay value:normal\|clay\|color` | Octane's clay mode (also the Kernel page's Clay Mode) |
 | `octane_bridge.kernel type:pathtracing\|directlighting\|photontracing\|pmc\|info samples:<n>` | Octane's kernel and its sample limit (also the Kernel page's Kernel choice) |
 | `octane_bridge.saveImage path: when:now\|done fmt:` | saves Octane's picture (the panel's Image File when no path) |
+| `octane_bridge.snapshot name:` | keeps Octane's picture to compare with (Snapshot 1, 2 ... without a name) |
+| `octane_bridge.compare on:true\|false\|toggle value:<snapshot>\|Newest` | the snapshot over Octane's picture up to a line |
+| `octane_bridge.compareLine x: y:` | moves the line (0..1 from the top left) |
+| `octane_bridge.deleteSnapshot name:` | deletes a snapshot (the one chosen in Compare With when no name) |
 | `octane_bridge.light action:apply\|reset\|open <setting>:<value>` | Octane's settings of the selected light (see Octane Light) |
 | `octane_bridge.lightLink action:apply\|reset\|open sun: environment: pass1..pass20:` | light linking of the selected objects (see Light Linking) |
 | `octane_bridge.selftest` | checks in Octane that what the live link sent arrived; the answer comes as lines and in the status |
 | `octane_bridge.status` | service, link state, picture path |
-| `octane_bridge.panel name:<panel>` | opens a kit panel (live, light, linking, kernel, imager, passes, environment, animation, batch, comp) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
+| `octane_bridge.panel name:<panel>` | opens a kit panel (live, light, linking, kernel, imager, passes, environment, animation, batch, comp, compare) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
 
 ## Octane Light
 
@@ -341,6 +345,18 @@ camera the bridge sent against the scene's meshes, as qkLiveBridge's
 picker.py does (Replicator copies are not picked yet). The view reads
 `ui/view.json` in the bridge folder: the service's status with the kit's
 state on top.
+
+**Snapshots and Compare.** Keep Snapshot saves Octane's picture as it is
+now as a PNG in `Documents/Octane Renders/Snapshots`. Compare lays a
+snapshot over the live picture: the snapshot left of (or above) a line,
+Octane's picture beyond it, also while it renders. Compare With, under the
+picture, chooses the snapshot; Newest follows the last one kept. The line
+follows Position in the panel Octane Compare (Kits > Octane > Compare
+Renders) while you drag it, and Place Compare Line puts it where you click
+the picture. A snapshot of another preview size is fitted to the live one.
+A kit can't take a drag on the picture or write text on it, so the line
+itself can't be dragged and the names are in the panel's status. Compare
+starts switched off; snapshots, position and direction are kept.
 
 The panel "Octane Live Bridge" groups its buttons and fields by Octane,
 Live, Render, Animation and Colour, with the same icons.
@@ -435,6 +451,7 @@ picker had no imager to work on).
 | `python/octane_bridge/textures.py` | finding image files (`path_map.json`), what's missing |
 | `python/octane_bridge/checkup.py` | the self test's report |
 | `python/octane_bridge/viewtools.py` | the render view's pickers, preview sizes, clay modes, status line and the files it reads |
+| `python/octane_bridge/snapshots.py` | render snapshots and the picture Compare shows |
 | `python/octane_bridge/pages.py` | Octane's own settings pages (kernel, imager, passes, environment) and where they are kept |
 | `python/octane_bridge/compositor.py` | the comps: layer kinds, effects, pins, the service's `comps` op |
 | `python/octane_bridge/comp_masks.py` | masks (Cryptomatte, rectangle, ellipse, drawn as PNG) and track mattes |
@@ -634,9 +651,9 @@ the UI (each would be an addition to Operandi's kit API):
   separate from the lighting one, and
   **light-linking masks**: Operandi's environments and lights have no such
   settings yet.
-- **The render view's overlays**: Lock, A/B compare, the stats over the
-  picture and the big play button need kit views to draw over the picture
-  and keep a second picture.
+- **The render view's overlays**: Lock, a compare line dragged on the
+  picture itself, the stats over the picture and the big play button need
+  kit views to draw over the picture.
 - **Animated image sequences and OSL parameters over time**: the snapshot
   names a texture's file, not its frame, and OSL textures have no
   animated inputs yet.
