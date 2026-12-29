@@ -3604,15 +3604,15 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "borderModeU"
   label = "Border Mode (U)"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
   default = 0
 
   [[material.field]]
   key = "borderModeV"
   label = "Border Mode (V)"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
   default = 0
 
   [[material.field]]
@@ -3739,8 +3739,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "noiseType"
   label = "Noise Type"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Perlin", "Turbulence", "Circular", "Chips", "Voronoi"]
   default = 0
 
   [[material.field]]
@@ -3843,8 +3843,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "mode"
   label = "Mode"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Scalar", "Vector"]
   default = 0
 
   [[material.field]]
@@ -4592,8 +4592,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "noiseType"
   label = "Noise Type"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Box", "Blistered Turbulence", "Buya", "Cell Noise", "Cranal", "Dents", "Displaced Turbulence", "FBM", "Hama", "Luka", "Mod Noise", "Naki", "Noise", "Nutous", "Ober", "Pezo", "Poxo", "Sema", "Stupl", "Turbulence", "VL Noise", "Wavy Turbulence", "Cell Voronoi", "Displaced Voronoi", "Voronoi 1", "Voronoi 2", "Voronoi 3", "Zada", "Fire", "Electric", "Gaseous", "Ridged Multi Fractal"]
   default = 0
 
   [[material.field]]
@@ -5159,8 +5159,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "operationType"
   label = "Type"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Bricks", "Fancy tiles", "Hexagons", "Scales", "Triangles", "Voronoi"]
   default = 0
 
   [[material.field]]
@@ -5316,15 +5316,15 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "axis"
   label = "Axis"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["X", "Y", "Z"]
   default = 0
 
   [[material.field]]
   key = "shape"
   label = "Shape"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Sine", "Square", "Saw"]
   default = 0
 
   [[material.field]]
@@ -6364,8 +6364,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "shape"
   label = "Shape"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Rectangle", "Circle", "Ring", "Frame"]
   default = 2
 
   [[material.field]]
@@ -6779,9 +6779,9 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "operationType"
   label = "Type"
-  kind = "count"
-  max = 1000
-  default = 0
+  kind = "choice"
+  choices = ["Blaschke product", "Candle flame", "Combustible Voronoi", "Fire emitter", "Fractal 1", "Fractal 2", "Fractal 3", "Kaleidoscope", "Mist", "Neon stripes", "Noise smoke flow", "Paint colors 1", "Particles", "Portal", "Skinner", "Star scroller", "Sun surface", "Tunnel", "Wavey colors", "Paint colors 2", "Spiral"]
+  default = 2
 
   [[material.field]]
   key = "time"
@@ -7376,8 +7376,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "gradientType"
   label = "Gradient Type"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Linear", "Radial", "Angular", "Polygonal", "Spiral"]
   default = 0
 
   [[material.field]]
@@ -7415,8 +7415,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "borderMode"
   label = "Repetition Mode"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
   default = 0
 
   [[material.field]]
@@ -7776,15 +7776,15 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "dirtOffsetSpace"
   label = "Bias Coordinate Space"
-  kind = "count"
-  max = 1000
-  default = 4
+  kind = "choice"
+  choices = ["World space", "Object space", "Normal space"]
+  default = 2
 
   [[material.field]]
   key = "objectIncludeMode"
   label = "Include Object Mode"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["All", "Self", "Others"]
   default = 0
 
   [[material.field]]
@@ -7801,8 +7801,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "curvatureMode"
   label = "Mode"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["All", "Concavity", "Convexity"]
   default = 2
 
   [[material.field]]
@@ -7845,8 +7845,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "objectIncludeMode"
   label = "Include Object Mode"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["All", "Self", "Others"]
   default = 0
 
   [[material.field]]
@@ -7864,7 +7864,7 @@ output = "octane_bridge.texture"
   key = "mode"
   label = "Mode"
   kind = "choice"
-  choices = ["Normal vs. eye ray", "Normal vs. vector 90°", "Normal vs. vector 180°"]
+  choices = ["Normal vs. eye ray", "Normal vs. vector 90deg", "Normal vs. vector 180deg"]
   default = 0
 
   [[material.field]]
@@ -7917,15 +7917,15 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "normalType"
   label = "Normal Type"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Geometric", "Smooth", "Shading"]
   default = 0
 
   [[material.field]]
   key = "coordinateSystem"
   label = "Coordinate System"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["World", "Camera", "Object", "Tangent"]
   default = 0
 
   [[material.field]]
@@ -7942,8 +7942,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "coordinateSystem"
   label = "Coordinate System"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["World", "Camera", "Object"]
   default = 0
 
 [[material]]
@@ -7965,8 +7965,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "coordinateSystem"
   label = "Coordinate System"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["World", "Camera", "Object", "Tangent"]
   default = 0
 
   [[material.field]]
@@ -7983,8 +7983,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "distanceMode"
   label = "Distance Mode"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Distance", "X-axis offset", "Y-axis offset", "Z-axis offset"]
   default = 0
 
   [[material.field]]
@@ -8203,8 +8203,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "borderModeWCoord"
   label = "Border Mode"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["None", "Wrap around", "Mirror", "Clamp value"]
   default = 0
 
   [[material.field]]
@@ -8358,15 +8358,15 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "borderModeU"
   label = "Border Mode (U)"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
   default = 0
 
   [[material.field]]
   key = "borderModeV"
   label = "Border Mode (V)"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
   default = 0
 
   [[material.field]]
@@ -8445,15 +8445,15 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "borderModeU"
   label = "Border Mode (U)"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
   default = 0
 
   [[material.field]]
   key = "borderModeV"
   label = "Border Mode (V)"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
   default = 0
 
   [[material.field]]
@@ -8500,9 +8500,9 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "positionType"
   label = "Coordinate Space"
-  kind = "count"
-  max = 1000
-  default = 3
+  kind = "choice"
+  choices = ["World space", "Object space"]
+  default = 1
 
   [[material.field]]
   key = "useRestAttributes"
@@ -8935,15 +8935,15 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "gradientInterpolationType"
   label = "Interpolation Type"
-  kind = "count"
-  max = 1000
-  default = 2
+  kind = "choice"
+  choices = ["Constant", "Linear", "Smooth step", "Hermite (cardinal)"]
+  default = 1
 
   [[material.field]]
   key = "gradientInterpolationColorSpace"
   label = "Interpolation Color Space"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Physical", "Perceptual"]
   default = 0
 
   [[material.field]]
@@ -9208,22 +9208,22 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "channelMappingRed"
   label = "Red Mapping"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Red", "Green", "Blue", "Red (inverse)", "Green (inverse)", "Blue (inverse)", "Luminance", "Luminance (inverse)", "Zero", "One"]
   default = 0
 
   [[material.field]]
   key = "channelMappingGreen"
   label = "Green Mapping"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Red", "Green", "Blue", "Red (inverse)", "Green (inverse)", "Blue (inverse)", "Luminance", "Luminance (inverse)", "Zero", "One"]
   default = 1
 
   [[material.field]]
   key = "channelMappingBlue"
   label = "Blue Mapping"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Red", "Green", "Blue", "Red (inverse)", "Green (inverse)", "Blue (inverse)", "Luminance", "Luminance (inverse)", "Zero", "One"]
   default = 2
 
   [[material.field]]
@@ -9453,9 +9453,9 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "colorSpaceConversion"
   label = "Conversion"
-  kind = "count"
-  max = 1000
-  default = 1
+  kind = "choice"
+  choices = ["No conversion", "RGB to HSL", "HSL to RGB", "RGB to HSV", "HSV to RGB", "Linear sRGB to sRGB", "sRGB to linear sRGB", "RGB to xyY", "xyY to RGB", "RGB to XYZ", "XYZ to RGB"]
+  default = 3
 
 [[material]]
 name = "channelInvertTexture"
@@ -9549,8 +9549,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "colorSpaceConversion"
   label = "Conversion"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["No conversion", "RGB to HSL", "HSL to RGB", "RGB to HSV", "HSV to RGB", "Linear sRGB to sRGB", "sRGB to linear sRGB", "RGB to xyY", "xyY to RGB", "RGB to XYZ", "XYZ to RGB"]
   default = 0
 
 [[material]]
@@ -9568,15 +9568,15 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "colorSpaceConversion"
   label = "Conversion"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["No conversion", "RGB to HSL", "HSL to RGB", "RGB to HSV", "HSV to RGB", "Linear sRGB to sRGB", "sRGB to linear sRGB", "RGB to xyY", "xyY to RGB", "RGB to XYZ", "XYZ to RGB"]
   default = 0
 
   [[material.field]]
   key = "colorChannel"
   label = "Channel"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["1", "2", "3"]
   default = 0
 
 [[material]]
@@ -9733,8 +9733,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "interpolationType"
   label = "Interpolation"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Linear", "Smoothstep", "Smootherstep", "Steps", "Posterize"]
   default = 0
 
   [[material.field]]
@@ -9800,8 +9800,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "operationType"
   label = "Operation"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Less (A < B)", "Greater (A > B)", "Equal (A == B)", "Not equal (A != B)", "Less or equal (A <= B)", "Greater or equal (A >= B)"]
   default = 0
 
   [[material.field]]
@@ -9840,8 +9840,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "operationType"
   label = "Operation"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Add", "Divide", "Exponential [a^b]", "Logarithm [log_b(a)]", "Multiply", "Remainder (always positive)", "Remainder (keeps sign of a)", "Subtract", "Maximum value", "Minimum value", "Arc tangent", "Cross product", "Dot product"]
   default = 0
 
 [[material]]
@@ -9859,8 +9859,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "operationType"
   label = "Operation"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Absolute value", "Exponential [2^x]", "Exponential [e^x]", "Exponential [e^x - 1]", "Fraction", "Inverse square root [1/sqrt(x)]", "Invert [1-x]", "Logarithm base 10", "Logarithm base 2", "Logarithm base e", "Logarithm base radix", "Negate [-x]", "Reciprocal [1/x]", "Sign", "Square root [sqrt(x)]", "Degrees to radians", "Radians to degrees", "Round", "Round down", "Round up", "Truncate", "Arc cosine", "Arc sine", "Arc tangent", "Cosine", "Hyperbolic cosine", "Hyperbolic sine", "Hyperbolic tangent", "Sine", "Tangent", "Length", "Normalize"]
   default = 0
 
 [[material]]
@@ -9885,8 +9885,8 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "noiseType"
   label = "Noise Function"
-  kind = "count"
-  max = 1000
+  kind = "choice"
+  choices = ["Perlin", "Unsigned perlin", "Cell", "Hash"]
   default = 0
 
 [[material]]
@@ -9951,9 +9951,9 @@ output = "octane_bridge.texture"
   [[material.field]]
   key = "orientation"
   label = "Orientation"
-  kind = "count"
-  max = 1000
-  default = 3
+  kind = "choice"
+  choices = ["Surface normal", "Direction - world space", "Direction - object space", "Target point - world space", "Target point - object space"]
+  default = 2
 
   [[material.field]]
   key = "target_x"

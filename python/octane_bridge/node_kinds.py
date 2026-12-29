@@ -16,7 +16,7 @@ How a pin becomes values of the layer:
   has them, sent as one matrix.
 - projection pin: a choice; anything but Octane's default is a node.
 - vector pin: one number per component.
-- enum pin: names where they are known (ENUMS), else Octane's number.
+- enum pin: a choice of Octane's own option names.
 
 Only values that differ from Octane's default are sent.
 """
@@ -54,13 +54,6 @@ GROUPS = [
               "MATH_UNARY", "RANDOM_MAP", "RAY_SWITCH", "SPOTLIGHT"]),
 ]
 
-# Names of enum values, from Octane's own pin descriptions. The others stay
-# numbers until the catalog lists Octane's constants (service 0.8.48).
-ENUMS = {
-    ("NT_TEX_FALLOFF", "mode"): [("Normal vs. eye ray", 0), ("Normal vs. vector 90°", 1),
-                                 ("Normal vs. vector 180°", 2)],
-}
-
 PROJECTIONS = [("Mesh UV", "NT_PROJ_UVW"), ("XYZ to UVW", "NT_PROJ_LINEAR"), ("Box", "NT_PROJ_BOX"),
                ("Triplanar", "NT_PROJ_TRIPLANAR"), ("Spherical", "NT_PROJ_SPHERICAL"),
                ("Cylindrical", "NT_PROJ_CYLINDRICAL"), ("Perspective", "NT_PROJ_PERSPECTIVE"),
@@ -92,6 +85,15 @@ def _round(v):
     return round(v, 4) if isinstance(v, float) else v
 
 
+def _options(info):
+    """[[name, Octane's value]] of an enum pin. Octane groups long lists
+    ("Functions|Add"); the group is kept only where a name needs it."""
+    names = info["entryLabels"]
+    short = [n.rpartition("|")[2] for n in names]
+    return [[s if short.count(s) == 1 else n.replace("|", ": "), v]
+            for n, s, v in zip(names, short, info["entryValues"])]
+
+
 def extract(catalog):
     """The part of a node catalog the kit ships."""
     by = {n["nt"]: n for n in catalog["nodes"]}
@@ -105,6 +107,8 @@ def extract(catalog):
                        if p.get(k) is not None}
                 if pin["type"] == "PT_TRANSFORM":
                     pin.pop("default", None)
+                elif pin["type"] == "PT_ENUM":
+                    pin["options"] = _options(p["info"])
                 pins.append(pin)
             out.append({"nt": node["nt"], "label": node["name"], "group": group, "pins": pins})
     return {"service": catalog.get("service"), "nodes": out}
@@ -161,11 +165,11 @@ def fields_of(node, texture):
             at = [nt for _, nt in PROJECTIONS].index(p["node"])
             fields.append(_field(key, label, "choice", at, name, "projection",
                                  choices=PROJECTIONS, octane=p["node"]))
-        elif kind == "PT_ENUM" and (node["nt"], name) in ENUMS:
-            choices = ENUMS[node["nt"], name]
+        elif kind == "PT_ENUM":
+            choices = [tuple(o) for o in p["options"]]
             at = [v for _, v in choices].index(default)
             fields.append(_field(key, label, "choice", at, name, "value", choices=choices, octane=default))
-        elif kind in ("PT_FLOAT", "PT_INT", "PT_ENUM"):
+        elif kind in ("PT_FLOAT", "PT_INT"):
             whole = kind != "PT_FLOAT"
             if isinstance(default, list):
                 for i, v in enumerate(default):

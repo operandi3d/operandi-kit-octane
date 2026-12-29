@@ -517,10 +517,10 @@ material with wired pins goes to Octane as a node tree: the wired pins
 use the nodes, the others keep the material's values. Texture layers
 above it in the Shader Tree don't reach those trees.
 
-A node's transform is Position, Rotation and Scale Factor per axis, as an item's (metres where the texture lies in the scene, plain numbers in UV space); its projection is
-a drop-down. Only values that differ from Octane's defaults are sent. An
-option whose names the kit doesn't know yet (Noise Type, for one) is
-Octane's number.
+A node's transform is Position, Rotation and Scale Factor per axis, as an
+item's (metres where the texture lies in the scene, plain numbers in UV
+space); its projection is a drop-down. Options have Octane's own names.
+Only values that differ from Octane's defaults are sent.
 
 `materials.py` (`NODE_KINDS`) holds the first six nodes; the others come
 from Octane's own list: `node_kinds.py` picks them from the

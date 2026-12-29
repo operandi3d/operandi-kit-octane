@@ -249,6 +249,22 @@ class OctaneTextureTests(unittest.TestCase):
             ("Position X", "number"), ("Position Y", "number"), ("Rotation Z", "angle"),
             ("Scale Factor X", "number"), ("Scale Factor Y", "number")])
 
+    def test_options_have_octanes_names_and_send_its_values(self):
+        def options(kind, key):
+            f = next(f for f in materials.NODE_KINDS[kind]["fields"] if f["key"] == key)
+            return [name for name, _ in f["choices"]]
+        self.assertEqual(options("noiseTexture", "noiseType"),
+                         ["Perlin", "Turbulence", "Circular", "Chips", "Voronoi"])
+        self.assertEqual(options("mathBinaryTexture", "operationType")[:2], ["Add", "Divide"])
+        # Octane's numbers aren't the places in its list
+        tree = self.tree("mathBinaryTexture", operationType=1)
+        self.assertEqual(tree["values"]["operationType"], 3)
+        for name, spec in materials.NODE_KINDS.items():
+            for f in spec["fields"]:
+                if f["kind"] == "choice":
+                    names = [c[0] for c in f["choices"]]
+                    self.assertEqual(len(names), len(set(names)), (name, f["key"]))
+
     def test_every_row_of_a_node_has_a_label_of_its_own(self):
         # Operandi keeps a row's typed text and focus by its label
         for name, spec in materials.NODE_KINDS.items():
