@@ -242,6 +242,16 @@ class SceneTest(unittest.TestCase):
         finally:
             self.kit._heard[0] = None
 
+    def test_files_never_get_a_views_camera(self):
+        self.kit._view = types.SimpleNamespace(over=False)
+        try:
+            with self.assertRaises(self.op.module.CommandError):
+                self.kit.export("/tmp/a.orbx")
+            self.kit._view.over = True
+            self.kit._view_refuses("export")
+        finally:
+            self.kit._view = None
+
     def test_a_refused_value_keeps_the_row(self):
         self.op.locked = True
         self.kit.settings("imager", "apply", exposure="2.0")

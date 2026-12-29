@@ -566,6 +566,7 @@ def export(path, optimize="true", animation="false"):
     import os
     from . import timeline as anim_mod
     _solo_refuses("export")
+    _view_refuses("export")
     link = _need_live()
     op = {"op": "export", "path": os.path.abspath(os.path.expanduser(path)),
           "optimize": _flag(optimize)}
@@ -647,6 +648,8 @@ def exportPasses(path, groups=None, passes=None, targets="false", optimize="true
     os.makedirs(os.path.dirname(path), exist_ok=True)
     _packing[:] = [path, time.time() - 1.0]
     link.exchange.send(ops)
+    if _view is not None:
+        _view.interrupted()     # Octane's frames are the passes' for a moment
     print("Octane: packing %d passes into %s, one frame each at %g fps (report: out/export.json)"
           % (len(frames), path, ops[-1]["fps"]))
     for line in pass_export.table(frames):
@@ -919,6 +922,7 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None, pas
     if format_of(frame_path(path, 0)) is None:
         raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
     _solo_refuses("render to files")
+    _view_refuses("render to files")
     link = _need_live()
     if not link.exchange.service_alive():
         askLaunch()
@@ -993,6 +997,7 @@ def addToBatch(name=None, path=None, animation="false", start=None, end=None, st
     from . import timeline as anim_mod
     from .render_job import format_of, frame_path
     _solo_refuses("add a job")
+    _view_refuses("add a job")
     link = _need_live()
     if not link.exchange.service_alive():
         askLaunch()
@@ -1739,6 +1744,13 @@ def _solo_refuses(what):
     import operandi
     if _live is not None and _live.sync.solo is not None:
         raise operandi.CommandError("Solo Node is on: turn it off before you " + what)
+
+
+def _view_refuses(what):
+    """While Octane draws a view, its camera and size are that view's."""
+    import operandi
+    if _view is not None and not _view.over:
+        raise operandi.CommandError("Octane draws a Preview or 3D view: close it or pick another style there before you " + what)
 
 
 def _selected_node(layers):
