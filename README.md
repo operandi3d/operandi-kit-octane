@@ -466,7 +466,7 @@ Octane's own settings that Operandi's scene has no place for:
 (or Octane as the Renderer on the Render item) makes Octane the scene's
 renderer and opens its settings. Needs an Operandi with operandi #2917,
 #2918, #2924, #2930, #2932 and #2933 (older ones refuse this kit) and
-Octane restarted once for the service 0.8.52.
+Octane restarted once for the service 0.8.53.
 
 - **Render (F9) and Render Range** go through Octane: the full picture in
   its full size, up to Kernel > Max Samples, with a preview while it
