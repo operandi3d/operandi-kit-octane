@@ -472,7 +472,8 @@ Octane restarted once for the service 0.8.53.
   its full size, up to Kernel > Max Samples, with a preview while it
   renders. The scene is the one from the start of the frame, so work can
   go on. Finish early keeps the samples so far. If Octane isn't running,
-  it is started.
+  it is started. The render's notes give the samples Octane took; the
+  `samples` of Operandi's own render result is the scene's number.
 - **The Render item** holds every value of the four pages in the tabs
   Kernel, Imager, Passes and Environment. Rows the chosen kernel doesn't
   have are greyed. Each change is one undo step, is saved with the scene

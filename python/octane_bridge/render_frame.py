@@ -174,6 +174,7 @@ class Frame:
         saved = self._saved()
         if saved.get("id") == self.id:
             if saved.get("ok"):
+                self._tell_samples(saved)
                 return self.end()
             return self.end("Octane couldn't save the picture: %s" % (saved.get("error") or "no reason given"))
         status = ex.status() or {}
@@ -185,10 +186,18 @@ class Frame:
                 job.partial(self.partial_wanted[1])
             self.partial_wanted = None
             if os.path.isfile(job.picture()):
+                self._tell_samples(status)
                 return self.end()       # saved.json went from the frame's to this one's unseen
         if settled:
             self._report(status, now)
         return True
+
+    def _tell_samples(self, counts):
+        """The samples the picture has, with the render's notes: Operandi
+        itself only knows the scene's own number, which Octane doesn't use."""
+        done, most = int(counts.get("spp") or 0), int(counts.get("maxSpp") or 0)
+        if done >= 1:
+            self.job.note("%d of %d samples" % (done, most) if done < most else "%d samples" % done)
 
     def _report(self, status, now):
         done, most = status.get("spp") or 0, status.get("maxSpp") or 0

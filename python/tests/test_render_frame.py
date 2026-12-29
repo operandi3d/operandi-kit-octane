@@ -95,7 +95,8 @@ class FrameTests(unittest.TestCase):
             if ok:
                 open(save["path"], "w").close()
             with open(os.path.join(self.ex.out, "saved.json"), "w") as f:
-                json.dump({"id": save["id"], "path": save["path"], "ok": ok, "error": None if ok else "disk full"}, f)
+                json.dump({"id": save["id"], "path": save["path"], "ok": ok, "error": None if ok else "disk full",
+                           "spp": status.get("spp"), "maxSpp": status.get("maxSpp")}, f)
 
     def start(self, job):
         session = render_frame.Session(self.live, Host())
@@ -123,6 +124,7 @@ class FrameTests(unittest.TestCase):
         self.octane(save, spp=64, maxSpp=64)
         session.tick()
         self.assertEqual(job.ended, "done")
+        self.assertEqual([v for k, v in job.said if k == "note"], ["64 samples"])
 
     def test_the_open_scene_and_other_commands_wait(self):
         job = Job(self.tmp.name)
@@ -183,9 +185,10 @@ class FrameTests(unittest.TestCase):
         session.tick()
         [now] = self.new_ops()
         self.assertEqual((now["when"], now["id"], now["path"]), ("now", sent[-1]["id"], job.picture()))
-        self.octane(now)
+        self.octane(now, spp=70, maxSpp=2048)
         session.tick()
         self.assertEqual(job.ended, "done")
+        self.assertIn(("note", "70 of 2048 samples"), job.said)
 
     def test_a_frame_cancelled_at_once_leaves_no_save_behind(self):
         job = Job(self.tmp.name)
