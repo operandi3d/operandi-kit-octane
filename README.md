@@ -405,9 +405,9 @@ Octane's own settings that Operandi's scene has no place for:
 
 **Octane as Operandi's renderer.** *Kits > Octane > Render with Octane*
 (or Octane as the Renderer on the Render item) makes Octane the scene's
-renderer. Needs an Operandi with kit renderers by command (operandi
-#2899; older ones refuse this kit) and Octane restarted once for the
-service 0.8.51.
+renderer and opens its settings. Needs an Operandi with operandi #2917,
+#2918, #2924, #2930, #2932 and #2933 (older ones refuse this kit) and
+Octane restarted once for the service 0.8.51.
 
 - **Render (F9) and Render Range** go through Octane: the full picture in
   its full size, up to Kernel > Max Samples, with a preview while it
@@ -418,6 +418,17 @@ service 0.8.51.
   Kernel, Imager, Passes and Environment. Rows the chosen kernel doesn't
   have are greyed. Each change is one undo step, is saved with the scene
   and goes to the live picture. The panels show the same values.
+- **OCIO and LUT** are in the Imager tab, saved with the scene: the
+  config and LUT files, and the config's own views and looks. A scene that
+  sets none leaves Octane's as they are. Each tab has a Defaults button.
+- **Preview window and 3D views:** with Octane as the renderer the Preview
+  (F8) shows Octane's picture, and a 3D view does with Octane picked in
+  its Display menu. The live link turns on if it was off, looks through
+  that view and follows the camera, edits and settings. Octane draws one
+  picture, so the newest view has it and an older one says so; the kit's
+  own render view shows the same picture meanwhile. Live Preview Size
+  sets the share of the view's pixels Octane renders.
+- **Without a window** `operandi-mcp --kits` renders with Octane too.
 - **The live link rests** during a render and catches up two seconds
   after the last frame.
 - **Apply Imager** (on): the picture has the Imager's exposure and tone
@@ -429,7 +440,9 @@ service 0.8.51.
 
 Limits: one picture (no Render Outputs from Octane's passes yet); a render
 region renders the full picture; the comps are the open scene's, not the
-frozen ones; the Render item's own Samples don't count.
+frozen ones. In a view: no distances, so handles hide behind Operandi's
+own surfaces; the Preview's filters don't reach Octane; a view through the
+render camera has its depth of field but not its film offset.
 
 Choices are drop-downs. Options whose Octane default differs between
 kernels (or environments) are only sent once you set them, so the other
@@ -471,6 +484,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_stack.py` | the Compositor view's layer stack (ui/comp_stack.json) and its edits |
 | `python/octane_bridge/renderer_settings.py` | the same settings as rows of the Render item; writes the `[[renderer]]` tables in kit.toml |
 | `python/octane_bridge/render_frame.py` | one frame for Operandi's Render (F9) and Render Range; the live link rests meanwhile |
+| `python/octane_bridge/live_view.py` | Octane's picture in Operandi's Preview window or a 3D view |
 | `python/octane_bridge/comp_menu.py` | the Compositor view's right-click menus: settings with stopwatches, commands |
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
