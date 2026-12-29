@@ -133,6 +133,12 @@ class Sync:
             self.by_revision[shape] = (key, rel)
         return key, rel
 
+    def compact_meshes(self):
+        """The export op's `compact`: smaller files for the meshes Octane has
+        ({} on a service too old to know it is harmless: it is ignored)."""
+        from . import fbxfile
+        return fbxfile.compact(self.exchange.root, [c[2] for c in self.mesh_keys.values()])
+
     def _forget_topology(self, mid):
         """The mesh now shows a file it didn't write itself (another shape's,
         by its revision: an undo, an instance): its kept polygons and its

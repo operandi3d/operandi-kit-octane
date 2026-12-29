@@ -60,7 +60,9 @@ and send the newest state afterwards.
 | `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples), `"now"` or `"never"` | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`}. Since service 0.8.51, `now` with the `id` of a save that still waits takes its place, and `never` only drops it (Operandi's Render finished early or cancelled, render_frame.py) |
 | `render` | `action`: `pause`, `resume`, `restart` | render control |
 | `selftest` | `gen`, `expect` {`objects` [{`id`, `key`}], `lights` [id], `scatters` [{`id`, `count`}]} | checks what arrived; writes `out/selftest.json` |
-| `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX) | packs an ORBX (identical meshes and textures merged) |
+| `passclear` | | drops the kept pass states |
+| `passsnap` | `index` (from 1), `name` | keeps a copy of the scene as it is now, as one render pass of the next `export` with `passes` |
+| `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX); `compact` {OBJ: FBX} (service 0.8.52): smaller files for meshes, both in the bridge folder; with `passes: true` the kept pass states: `passKeys` (keyed, a frame per pass), `fps`, `passTargets` (a render target per pass too), `passGroups` [{`name`, `passes` [names]}] and `passPicks` (per pass: which one of each group, from 1; both 0.8.52) | packs an ORBX (identical meshes and textures merged) and writes `out/export.json`. With passes, what they share is stored once and the rest hangs on switches, one selector per group; `<path>_passes.txt` says which frame is which pass |
 
 Material pins: a mesh's materials are its OBJ `usemtl` names; tags have
 spaces replaced by `_`.
@@ -76,7 +78,7 @@ Y up, as in Operandi.
 ## Further ops
 
 The service knows more ops that the Modo kit sends (lights, scatters,
-animation, motion blur, render passes, G-buffer, offline compositing,
+animation, motion blur, G-buffer, offline compositing,
 plugin node trees). They're documented in the service script itself and
 come into this table as the Operandi side learns to send them. Ops that
 read the official Modo Octane plugin's data (`nodetrees`, `kind: "ocs"`

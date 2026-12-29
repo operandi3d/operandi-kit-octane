@@ -353,6 +353,7 @@ def _tick_once():
         if _view is not None:
             _view.interrupted()
         return              # Octane has a render's scene, not the open one
+    _tell_packed()
     if _view is not None:
         if _view.over:
             _end_view()
@@ -568,6 +569,8 @@ def export(path, optimize="true", animation="false"):
     link = _need_live()
     op = {"op": "export", "path": os.path.abspath(os.path.expanduser(path)),
           "optimize": _flag(optimize)}
+    if op["optimize"]:
+        op["compact"] = link.sync.compact_meshes() or None
     if _flag(animation):
         snap = link.scene.snapshot()
         times = anim_mod.frame_times(snap.get("time") or {})
@@ -583,6 +586,71 @@ def export(path, optimize="true", animation="false"):
             return
     link.send(op)
     print("Octane: exporting %s (report: out/export.json)" % path)
+
+
+_packing = [None, None]      # the pass ORBX Octane is packing, the time it was asked
+
+
+def _tell_packed():
+    """Octane's report of the pass ORBX, once it is there."""
+    import json
+    from . import pass_export
+    path, asked = _packing
+    if path is None or _live is None:
+        return
+    report_file = os.path.join(_live.exchange.out, "export.json")
+    try:
+        if os.path.getmtime(report_file) < asked:
+            return
+        with open(report_file, encoding="utf-8") as f:
+            report = json.load(f)
+    except (OSError, ValueError):
+        return
+    if report.get("path") != path:
+        return
+    _packing[0] = None
+    print("Octane: packed %s" % path)
+    for line in pass_export.report_lines(report):
+        print("  " + line)
+
+
+def exportPasses(path, groups=None, passes=None, targets="false", optimize="true"):
+    """Packs the scene's render passes into one ORBX, a frame per pass, for
+    a farm that renders animations: what every pass shares is stored once,
+    the rest hangs on Octane switches, one selector per pass group. groups:
+    pass groups by name, comma separated (the pass table's current one when
+    left out); several give every combination of their passes. passes: only
+    these, by name. targets:true adds a render target per pass."""
+    import operandi
+    from . import pass_export, versions
+    _solo_refuses("export")
+    link = _need_live()
+    if _job is not None or _frames is not None:
+        raise operandi.CommandError("Octane is rendering: export the passes once it is done")
+    if not link.exchange.service_alive():
+        askLaunch()
+        raise operandi.CommandError("Octane isn't running: it packs the passes")
+    old = versions.problem(link.exchange.status(), pass_export.SERVICE)
+    if old:
+        raise operandi.CommandError(old)
+    names = lambda v: [n.strip() for n in str(v or "").split(",") if n.strip()]
+    path = os.path.abspath(os.path.expanduser(path))
+    if not path.lower().endswith(".orbx"):
+        path += ".orbx"
+    try:
+        held, frames = pass_export.plan(pass_export.read_groups(operandi.run, names(groups)), names(passes))
+        with pass_export.Activated(operandi, held) as activated:
+            ops = pass_export.Collector(link, held, frames, activated.switch).ops(
+                path, _flag(targets), _flag(optimize))
+    except pass_export.PassError as e:
+        raise operandi.CommandError(str(e))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _packing[:] = [path, time.time() - 1.0]
+    link.exchange.send(ops)
+    print("Octane: packing %d passes into %s, one frame each at %g fps (report: out/export.json)"
+          % (len(frames), path, ops[-1]["fps"]))
+    for line in pass_export.table(frames):
+        print("  " + line)
 
 
 def animation(on="true"):

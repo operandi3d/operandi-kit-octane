@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.51"
+SVC.VERSION = "0.8.52"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1245,6 +1245,20 @@ local function oslNode(tag, slot, code)
   local name = PFX .. "osl " .. tag .. " " .. slot
   local t = find(name)
   if t and t:getProperties().type ~= octane.NT_TEX_OSL then t:destroy(); t = nil end
+  -- an image is a file parameter of the shader, a pin of the node: the pin
+  -- keeps its value when the code changes, so another image (another render
+  -- pass, a replaced texture) needs a new node
+  local function files(text)
+    local list = {}
+    for line in tostring(text):gmatch("[^\n]+") do
+      if line:find('widget = "filename"', 1, true) then list[#list + 1] = line end
+    end
+    return table.concat(list, "\n")
+  end
+  if t then
+    local okF, before = pcall(t.getAttribute, t, "shaderCode")
+    if okF and before ~= "" and files(before) ~= files(code) then t:destroy(); t = nil end
+  end
   t = t or ensure(octane.NT_TEX_OSL, name)
   local okC, cur = pcall(t.getAttribute, t, "shaderCode")
   if not (okC and cur == code) then
@@ -3967,6 +3981,17 @@ end
 
 PASS_INDEX_NAME = "Render pass"
 
+-- The selector of one pass group: "Render pass Finish (1 Red, 2 Blue)". One
+-- unnamed group (Modo, protocol before 0.8.52) keeps the plain name.
+function SVC.passIndexName(group)
+  if not group.name then return PASS_INDEX_NAME end
+  local list = {}
+  for i, n in ipairs(group.passes) do list[i] = i .. " " .. n end
+  local text = table.concat(list, ", ")
+  if #text > 160 then text = "1 " .. group.passes[1] .. " ... " .. #group.passes .. " " .. group.passes[#group.passes] end
+  return PASS_INDEX_NAME .. " " .. group.name .. " (" .. text .. ")"
+end
+
 local function shortName(base, names)
   local s = base .. " <" .. table.concat(names, ", ") .. ">"
   if #s > 120 then s = base .. " <" .. names[1] .. " +" .. (#names - 1) .. ">" end
@@ -3980,9 +4005,16 @@ end
 -- different passes, a switch picks them; all switches read the shared int
 -- node "Render pass". So a pass that only changes a light's power adds one
 -- emission node and one switch, not a second scene.
-local function buildPasses(tmp, passes, targets, keys, fps)
+-- groups ({ {name, passes = {names}} }) and picks (per pass: which one of each
+-- group) come from the host; every group has a selector of its own, and what
+-- only one group decides hangs on that group's selector alone.
+local function buildPasses(tmp, passes, targets, keys, fps, groups, picks)
   local P = #passes
-  local info = { names = {}, variants = {}, shared = 0, switches = 0, targets = {} }
+  local info = { names = {}, variants = {}, shared = 0, switches = 0, targets = {}, unswitched = {} }
+  if not (groups and picks and #picks == P) then
+    groups, picks = { { passes = {} } }, {}
+    for i, ps in ipairs(passes) do groups[1].passes[i] = ps.name; picks[i] = { i } end
+  end
   for i, ps in ipairs(passes) do info.names[i] = ps.name end
 
   -- 1. the named nodes of every pass (owned pin nodes belong to their owner)
@@ -4045,32 +4077,79 @@ local function buildPasses(tmp, passes, targets, keys, fps)
   end
 
   -- 3. links: direct where all passes of a copy agree, else a switch
-  local index = octane.node.create{ type = octane.NT_INT, name = PASS_INDEX_NAME, graphOwner = tmp }
-  if not pcall(index.setAttribute, index, octane.A_VALUE, { 1, 0, 0 }) then pcall(index.setAttribute, index, octane.A_VALUE, 1) end
+  local indexes = {}
+  for g, group in ipairs(groups) do
+    local index = octane.node.create{ type = octane.NT_INT, name = SVC.passIndexName(group), graphOwner = tmp }
+    local first = picks[1][g]
+    if not pcall(index.setAttribute, index, octane.A_VALUE, { first, 0, 0 }) then
+      pcall(index.setAttribute, index, octane.A_VALUE, first)
+    end
+    indexes[g] = index
+  end
   local switchCache, emptyGeo = {}, nil
   local function idOf(n) return n and n:getProperties().id or 0 end
-  local function switchFor(pinType, pinName, opts)
+  -- The node group g's selector picks: byPass[k] for its k-th pass.
+  local function groupSwitch(nt, pinName, g, byPass, filler)
     local ids = {}
-    for p = 1, P do ids[p] = idOf(opts[p]) end
-    local ck = pinType .. ":" .. table.concat(ids, ",")
+    for k = 1, #groups[g].passes do ids[k] = idOf(byPass[k] or filler) end
+    local ck = nt .. ":" .. g .. ":" .. table.concat(ids, ",")
     if switchCache[ck] then return switchCache[ck] end
-    local nt = switchTypeFor(pinType)
-    if not nt then return nil end
     local sw = octane.node.create{ type = nt, name = "Pass switch " .. pinName, graphOwner = tmp }
-    sw:setAttribute(octane.A_OPTION_COUNT or "optionCount", P)
+    sw:setAttribute(octane.A_OPTION_COUNT or "optionCount", #groups[g].passes)
     sw:evaluate()
-    sw:connectToIx(1, index)
-    for p = 1, P do
-      local o = opts[p]
-      if not o and pinType == octane.PT_GEOMETRY then
-        emptyGeo = emptyGeo or octane.node.create{ type = octane.NT_GEO_GROUP, name = "Pass: nothing", graphOwner = tmp }
-        o = emptyGeo
-      end
-      if o then pcall(sw.connectToIx, sw, p + 1, o) end
+    sw:connectToIx(1, indexes[g])
+    for k = 1, #groups[g].passes do
+      local ok, err = pcall(sw.connectToIx, sw, k + 1, byPass[k] or filler)
+      if not ok then info.unswitched[#info.unswitched + 1] = pinName .. ": " .. tostring(err) end
     end
     switchCache[ck] = sw
     info.switches = info.switches + 1
     return sw
+  end
+  -- opts[p]: the node pass p needs, for the passes in members
+  local function choose(nt, pinName, opts, members)
+    local same = true
+    for _, p in ipairs(members) do same = same and idOf(opts[p]) == idOf(opts[members[1]]) end
+    if same then return opts[members[1]] end
+    local split
+    for g = 1, #groups do
+      local byPass, alone, count = {}, true, 0
+      for _, p in ipairs(members) do
+        local k = picks[p][g]
+        if byPass[k] == nil then byPass[k] = opts[p]; count = count + 1
+        elseif idOf(byPass[k]) ~= idOf(opts[p]) then alone = false end
+      end
+      if alone then return groupSwitch(nt, pinName, g, byPass, opts[members[1]]) end
+      if count > 1 then split = split or g end
+    end
+    -- several groups decide together: a switch per pass of the first one
+    if not split then return opts[members[1]] end
+    local parts, byPass = {}, {}
+    for _, p in ipairs(members) do
+      local k = picks[p][split]
+      parts[k] = parts[k] or {}
+      table.insert(parts[k], p)
+    end
+    for k, list in pairs(parts) do byPass[k] = choose(nt, pinName, opts, list) end
+    return groupSwitch(nt, pinName, split, byPass, opts[members[1]])
+  end
+  local function switchFor(pinType, pinName, opts, served)
+    local nt = switchTypeFor(pinType)
+    if not nt then
+      info.unswitched[#info.unswitched + 1] = pinName .. ": Octane has no switch for it"
+      return nil
+    end
+    local filled, filler = {}, nil
+    for _, p in ipairs(served) do filler = filler or opts[p] end
+    for _, p in ipairs(served) do
+      filled[p] = opts[p]
+      if not filled[p] and pinType == octane.PT_GEOMETRY then
+        emptyGeo = emptyGeo or octane.node.create{ type = octane.NT_GEO_GROUP, name = "Pass: nothing", graphOwner = tmp }
+        filled[p] = emptyGeo
+      end
+      filled[p] = filled[p] or filler
+    end
+    return choose(nt, pinName, filled, served)
   end
   local function wire(copy, src, served)
     -- copy: node in tmp; src[p]: the same node in pass p, for p in served
@@ -4101,12 +4180,8 @@ local function buildPasses(tmp, passes, targets, keys, fps)
         else
           local filler
           for _, p in ipairs(served) do filler = filler or opts[p] end
-          local full = {}
-          local inServed = {}
-          for _, p in ipairs(served) do inServed[p] = true end
-          for p = 1, P do full[p] = inServed[p] and opts[p] or filler end
           local pin = copy:getPinInfoIx(i)
-          local sw = switchFor(pin.type, pin.name, full)
+          local sw = switchFor(pin.type, pin.name, opts, served)
           if sw then pcall(copy.connectToIx, copy, i, sw)
           elseif filler then pcall(copy.connectToIx, copy, i, filler) end
         end
@@ -4122,20 +4197,25 @@ local function buildPasses(tmp, passes, targets, keys, fps)
   end
   local base = variants[rtKey][1]
 
-  -- 4. frame N (from 0) shows pass N+1
+  -- 4. frame N (from 0) shows pass N+1: every selector holds its value for
+  -- the whole frame
   if keys and P > 1 then
     fps = fps or 25
-    local at, val = {}, {}
-    for i = 1, P do
-      local t = (i - 1) / fps
-      at[#at + 1] = math.max(0, t - 0.49 / fps); val[#val + 1] = i
-      at[#at + 1] = t + 0.49 / fps; val[#val + 1] = i
-    end
-    local ok = pcall(index.setAnimator, index, octane.A_VALUE, at, val, 0, false)
-    if not ok then
-      local wide = {}
-      for k, v in ipairs(val) do wide[k] = { v, 0, 0 } end
-      ok = pcall(index.setAnimator, index, octane.A_VALUE, at, wide, 0, false)
+    local ok = true
+    for g, index in ipairs(indexes) do
+      local at, val = {}, {}
+      for i = 1, P do
+        local t = (i - 1) / fps
+        at[#at + 1] = math.max(0, t - 0.49 / fps); val[#val + 1] = picks[i][g]
+        at[#at + 1] = t + 0.49 / fps; val[#val + 1] = picks[i][g]
+      end
+      local okG = pcall(index.setAnimator, index, octane.A_VALUE, at, val, 0, false)
+      if not okG then
+        local wide = {}
+        for k, v in ipairs(val) do wide[k] = { v, 0, 0 } end
+        okG = pcall(index.setAnimator, index, octane.A_VALUE, at, wide, 0, false)
+      end
+      ok = ok and okG
     end
     info.keyed = ok
     info.fps = fps
@@ -4172,7 +4252,7 @@ local function organize(graph)
   local top, cat = {}, {}            -- keyed by item id: Lua wrappers of one node differ
   for _, it in ipairs(graph:getOwnedItems()) do
     local p = it:getProperties()
-    if p.isNode and it.name ~= PASS_INDEX_NAME then top[p.id] = { item = it, p = p } end
+    if p.isNode and it.name:sub(1, #PASS_INDEX_NAME) ~= PASS_INDEX_NAME then top[p.id] = { item = it, p = p } end
   end
   local function spread(id, c)
     if cat[id] then return end
@@ -4212,6 +4292,78 @@ local function organize(graph)
     end
   end
   return made
+end
+
+-- Meshes that load a file, as the smaller file the host wrote beside it
+-- (files = { [OBJ] = FBX }, paths in the bridge folder): an ORBX stores its
+-- files as they are, and an OBJ is text. A geometry archive takes the mesh
+-- node's place: its output goes where the mesh went, its material inputs get
+-- what the mesh's material pins had. A mesh whose archive doesn't hold the
+-- same polygons and materials stays as it was.
+function SVC.compactMeshes(graph, files)
+  local info, small = { meshes = 0, kept = {} }, {}
+  for from, to in pairs(files) do small[DIR .. "/" .. from] = DIR .. "/" .. to end
+  local users = {}             -- mesh id -> { {node, pin} } it is connected to
+  local function idOf(n) return n and n:getProperties().id or 0 end
+  local function replace(owner, mesh, path)
+    local arch = octane.nodegraph.create{ type = octane.GT_GEOMETRYARCHIVE, name = mesh.name, graphOwner = owner }
+    local ok, err = pcall(function()
+      arch:setAttribute(octane.A_FILENAME, path, false)
+      arch:evaluate()
+      local shapes = arch:findNodes(octane.NT_GEO_MESH, true)
+      local out = arch:findNodes(octane.NT_OUT_GEOMETRY, false)[1]
+      if #shapes ~= 1 or not out then error("the archive holds " .. #shapes .. " meshes") end
+      local shape = shapes[1]
+      for _, a in ipairs({ "vertices", "verticesPerPoly" }) do
+        if #shape:getAttribute(a) ~= #mesh:getAttribute(a) then error("other " .. a) end
+      end
+      local inputs = {}
+      for _, lk in ipairs(arch:getInputNodes()) do inputs[lk.name] = lk end
+      local links = {}
+      for i = 1, mesh:getPinCount() do
+        local src = mesh:getConnectedNodeIx(i)   -- in a group: the linker
+        local name = mesh:getPinInfoIx(i).name
+        if src and not src:getProperties().pinOwned then
+          if not inputs[name] then error("no material pin " .. name) end
+          links[#links + 1] = { inputs[name], src }
+        end
+      end
+      -- the shape as it is, without the archive's own transforms
+      out:connectTo("input", shape)
+      for _, l in ipairs(links) do l[1]:connectTo("input", l[2]) end
+      for _, u in ipairs(users[idOf(mesh)] or {}) do u[1]:connectToIx(u[2], out) end
+      mesh:destroy()
+    end)
+    if ok then info.meshes = info.meshes + 1
+    else
+      info.kept[#info.kept + 1] = mesh.name .. ": " .. tostring(err)
+      pcall(arch.destroy, arch)
+    end
+  end
+  local found = {}
+  local function walk(g)
+    for _, it in ipairs(g:getOwnedItems()) do
+      local p = it:getProperties()
+      if p.isGraph then walk(it)
+      else
+        if p.type == octane.NT_GEO_MESH then
+          local path = small[it:getAttribute(octane.A_FILENAME) or ""]
+          if path then found[#found + 1] = { g, it, path } end
+        end
+        for i = 1, it:getPinCount() do
+          local c = it:getConnectedNodeIx(i)
+          if c and c:getProperties().type == octane.NT_GEO_MESH then
+            local id = idOf(c)
+            users[id] = users[id] or {}
+            table.insert(users[id], { it, i })
+          end
+        end
+      end
+    end
+  end
+  walk(graph)
+  for _, f in ipairs(found) do replace(f[1], f[2], f[3]) end
+  return info
 end
 
 -- Opens the written package again, as a render farm would, and checks it: a
@@ -4266,12 +4418,16 @@ function OPS.export(op)
   if passes then
     -- animation onto every pass state, then the switches over them
     if anim then for _, p in ipairs(passes) do applyAnimation(p.graph, anim, report) end end
-    report.passes = buildPasses(tmp, passes, op.passTargets ~= false, op.passKeys and not anim, op.fps)
+    report.passes = buildPasses(tmp, passes, op.passTargets ~= false, op.passKeys and not anim, op.fps,
+                                op.passGroups, op.passPicks)
     OPS.passclear()
     -- beside the ORBX: which frame / render target is which pass
-    local lines = { "# " .. op.path, "# fps " .. tostring(op.fps or ""), "# frame\trender target\tpass" }
+    local own = #report.passes.targets > 0
+    local lines = { "# " .. op.path, "# fps " .. tostring(op.fps or ""),
+                    own and "# frame\trender target\tpass" or "# frame\tpass" }
     for i, n in ipairs(report.passes.names) do
-      lines[#lines + 1] = string.format("%d\t%s\t%s", i - 1, "Pass " .. n, n)
+      lines[#lines + 1] = own and string.format("%d\t%s\t%s", i - 1, "Pass " .. n, n)
+                          or string.format("%d\t%s", i - 1, n)
     end
     writeAtomic((op.path:gsub("%.orbx$", "")) .. "_passes.txt", table.concat(lines, "\n") .. "\n")
   else
@@ -4298,6 +4454,7 @@ function OPS.export(op)
     end
   end
   if op.organize ~= false then report.groups = organize(tmp) end
+  if op.compact then report.compact = SVC.compactMeshes(tmp, op.compact) end
   pcall(octane.nodegraph.unfold, tmp, false)
   local placements = tmp:findNodes(octane.NT_GEO_PLACEMENT, true)
   report.placements = #placements
