@@ -313,7 +313,8 @@ Limits: Operandi's CSV of the shot list, which this reads, has neither
 the combinations left out with *Skip* nor the *Names* template: skipped
 combinations are packed too, and names are always `code_passes`. A mesh
 that changes its shape is stored once per frame, compressed like the
-others.
+others; Octane's log may say "Unsupported geometry file format for mesh
+nodes" when the time changes, the shape is right all the same.
 
 ## Commands
 
