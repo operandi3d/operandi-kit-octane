@@ -10,7 +10,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.48"
+SVC.VERSION = "0.8.50"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -22,7 +22,7 @@ local OLD_PFX = "qkLB "
 local function isOurs(name)
   return name:sub(1, #PFX) == PFX and name:sub(1, 20) ~= "Operandi LiveBridge "
 end
-local TICK = 0.025                 -- seconds between timer callbacks
+local TICK = 0.0125                -- seconds between timer callbacks; idle, every second one works
 
 local S = {
   gen = 0, frame = 0, lastSave = 0, lastSpp = -1, lastSaveSpp = -1,
@@ -914,6 +914,8 @@ function OPS.settings(op)
     end
   end
   if op.maxSamples then setPin(find(PFX .. "Kernel"), "maxsamples", op.maxSamples) end
+  -- the kit's view shows out/frame.shm: the BMP is then only its stand-in
+  if op.sharedView ~= nil then S.sharedView = op.sharedView end
 end
 
 function OPS.camera(op)
@@ -5442,20 +5444,36 @@ function SVC.saveFrameBmp(st, path)
     S.blackTries = (S.blackTries or 0) + 1
     return "black"
   end
+  local data = ffi.string(p, raw.length)
+  local okShared, shared = pcall(SVC.writeShared, data, w, h, OUT .. "/frame.shm")
+  if okShared and shared and SVC.skipBmp(st) then
+    S.blackTries = 0
+    return true
+  end
   local head = string.pack("<c2I4I2I2I4", "BM", 122 + raw.length, 0, 0, 122)
     .. string.pack("<I4i4i4I2I2I4I4i4i4I4I4", 108, w, h, 1, 32, 3, raw.length, 2835, 2835, 0, 0)
     .. string.pack("<I4I4I4I4I4", 0xFF, 0xFF00, 0xFF0000, 0xFF000000, 0x73524742)
     .. string.rep("\0", 48)
-  local data = ffi.string(p, raw.length)
-  pcall(SVC.writeShared, data, w, h, OUT .. "/frame.shm")
   local tmp = path .. ".tmp"
   local f = io.open(tmp, "wb")
   if not f then return nil end
   f:write(head, data)
   f:close()
   if not replaceFile(tmp, path) then return nil end
+  S.bmpAt = now()
   S.blackTries = 0
   return true
+end
+
+-- Whether this frame needs no BMP: the kit's view shows the shared frame it
+-- just went into. The BMP stays as what the view falls back to and what the
+-- white balance pick reads, so one is written once the picture has rested
+-- for a second, every 5 s after that, and for the finished render.
+function SVC.skipBmp(st)
+  if not S.sharedView or not S.bmpAt then return false end
+  if (st.beautySamplesPerPixel or 0) >= (st.beautyMaxSamplesPerPixel or math.huge) then return false end
+  local t, moved = now(), S.restartAt or 0
+  return t - moved < 1000 or (S.bmpAt > moved + 1000 and t - S.bmpAt < 5000)
 end
 
 -- The frame shared through memory (Operandi's kit view `shared`): out/
@@ -5486,7 +5504,10 @@ end
 -- `data`: the frame's RGBA bytes, rows bottom first, as a Lua string.
 function SVC.writeShared(data, w, h, path)
   local m = SVC.shm
-  if not m or m.capacity < #data then
+  -- someone removed the file: writing on would go where no view looks
+  local there = m and io.open(path, "rb")
+  if there then there:close() end
+  if not m or not there or m.capacity < #data then
     if m then m.file:close() end
     SVC.shm = SVC.shmOpen(path, #data)
     m = SVC.shm
@@ -5528,7 +5549,13 @@ local function saveFrame()
     S.lastSaveSpp = -1
     S.lastSave = 0
   end
+  -- New samples go out as they come while they still change the picture, but
+  -- saving takes at most about a quarter of the time (8K: 40 ms a frame). A
+  -- PNG (no buffer to read, or before / after) keeps the slower steps.
   local interval = spp < 16 and 120 or (spp < 256 and 400 or 1500)
+  if S.fastSave and spp < 256 then
+    interval = math.max(spp < 16 and 33 or 100, 3 * (S.saveMs or 0))
+  end
   if S.postDirty and not S.waitLevel then
     -- a compositing change: the same samples, composited anew; one tick for
     -- Octane to redo the output AOVs, then save at once (at most ~15 per s)
@@ -5542,6 +5569,8 @@ local function saveFrame()
   -- before / after (S.ab) still goes the PNG way: frame_b is Modo's
   local fast = not S.ab and SVC.saveFrameBmp(st, OUT .. "/frame.bmp")
   if fast == "black" then return end
+  S.fastSave = fast and true or false
+  S.saveMs = now() - t
   local tmpPath = OUT .. "/frame_tmp.png"
   if fast or octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
     -- A first sample that has not reached the image buffer yet saves as an
@@ -5563,6 +5592,10 @@ local function saveFrame()
     end
     S.frame = S.frame + 1
     S.lastSave = t
+    if S.owedAt then
+      S.firstMs = t - S.owedAt
+      S.owedAt = nil
+    end
     S.postDirty = nil
     -- before / after in the Render View: the B pass as well, in the same tick
     -- (the display is switched and put back before Octane draws again)
@@ -5614,11 +5647,33 @@ end
 -- S.compsRestart).
 POST_ONLY = { dumppin = true, comps = true, comppin = true, display = true, thumbs = true, labels = true, abview = true }
 
+-- Ops of a drag: what moves, sent again and again.
+SVC.MOVES = { camera = true, settings = true, xform = true, lights = true }
+
+-- True while the frame of the last move is still to come. The next batch
+-- then stays in the inbox: the kit sends the next move only once this one is
+-- acknowledged, so moves come as fast as Octane makes pictures of them and
+-- each gets its picture. Taking it at once restarted the render before it
+-- had anything to show, and setting a pin waited for the samples under way
+-- (up to 0.7 s, 2026-12-18). Not for longer than three times the last wait
+-- (0.25 to 1.5 s): a move that changes nothing has no frame to come.
+function SVC.frameOwed()
+  if not S.owedAt then return false end
+  local limit = math.min(1500, math.max(250, 3 * (S.firstMs or 100)))
+  if now() - S.owedAt > limit or octane.render.isPaused() or S.offline then
+    S.firstMs = math.min(500, 1.5 * (S.firstMs or 100))
+    S.owedAt = nil
+    return false
+  end
+  return true
+end
+
 local function processInbox()
   local ok, files = pcall(octane.file.listDirectory, INBOX, true, false, false, false)
   if not ok or not files or #files == 0 then return false end
   table.sort(files)
   local changed, restart = false, false
+  S.onlyMoves = true
   -- a long batch keeps the heartbeat from being written; "busy" tells Modo
   -- that the service is working, not gone
   writeAtomic(OUT .. "/busy", tostring(now()))
@@ -5630,6 +5685,7 @@ local function processInbox()
       if okD and type(batch) == "table" then
         for _, op in ipairs(batch.ops or {}) do
           local fn = OPS[op.op]
+          if not SVC.MOVES[op.op] then S.onlyMoves = false end
           if fn then
             journal("start " .. tostring(op.op) .. " " .. tostring(op.tag or op.kind or (op.items and #op.items) or ""))
             local opStart = now()
@@ -5689,8 +5745,17 @@ local function tick()
   -- instance that has been replaced stops at the next tick.
   if _G.__qkLiveBridgeInstance ~= INSTANCE then return end
   if _G.__qkLiveBridgeBusy then return end
+  local began = now()
+  if not S.owedAt and began - (S.tickAt or 0) < 20 then return end
+  S.tickAt = began
   _G.__qkLiveBridgeBusy = true
   local changed, restart = false, false
+  -- a move's frame first, then (in the same tick) the next batch
+  if SVC.frameOwed() then
+    step("render", ensureRendering)
+    if S.started then step("frame", saveFrame) end
+  end
+  local owed = S.owedAt ~= nil
   -- The start script starts the render and waits for its first sample;
   -- events (this timer) run meanwhile. Ops that rewire the render target in
   -- that moment (offline after a restart, with Modo's batches already in
@@ -5705,7 +5770,7 @@ local function tick()
       journal(string.format("render ready after %.0f ms", now() - (S.initAt or 0)))
     end
   end
-  if S.renderReady then step("inbox", function() changed, restart = processInbox() end) end
+  if S.renderReady and not owed then step("inbox", function() changed, restart = processInbox() end) end
   if changed then
     step("names", function()
       local t0 = now()
@@ -5734,20 +5799,23 @@ local function tick()
           S.seenAt = nil
         end
         S.restartAt = now()
+        S.owedAt = S.onlyMoves and S.started and S.restartAt or nil
       end)
     else
       S.postDirty = S.postDirty or now()
     end
   end
-  step("render", ensureRendering)
-  if changed then step("status", writeStatus) end
-  if S.started then step("frame", saveFrame) end
-  if not changed then step("gbuffer", saveGbuffer) end
-  if not changed and not S.postDirty then step("thumbs", thumbStep) end
-  step("align", alignLater)
-  S.batchJustIn = changed
-  step("save", pendingSave)
-  if not changed then step("layout", tidy) end
+  if not owed then
+    step("render", ensureRendering)
+    if changed then step("status", writeStatus) end
+    if S.started then step("frame", saveFrame) end
+    if not changed then step("gbuffer", saveGbuffer) end
+    if not changed and not S.postDirty then step("thumbs", thumbStep) end
+    step("align", alignLater)
+    S.batchJustIn = changed
+    step("save", pendingSave)
+    if not changed then step("layout", tidy) end
+  end
   local t = now()
   if t - (S.lastBeat or 0) > 1000 then
     S.lastBeat = t

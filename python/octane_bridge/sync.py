@@ -39,6 +39,8 @@ class Sync:
         self.sparse_seen = set()  # SPARSE fields sent once (pages.node_ops)
         self.light_values = {}    # the Octane Light panel's values by light id (light_settings.py)
         self.link_masks = {}      # the Light Linking panel's masks by mesh id (light_link.py)
+        # whether the render view reads Octane's shared frame (kit.toml `shared`)
+        self.shared_view = False
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -276,7 +278,7 @@ class Sync:
         animation, nothing else may be set over its animators."""
         out = []
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel)
+        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel, self.shared_view)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
@@ -364,7 +366,7 @@ class Sync:
             out.append({"op": "reset"})
             self.started = True
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel)
+        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel, self.shared_view)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
@@ -504,7 +506,9 @@ class Sync:
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
         pl, key, lights, links = self.plugin, self.plugin_key, self.light_values, self.link_masks
+        shared = self.shared_view
         self.__init__(self.exchange, self.scale, self.max_samples)
+        self.shared_view = shared
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
         self.plugin, self.plugin_key, self.light_values, self.link_masks = pl, key, lights, links
 

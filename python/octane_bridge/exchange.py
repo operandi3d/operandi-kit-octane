@@ -77,6 +77,7 @@ class Exchange:
         for d in (self.root, self.inbox, self.meshes, self.out):
             os.makedirs(d, exist_ok=True)
         # above anything an earlier session may have written
+        self.camera_gen = None
         self.gen = int(time.time() * 1000) % 10**11
         self.sent_at = 0.0
 
@@ -91,7 +92,21 @@ class Exchange:
         write_atomic(os.path.join(self.inbox, "%012d.json" % self.gen),
                      json.dumps({"gen": self.gen, "ops": ops}, separators=(",", ":")))
         self.sent_at = time.time()
+        # the last batch, when it was nothing but a camera (Live.follow_camera)
+        self.camera_gen = self.gen if all(op.get("op") == "camera" for op in ops) else None
         return self.gen
+
+    def waiting(self, gen):
+        """Whether batch `gen` still lies in the inbox."""
+        return os.path.exists(os.path.join(self.inbox, "%012d.json" % gen))
+
+    def withdraw(self, gen):
+        """Takes batch `gen` back out of the inbox. The service may be
+        reading it just now: it then runs all the same, before any later one."""
+        try:
+            os.remove(os.path.join(self.inbox, "%012d.json" % gen))
+        except OSError:
+            pass
 
     def status(self):
         try:

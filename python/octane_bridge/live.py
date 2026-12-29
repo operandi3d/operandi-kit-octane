@@ -289,6 +289,36 @@ class Live:
             self.batches += 1
         return gen
 
+    def follow_camera(self):
+        """Between ticks, while a view is navigated: only the camera, the
+        newest one, and only once Octane took the last batch. The service
+        takes the next when the last one's picture is out; a camera that
+        still waits for that is replaced by the newer one. So moves go as
+        fast as pictures come back, never queue and are never old. Returns
+        the gen sent, or None."""
+        if self.full is None or self.animating() or self.baked is not None:
+            return None
+        status = self.exchange.status()
+        stale = None
+        if not self.exchange.acknowledged(status):
+            stale = self.exchange.camera_gen    # only a camera may be replaced
+            if stale is None or not self.exchange.waiting(stale):
+                return None
+        boot = (status or {}).get("boot")
+        if boot is not None and boot != self.boot:
+            return None         # another Octane: tick() sends it everything
+        snap = dict(self.full, camera=copy.deepcopy(self.full.get("camera")),
+                    render=dict(self.full.get("render") or {}))
+        (follow_view if self.follow else through_view)(snap, self.view())
+        if self.focus is not None and snap.get("camera"):
+            snap["camera"] = dict(snap["camera"], focus_distance=self.focus)
+        gen = self.exchange.send(self.sync.collect_view(snap))
+        if gen is not None:
+            self.batches += 1
+            if stale is not None:
+                self.exchange.withdraw(stale)
+        return gen
+
     def blurs(self):
         """Whether Octane blurs what moves: the kit's motion blur, or
         Animation Live, whose animators Octane blurs with its own shutter

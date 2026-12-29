@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.4"
+version = "0.5.5"
 api_version = 3
 licence = "MIT"
 authors = ["Leonard Billeke"]
@@ -2765,6 +2765,10 @@ navigate = true
 # with a play symbol (viewtools.write_display); a BMP, the render buffer as
 # Octane holds it, so the service doesn't spend 80 ms to 1 s on a PNG
 image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.bmp"
+# Octane's render buffer in memory both programs map (Operandi PR 1652), shown
+# while "frameCurrent" is true; else `image`
+shared = "{cache}/OctaneRender/OperandiLiveBridge/out/frame.shm"
+shared_on = "frameCurrent"
 # the service's status.json with the kit's own state on top (viewtools.py)
 info = "{cache}/OctaneRender/OperandiLiveBridge/ui/view.json"
 info_keys = [

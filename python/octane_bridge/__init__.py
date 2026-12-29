@@ -33,7 +33,11 @@ from .sync import Sync
 
 __all__ = ["Exchange", "Live", "Sync", "default_dir"]
 
-TICK = 0.1          # seconds between live ticks (the camera follows the view)
+# Seconds between the timer's ticks, the fastest Operandi runs one. Each
+# looks at the view's camera; every SCENE_EVERY seconds it does everything
+# else too (moves, the scene, comps, the view's info file).
+TICK = 0.05
+SCENE_EVERY = 0.1
 # A live timer whose ticks stopped coming for this long is replaced
 # (Leo, 2026-12-10: after an error Octane stopped following until he
 # reconnected). Again at most every RESTART_AGAIN seconds.
@@ -49,6 +53,7 @@ _job = None         # a RenderJob while an animation renders
 _selftest = None    # (gen, sent at) while a self test waits for Octane
 _catalog_wait = None  # (gen, sent at) while the node catalog is asked for
 _last_tick = 0.0    # time.time() of the last tick that ran
+_scene_due = [0.0]  # time.monotonic() from which a tick does everything again
 _restarted = 0.0    # when the watchdog last replaced the timer
 _watchdog = None    # the watchdog thread while the live link is on
 _timer_lock = __import__("threading").Lock()    # stop() against the watchdog
@@ -139,11 +144,23 @@ def _need_live():
     return _live
 
 
+def _shared_view():
+    """Whether kit.toml's render view shows Octane's shared frame."""
+    import re
+    from .octane_app import KIT_ROOT
+    try:
+        with open(os.path.join(KIT_ROOT, "kit.toml"), encoding="utf-8") as f:
+            return re.search(r'^shared\s*=', f.read(), re.M) is not None
+    except OSError:
+        return False
+
+
 def _start_link():
     global _live
     # The render camera by default (Leo, 2026-12-02): what renders is what
     # the scene sets as its render camera, not the 3D view.
     _live = Live(_Scene(), follow=False)
+    _live.sync.shared_view = _shared_view()
 
 
 _host_beat = None
@@ -281,7 +298,7 @@ def _show_idle():
             viewtools.write_passes(root, [], "Beauty")
             viewtools.write_view(root, None, {
                 "click": "octane_bridge.live on:true", "live": False, "anim": False,
-                "follow": False, "pass": "Beauty"}, alive=False, idle=viewtools.LINK_OFF)
+                "frameCurrent": False, "follow": False, "pass": "Beauty"}, alive=False, idle=viewtools.LINK_OFF)
     except Exception:
         _log("idle picture:\n" + _traceback())
 
@@ -318,6 +335,16 @@ def _traceback():
 
 def _tick_once():
     global _job
+    import time
+    now = time.monotonic()
+    if _job is None and now < _scene_due[0]:
+        try:
+            _live.follow_camera()
+        except Exception:       # the next whole tick says what is wrong
+            _scene_due[0] = 0.0
+        return
+    # a little early rather than a whole tick late
+    _scene_due[0] = now + SCENE_EVERY - TICK / 4
     if _job is not None:
         try:
             running = _job.tick()
@@ -1374,6 +1401,7 @@ def _write_view():
             # the idle picture's play symbol is a button: it starts the live
             # link, or Octane when the link waits for it
             "click": _idle_click(current),
+            "frameCurrent": bool(current),
             "live": _timer is not None, "anim": bool(_live.anim_live),
             "drawMask": _draw_mask[0],
             "follow": bool(_live.follow), "instant": bool(_live.instant),
