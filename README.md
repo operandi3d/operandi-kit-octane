@@ -290,6 +290,31 @@ into a group with *Combinations to Group*. Operandi's own renders ignore
 Visible, which is for its 3D view; here an item whose Visible is in one
 of the groups is shown and hidden by it.
 
+## Shots in one ORBX
+
+`octane_bridge.exportShots path:<file.orbx>` packs the shots ticked in
+*Render > Shots* into one ORBX, each as a render target of its own.
+`shots:SH010,SH020` takes these shots instead.
+
+- A render target has the shot's camera, passes and actions, animated
+  over the shot's own frames: order SH010's frames 1 to 24 from the render
+  target `SH010_Red_Day` and you get what Operandi renders for them.
+  `<file>_shots.txt` beside the ORBX lists the render targets and their
+  frames. Before the first and after the last frame a shot holds still.
+- A shot that picks several passes in a group gives a render target per
+  combination, named `code_passes`.
+- What several shots share is stored once: meshes, images, materials and
+  objects that are the same. What moves or looks different in a shot gets
+  nodes of its own, which are small, over the same mesh and image files.
+- Every shot starts from the scene as it is: a pass group it leaves
+  *(as is)* shows its own pass, whichever shot came before.
+
+Limits: Operandi's CSV of the shot list, which this reads, has neither
+the combinations left out with *Skip* nor the *Names* template: skipped
+combinations are packed too, and names are always `code_passes`. A mesh
+that changes its shape is stored once per frame, compressed like the
+others.
+
 ## Commands
 
 | Command | Does |
@@ -299,6 +324,7 @@ of the groups is shown and hidden by it.
 | `octane_bridge.render action:pause\|resume\|restart\|toggle` | render control |
 | `octane_bridge.export path:<file.orbx> animation:true\|false` | packs an ORBX in Octane, animated over the time range |
 | `octane_bridge.exportPasses path:<file.orbx> groups:<names> passes:<names> targets:true\|false` | packs the render passes into one ORBX, a frame per pass ([below](#render-passes-in-one-orbx)) |
+| `octane_bridge.exportShots path:<file.orbx> shots:<codes>` | packs shots of the shot list into one ORBX, a render target per shot ([below](#shots-in-one-orbx)) |
 | `octane_bridge.animation on:true\|false` | Animation Live |
 | `octane_bridge.launch [headless:false]` / `octane_bridge.quitOctane` | start Octane with the service (without its window unless headless:false) / quit a headless one |
 | `octane_bridge.renderAnimation path: start: end: step: samples:` / `octane_bridge.stopRender` | renders the animation to files |
@@ -521,10 +547,11 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped, 0.8.52 a selector per pass group and smaller mesh files in the ORBX) |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped, 0.8.52 a selector per pass group and smaller mesh files in the ORBX, 0.8.53 shots as render targets in one ORBX) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
 | `python/octane_bridge/pass_export.py` | the render passes as one ORBX: the frames, switching the scene through them and back |
+| `python/octane_bridge/shot_export.py` | shots of the shot list as one ORBX, a render target per shot |
 | `python/octane_bridge/fbxfile.py` | meshes as small binary FBX files, for ORBX exports |
 | `python/octane_bridge/batch_queue.py` | the render batch's queue, jobs and states (`batch/` in the bridge folder) |
 | `python/octane_bridge/ocio.py` | an OCIO config's views and looks for the panel's drop-downs |

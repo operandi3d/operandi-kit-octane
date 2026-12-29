@@ -11,6 +11,7 @@ what is the same in every pass is stored once, what differs hangs on Octane
 switches. Each pass group has one selector with an entry per pass, and the
 selectors are keyed so that frame 0 shows the first pass, frame 1 the
 second, and so on. With several groups every combination is a frame."""
+import contextlib
 import csv
 import io
 import itertools
@@ -23,6 +24,9 @@ NO_PASSES = "This scene has no render passes: make some in Render > Render Passe
 
 
 SERVICE = "0.8.52"       # the first that has a selector per group
+
+
+NO_CAMERA = "The scene has no camera: a farm renders through the render camera"
 
 
 class PassError(ValueError):
@@ -196,30 +200,15 @@ class Collector:
 
     def ops(self, path, targets=False, optimize=True):
         link, sync = self.link, self.link.sync
-        kept = (link.follow, link.anim_live, getattr(link, "eye", None))
-        scene = link.scene
-        scale, full = sync.scale, sync.full_size
-        keyed = set(sync.keyed_vis)
-        # the farm's picture: the render camera, the render's own size
-        link.follow, link.anim_live, link.eye = False, False, None
-        link.scene = PassScene(scene)
-        sync.scale, sync.full_size = 1.0, True
-        try:
-            out, files = [], {}
-            boot = (link.exchange.status() or {}).get("boot")
-            if boot != link.boot:
-                sync.forget()           # another Octane: it has nothing yet
-                link.boot = boot
-            if link.baked is not None:
-                out.append({"op": "animate"})
-                link.baked = None
+        with farm_picture(link) as (out, keyed):
+            files = {}
             snaps = []
             for frame in self.frames:
                 link.scene.hidden = self.switch(frame) or set()
                 snaps.append(link.scene.snapshot(matrices="none") if link.scatter_rows.supported
                              else link.scene.snapshot())
             if not snaps[0].get("camera"):
-                raise PassError("The scene has no camera: a farm renders through the render camera")
+                raise PassError(NO_CAMERA)
             # a mesh only some passes show sits behind a switch, so the
             # geometry group stays the same node in every pass
             sync.set_keyed_vis(keyed | shown_sometimes(snaps))
@@ -237,14 +226,39 @@ class Collector:
                         "passGroups": [{"name": g["name"], "passes": g["passes"]} for g in self.groups],
                         "passPicks": [[k + 1 for k in f["picks"]] for f in self.frames]})
             return out
-        finally:
-            link.follow, link.anim_live, link.eye = kept
-            link.scene = scene
-            sync.scale, sync.full_size = scale, full
-            sync.set_keyed_vis(keyed)
-            # the live link starts over from the open scene
-            link.full, link.last_time, link.bakes, link.edited = None, None, 0, None
-            link.refresh()
+
+
+@contextlib.contextmanager
+def farm_picture(link):
+    """The live link set to a farm's picture, the render camera in the
+    render's own size, while an export collects its states; as it was
+    afterwards. Gives (the ops to start with, the keyed meshes)."""
+    sync = link.sync
+    kept = (link.follow, link.anim_live, getattr(link, "eye", None))
+    scene = link.scene
+    scale, full = sync.scale, sync.full_size
+    keyed = set(sync.keyed_vis)
+    link.follow, link.anim_live, link.eye = False, False, None
+    link.scene = PassScene(scene)
+    sync.scale, sync.full_size = 1.0, True
+    try:
+        out = []
+        boot = (link.exchange.status() or {}).get("boot")
+        if boot != link.boot:
+            sync.forget()           # another Octane: it has nothing yet
+            link.boot = boot
+        if link.baked is not None:
+            out.append({"op": "animate"})
+            link.baked = None
+        yield out, keyed
+    finally:
+        link.follow, link.anim_live, link.eye = kept
+        link.scene = scene
+        sync.scale, sync.full_size = scale, full
+        sync.set_keyed_vis(keyed)
+        # the live link starts over from the open scene
+        link.full, link.last_time, link.bakes, link.edited = None, None, 0, None
+        link.refresh()
 
 
 def table(frames):
@@ -269,13 +283,18 @@ def report_lines(report):
         out.append("the pass selectors couldn't be keyed: every frame shows the first pass")
     for text in (report.get("compact") or {}).get("kept") or []:
         out.append("stored as OBJ, " + text)
+    shots = report.get("shots") or {}
+    for text in list(shots.get("unlinked") or []) + list(shots.get("failed") or []):
+        out.append("NOT in the shots, " + text)
     missing = (report.get("missing") or {}).get("textures") or 0
     if missing:
         out.append("%d textures not found" % missing)
     if not (report.get("verify") or {}).get("ok", True):
         out.append("the written file doesn't open again: %s" % (report["verify"].get("error") or "files missing"))
     size = report.get("size")
-    if size:
+    if size and shots:
+        out.append("%.1f MB, %d render targets" % (size / 1e6, len(shots.get("targets") or [])))
+    elif size:
         out.append("%.1f MB, %d passes, %d switches" % (size / 1e6, len(passes.get("names") or []),
                                                         passes.get("switches") or 0))
     files = sorted(((_size(a), os.path.basename(a)) for a in report.get("assets") or [] if a), reverse=True)

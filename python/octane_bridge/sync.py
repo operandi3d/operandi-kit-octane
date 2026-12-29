@@ -133,11 +133,13 @@ class Sync:
             self.by_revision[shape] = (key, rel)
         return key, rel
 
-    def compact_meshes(self):
+    def compact_meshes(self, anim=None):
         """The export op's `compact`: smaller files for the meshes Octane has
-        ({} on a service too old to know it is harmless: it is ignored)."""
+        and for the ones `anim` shows frame by frame ({} on a service too old
+        to know it is harmless: it is ignored)."""
         from . import fbxfile
-        return fbxfile.compact(self.exchange.root, [c[2] for c in self.mesh_keys.values()])
+        frames = [f for m in ((anim or {}).get("meshes") or {}).values() if not m.get("subd") for f in m["files"]]
+        return fbxfile.compact(self.exchange.root, [c[2] for c in self.mesh_keys.values()] + frames)
 
     def _forget_topology(self, mid):
         """The mesh now shows a file it didn't write itself (another shape's,

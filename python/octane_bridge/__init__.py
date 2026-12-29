@@ -578,6 +578,8 @@ def export(path, optimize="true", animation="false"):
         anim, _ = anim_mod.sample(link.scene, times, link.exchange,
                                   camera="always" if link.follow else "varying")
         op["animation"] = anim_mod.write(link.exchange, anim, "export.json")
+        if op["optimize"]:
+            op["compact"] = link.sync.compact_meshes(anim) or None
         print("Octane: %d frames sampled for the ORBX" % len(times))
         # keyed visibility needs its switches in Octane before the export
         before = link.keyed_vis(anim, snap)
@@ -589,11 +591,11 @@ def export(path, optimize="true", animation="false"):
     print("Octane: exporting %s (report: out/export.json)" % path)
 
 
-_packing = [None, None]      # the pass ORBX Octane is packing, the time it was asked
+_packing = [None, None]      # the pass or shot ORBX Octane is packing, the time it was asked
 
 
 def _tell_packed():
-    """Octane's report of the pass ORBX, once it is there."""
+    """Octane's report of the pass or shot ORBX, once it is there."""
     import json
     from . import pass_export
     path, asked = _packing
@@ -653,6 +655,55 @@ def exportPasses(path, groups=None, passes=None, targets="false", optimize="true
     print("Octane: packing %d passes into %s, one frame each at %g fps (report: out/export.json)"
           % (len(frames), path, ops[-1]["fps"]))
     for line in pass_export.table(frames):
+        print("  " + line)
+
+
+def exportShots(path, shots=None, optimize="true"):
+    """Packs shots of the shot list into one ORBX, a render target per shot
+    with the shot's camera, frames, passes and actions: what several shots
+    share is stored once. shots: codes, comma separated (the ones ticked in
+    Render > Shots when left out). A shot with several passes in a group
+    gives a render target per combination."""
+    import operandi
+    from . import pass_export, shot_export, versions
+    _solo_refuses("export")
+    link = _need_live()
+    if _job is not None or _frames is not None:
+        raise operandi.CommandError("Octane is rendering: export the shots once it is done")
+    if not link.exchange.service_alive():
+        askLaunch()
+        raise operandi.CommandError("Octane isn't running: it packs the shots")
+    old = versions.problem(link.exchange.status(), shot_export.SERVICE)
+    if old:
+        raise operandi.CommandError(old)
+    path = os.path.abspath(os.path.expanduser(path))
+    if not path.lower().endswith(".orbx"):
+        path += ".orbx"
+    groups = []
+
+    def is_group(name):
+        try:
+            groups.extend(pass_export.read_groups(operandi.run, [name]))
+        except operandi.CommandError:
+            return False
+        return True
+    try:
+        head, rows = shot_export.read_list(operandi.run)
+        rows = shot_export.chosen(rows, [c.strip() for c in str(shots or "").split(",") if c.strip()])
+        targets = shot_export.plan(rows, shot_export.pass_columns(head, is_group))
+        with shot_export.Entered(operandi, groups) as entered:
+            ops = shot_export.ops(link, targets, entered.switch, path, _flag(optimize))
+    except pass_export.PassError as e:
+        raise operandi.CommandError(str(e))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    listed = shot_export.write_table(path, targets, ops[-1]["fps"])
+    _packing[:] = [path, time.time() - 1.0]
+    link.exchange.send(ops)
+    if _view is not None:
+        _view.interrupted()     # Octane's frames are the shots' for a moment
+    print("Octane: packing %d render targets into %s at %g fps (listed in %s)"
+          % (len(targets), path, ops[-1]["fps"], os.path.basename(listed)))
+    for line in shot_export.table(targets):
         print("  " + line)
 
 

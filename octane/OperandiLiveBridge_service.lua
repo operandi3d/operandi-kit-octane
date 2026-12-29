@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.52"
+SVC.VERSION = "0.8.53"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -735,6 +735,7 @@ function labelFor(internal)
   if kind == "lighttex" then return lid(id) .. " · " .. (more:gsub("^%d+ ", "")) end
   if kind == "mat" then return id .. ((more ~= "") and (" " .. more) or "") end
   if kind == "matnode" then return id .. " · " .. (more:gsub("^%d+ ", "")) end
+  if kind == "animmesh" and more ~= "" then return lid(id) .. " (animmesh " .. more .. ")" end
   if kind == "animmesh" or kind == "velmesh" or kind == "seqmesh" then return lid(id) .. " (" .. kind .. ")" end
   return rest
 end
@@ -3382,6 +3383,19 @@ local function addToGeometry(graph, node)
   geo:connectToIx(n + 1, node)
 end
 
+-- The number of a file per frame, for compactMeshes, in the name of the mesh
+-- node that shows it: Lua can't read a node's animator back. The same files at
+-- the same times (a mesh that bends alike in two shots) have the same number.
+SVC.sequences, SVC.sequenceNumbers = {}, {}
+function SVC.sequence(times, files)
+  local key = table.concat(times, " ") .. "|" .. table.concat(files, "|")
+  if not SVC.sequenceNumbers[key] then
+    SVC.sequences[#SVC.sequences + 1] = { times = times, files = files }
+    SVC.sequenceNumbers[key] = #SVC.sequences
+  end
+  return SVC.sequenceNumbers[key]
+end
+
 local function applyAnimation(tmp, anim, report, live)
   local times = anim.times or {}
   if #times < 2 then return end
@@ -3625,7 +3639,8 @@ local function applyAnimation(tmp, anim, report, live)
     local files = {}
     for i, f in ipairs(m.files or {}) do files[i] = DIR .. "/" .. f end
     if pl and #files == #times then
-      local mesh = octane.node.create{ type = octane.NT_GEO_MESH, name = PFX .. "animmesh " .. id, graphOwner = tmp }
+      local mesh = octane.node.create{ type = octane.NT_GEO_MESH, graphOwner = tmp,
+                                       name = PFX .. "animmesh " .. id .. (live and "" or " " .. SVC.sequence(times, files)) }
       local ok
       if m.subd and m.subd > 0 then
         -- a subdivided cage: inline (a file sequence would drop the
@@ -3957,7 +3972,7 @@ function OPS.passsnap(op)
   local copy = g:copyItemTree(rt)
   -- the live G-buffer AOVs are a tool for Modo, not part of a pass
   STRIP_GBUFFER(copy)
-  S.passes[i] = { name = op.name or ("Pass " .. i), graph = g, rt = copy }
+  S.passes[i] = { name = op.name or ("Pass " .. i), graph = g, rt = copy, animation = op.animation }
 end
 
 local function switchTypeFor(pinType)
@@ -4242,6 +4257,75 @@ local function buildPasses(tmp, passes, targets, keys, fps, groups, picks)
   return info
 end
 
+-- One ORBX for several shots: a render target per shot, each with its own
+-- animation over its own frames. A selector can't tell the shots apart, as
+-- they share the timeline, so nothing is switched: a node whose content and
+-- inputs are the same in several shots exists once, one that differs
+-- (moves differently, say) once per state, and so do the nodes above it, up
+-- to the shot's own render target. Those are small; the meshes and images
+-- below them are files the ORBX holds once.
+function SVC.buildShots(tmp, passes)
+  local info = { names = {}, targets = {}, variants = {}, shared = 0, unlinked = {} }
+  local bySig, serial, byName = {}, 0, {}      -- content and inputs -> { node, id, shots }
+  local function idOf(n) return n:getProperties().id end
+  for p, ps in ipairs(passes) do
+    info.names[p] = ps.name
+    local done = {}
+    local build
+    -- links of n (and of the value nodes its pins own) as { path of pins, variant }
+    local function links(n, path, out)
+      for i = 1, n:getPinCount() do
+        local ok, c = pcall(n.getInputNodeIx, n, i)
+        if ok and c then
+          local way = { table.unpack(path) }
+          way[#way + 1] = i
+          if c:getProperties().pinOwned then links(c, way, out)
+          else out[#out + 1] = { way, build(c) } end
+        end
+      end
+      return out
+    end
+    build = function(n)
+      local id = idOf(n)
+      if done[id] then return done[id] end
+      local list = links(n, {}, {})
+      local sig = { ownSig(n), id == idOf(ps.rt) and tostring(p) or "" }
+      for _, l in ipairs(list) do sig[#sig + 1] = table.concat(l[1], ".") .. "=" .. l[2].id end
+      local key = table.concat(sig, "|")
+      local v = bySig[key]
+      if not v then
+        serial = serial + 1
+        v = { node = tmp:copyFrom({ n })[1], id = serial, shots = {} }
+        bySig[key] = v
+        byName[n.name] = byName[n.name] or {}
+        table.insert(byName[n.name], v)
+        for _, l in ipairs(list) do
+          local at = v.node
+          for k = 1, #l[1] - 1 do at = at and at:getInputNodeIx(l[1][k]) end
+          local ok, err = pcall(function() at:connectToIx(l[1][#l[1]], l[2].node) end)
+          if not ok then info.unlinked[#info.unlinked + 1] = n.name .. ": " .. tostring(err) end
+        end
+      end
+      v.shots[#v.shots + 1] = ps.name
+      done[id] = v
+      return v
+    end
+    local target = build(ps.rt)
+    target.isTarget = true
+    target.node:updateProperties{ name = ps.name }
+    info.targets[p] = ps.name
+  end
+  for name, list in pairs(byName) do
+    if #list == 1 then info.shared = info.shared + 1
+    elseif not list[1].isTarget then
+      for _, v in ipairs(list) do v.node:updateProperties{ name = shortName(name, v.shots) } end
+      info.variants[#info.variants + 1] = name .. ": " .. #list
+    end
+  end
+  table.sort(info.variants)
+  return info
+end
+
 -- Sorts the top level of a graph into nodegraphs: Lights, Materials, Geometry.
 -- Render target, camera, film, kernel, environment and what only feeds them stay
 -- on top. Octane's group() moves the nodes and adds the linkers itself, so the
@@ -4298,14 +4382,15 @@ end
 -- (files = { [OBJ] = FBX }, paths in the bridge folder): an ORBX stores its
 -- files as they are, and an OBJ is text. A geometry archive takes the mesh
 -- node's place: its output goes where the mesh went, its material inputs get
--- what the mesh's material pins had. A mesh whose archive doesn't hold the
--- same polygons and materials stays as it was.
+-- what the mesh's material pins had. A file per frame becomes the archive's
+-- animated file. A mesh whose archive doesn't hold the same polygons and
+-- materials stays as it was.
 function SVC.compactMeshes(graph, files)
   local info, small = { meshes = 0, kept = {} }, {}
   for from, to in pairs(files) do small[DIR .. "/" .. from] = DIR .. "/" .. to end
   local users = {}             -- mesh id -> { {node, pin} } it is connected to
   local function idOf(n) return n and n:getProperties().id or 0 end
-  local function replace(owner, mesh, path)
+  local function replace(owner, mesh, path, sequence)
     local arch = octane.nodegraph.create{ type = octane.GT_GEOMETRYARCHIVE, name = mesh.name, graphOwner = owner }
     local ok, err = pcall(function()
       arch:setAttribute(octane.A_FILENAME, path, false)
@@ -4331,6 +4416,7 @@ function SVC.compactMeshes(graph, files)
       -- the shape as it is, without the archive's own transforms
       out:connectTo("input", shape)
       for _, l in ipairs(links) do l[1]:connectTo("input", l[2]) end
+      if sequence then arch:setAnimator(octane.A_FILENAME, sequence.times, sequence.files, 0, false) end
       for _, u in ipairs(users[idOf(mesh)] or {}) do u[1]:connectToIx(u[2], out) end
       mesh:destroy()
     end)
@@ -4347,8 +4433,16 @@ function SVC.compactMeshes(graph, files)
       if p.isGraph then walk(it)
       else
         if p.type == octane.NT_GEO_MESH then
-          local path = small[it:getAttribute(octane.A_FILENAME) or ""]
-          if path then found[#found + 1] = { g, it, path } end
+          local number = it.name:match("%(animmesh (%d+)%)") or it.name:match("animmesh %S+ (%d+)")
+          local frames = number and SVC.sequences[tonumber(number)]
+          if frames then
+            local all = {}
+            for _, f in ipairs(frames.files) do all[#all + 1] = small[f] end
+            if #all == #frames.files then found[#found + 1] = { g, it, all[1], { times = frames.times, files = all } } end
+          elseif not it.name:find("animmesh", 1, true) then
+            local path = small[it:getAttribute(octane.A_FILENAME) or ""]
+            if path then found[#found + 1] = { g, it, path } end
+          end
         end
         for i = 1, it:getPinCount() do
           local c = it:getConnectedNodeIx(i)
@@ -4362,7 +4456,7 @@ function SVC.compactMeshes(graph, files)
     end
   end
   walk(graph)
-  for _, f in ipairs(found) do replace(f[1], f[2], f[3]) end
+  for _, f in ipairs(found) do replace(f[1], f[2], f[3], f[4]) end
   return info
 end
 
@@ -4415,7 +4509,20 @@ function OPS.export(op)
     else logError("animation file unreadable: " .. tostring(op.animation)) end
   end
   local passes = op.passes and #S.passes >= 1 and S.passes or nil
-  if passes then
+  if passes and op.shots then
+    local failed = {}
+    for _, p in ipairs(passes) do
+      local a = p.animation and octane.json.decode(readFile(DIR .. "/" .. p.animation) or "")
+      if a then
+        local r = {}
+        applyAnimation(p.graph, a, r)
+        for _, what in ipairs((r.animation or {}).failed or {}) do failed[#failed + 1] = p.name .. ": " .. what end
+      end
+    end
+    report.shots = SVC.buildShots(tmp, passes)
+    report.shots.failed = failed
+    OPS.passclear()
+  elseif passes then
     -- animation onto every pass state, then the switches over them
     if anim then for _, p in ipairs(passes) do applyAnimation(p.graph, anim, report) end end
     report.passes = buildPasses(tmp, passes, op.passTargets ~= false, op.passKeys and not anim, op.fps,
@@ -4433,6 +4540,9 @@ function OPS.export(op)
   else
     tmp:copyItemTree(rt)
     if anim then applyAnimation(tmp, anim, report) end
+  end
+  if op.fps then
+    pcall(function() octane.project.getProjectSettings():setAttribute(octane.A_FRAMES_PER_SECOND, op.fps) end)
   end
   if op.optimize ~= false then dedupeFiles(tmp, report) end
   -- the live G-buffer AOVs are a tool for Modo, not part of the farm scene
@@ -4455,6 +4565,7 @@ function OPS.export(op)
   end
   if op.organize ~= false then report.groups = organize(tmp) end
   if op.compact then report.compact = SVC.compactMeshes(tmp, op.compact) end
+  SVC.sequences, SVC.sequenceNumbers = {}, {}
   pcall(octane.nodegraph.unfold, tmp, false)
   local placements = tmp:findNodes(octane.NT_GEO_PLACEMENT, true)
   report.placements = #placements

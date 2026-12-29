@@ -47,6 +47,12 @@ description = "Packs the scene's render passes into one ORBX at path, a frame pe
 args = ["path", "groups", "passes", "targets", "optimize"]
 
 [[python.command]]
+name = "exportShots"
+label = "Export Shots as ORBX"
+description = "Packs shots of the shot list into one ORBX at path, a render target per shot with the shot's camera, frames, passes and actions; what several shots share is stored once. shots: codes, comma separated (the ones ticked in Render > Shots when left out). A shot with several passes in a group gives a render target per combination."
+args = ["path", "shots", "optimize"]
+
+[[python.command]]
 name = "realtime"
 label = "Real-time"
 description = "Octane's real-time mode for the live view (Octane 2027.1, the lightning button: an AI denoiser and upscaler over few samples): on:true, on:false or on:toggle. An animation render turns it off first. Needs the service 0.8.38 or later."
@@ -3037,6 +3043,11 @@ icon = "icons/export.svg"
 label = "Export the render passes as one ORBX, a frame per pass"
 command = "octane_bridge.exportPasses path:{~/Documents/Octane Renders/passes.orbx}"
 icon = "icons/export_passes.svg"
+
+[[view.button]]
+label = "Export the ticked shots as one ORBX, a render target per shot"
+command = "octane_bridge.exportShots path:{~/Documents/Octane Renders/shots.orbx}"
+icon = "icons/export_shots.svg"
 
 [[view.button]]
 label = "Save image (once the frame has all its samples)"
