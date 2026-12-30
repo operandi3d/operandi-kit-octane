@@ -51,6 +51,21 @@ def _light_mixer():
 
 LIGHT_IDS = 20
 
+_CURVE_MODES = [("Keep hue, by maximum channel", 2), ("Keep hue, by maximum channel (smooth)", 3),
+                ("Keep hue, by luminance", 1), ("Shift saturation, by max and min", 4),
+                ("Shift saturation, by max and min (smooth)", 5), ("Each RGB channel", 0)]
+
+
+def _curve():
+    """Octane's own pins and the points of its curves (comp_looks.CURVE):
+    those are attributes of the node, not pins."""
+    from . import comp_looks
+    return [_pin(name, label if group is None else "%s %s" % (group, label), F, x, 0.0, 1.0, group=group)
+            for name, label, x, group in comp_looks.curve_fields()] + [
+        _pin("customCurveMode", "Curve Mode", E, 2, choices=_CURVE_MODES),
+        _pin("customCurveMaxValue", "Maximum HDR value", F, 1.0, 1.0, 100.0)]
+
+
 PINS = {
     "ADD_BLOOM": [_pin("bloom_power", "Strength", F, 0.1, 0.0, 1.0)] + _SPREAD,
     "ADD_CHROMATIC_ABERRATION": [_pin("chromaticAberrationIntensity", "Strength", F, 0.5, 0.0, 1.0)],
@@ -71,6 +86,11 @@ PINS = {
     "ADJUST_SATURATION": [_pin("saturation", "Saturation", F, 1.0, 0.0, 2.0)],
     "ADJUST_WHITE_BALANCE": [],
     "APPLY_CAMERA_RESPONSE_CURVE": [_pin("neutralResponse", "Neutral", B, False)],
+    "APPLY_CUSTOM_CURVE": _curve(),
+    "APPLY_LUT": [_pin("strength", "Strength", F, 1.0, 0.0, 1.0)]
+    + [_pin(name, label, E, 1, choices=[("sRGB", 1), ("Linear sRGB", 2)])
+       for name, label in (("inputColorSpace", "Input color space"), ("outputColorSpace", "Output color space"))],
+    "APPLY_OCIO_LOOK": [],      # the look's name is the kit's (comp_menu.look_fields)
     "APPLY_GAMMA_CURVE": [_pin("gamma", "Gamma", F, 1.0, 0.01, 100.0)],
     "APPLY_IMAGER_AND_POST_PROCESSING": [_pin("applyTonemapping", "Convert for SDR display", B, True)],
     "BLEND_CRYPTOMATTE_MASK": [_pin("cryptomatteType", "Type", E, 2001, choices=_CRYPTO_TYPES)],

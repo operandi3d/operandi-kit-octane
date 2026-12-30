@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.8.4"
+version = "0.8.5"
 api_version = 3
 licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
@@ -266,13 +266,19 @@ args = ["action", "comp", "layer", "kind", "renderPass", "blend", "opacity", "am
 [[python.command]]
 name = "compStack"
 label = "Comp Stack"
-description = "What the Octane Compositor view's layer stack and its right-click menus send: action:tab (id: comp), select, open (value true or false), preview (a number being dragged: Octane shows it, the set on release keeps it), whip (key matte, to: the layer row the pick whip was dropped on), clearmattes (a Cryptomatte row forgets its picked names), cryptopass (the render view shows its Cryptomatte pass), newmatte (a Cryptomatte layer above as its track matte), set (key on, solo, mode, opacity, matte, mattemode, mattes, amount, pin_<Octane pin>, a mask's invert, feather, expand, type or mattes; value), animate (key; value true keys it now, false removes its keys), move (to: the row dropped on, place above or below), range (start and end frames), key (from and to frames), drop or add (value: pass:<name>, a pass name or kind:<kind>; next to row id, place above or below; a pass Octane doesn't render yet is turned on), pass (value: the pass a pass layer reads), effect (value: kind), mask (value crypto, rect or ellipse), duplicate, delete (without id: the chosen row), newcomp, deletecomp (id: a comp, from its tab menu, or the shown one), showcomp (id: a comp), set key:name on a comp id renames it; id is the row's (c1l2 is comp 1, layer 2; c1l2e1 its first effect, c1l2m1 its first mask)."
+description = "What the Octane Compositor view's layer stack and its right-click menus send: action:tab (id: comp), select, open (value true or false), preview (a number being dragged: Octane shows it, the set on release keeps it), whip (key matte, to: the layer row the pick whip was dropped on), clearmattes (a Cryptomatte row forgets its picked names), cryptopass (the render view shows its Cryptomatte pass), newmatte (a Cryptomatte layer above as its track matte), set (key on, solo, mode, opacity, matte, mattemode, mattes, amount, pin_<Octane pin>, a mask's invert, feather, expand, type or mattes; value), animate (key; value true keys it now, false removes its keys), move (to: the row dropped on, place above or below), range (start and end frames), key (from and to frames), drop or add (value: pass:<name>, a pass name or kind:<kind>; next to row id, place above or below; a pass Octane doesn't render yet is turned on), pass (value: the pass a pass layer reads), effect (value: kind), mask (value crypto, rect or ellipse), duplicate, delete (without id: the chosen row), newcomp, deletecomp (id: a comp, from its tab menu, or the shown one), showcomp (id: a comp), set key:name on a comp id renames it; copyfx and pastefx (the effects of a layer); before (the live picture with or without the look), keeplook, uselook, looktocomp and deletelook (value: a look), lutpanel; id is the row's (c1l2 is comp 1, layer 2; c1l2e1 its first effect, c1l2m1 its first mask)."
 args = ["action", "id", "key", "value", "to", "place", "start", "end", "from"]
 
 [[python.command]]
 name = "compImage"
 label = "Comp Image Layer"
 description = "An image file as a layer of the shown comp, at its own pixel size, above the chosen layer (or on top); its position, scale and rotation are in its right-click menu and take keys."
+args = ["file"]
+
+[[python.command]]
+name = "compLut"
+label = "Comp LUT"
+description = "A LUT file (.cube, .3dl or another Octane reads) for the compositor's chosen LUT layer or effect; otherwise as a new effect of the chosen layer, or as an adjustment layer when no layer is chosen."
 args = ["file"]
 
 [[python.command]]
@@ -596,6 +602,21 @@ extensions = ["png", "jpg", "jpeg", "exr", "tif", "tiff"]
 [[panel.button]]
 label = "Add Image Layer"
 command = "octane_bridge.compImage"
+
+[[panel]]
+id = "compLut"
+label = "LUT File"
+status = "For the chosen LUT, or as a new effect of the chosen layer."
+
+[[panel.field]]
+key = "file"
+label = "LUT"
+kind = "file"
+extensions = ["cube", "3dl", "csp", "look", "mga", "m3d", "spi1d", "spi3d", "spimtx", "vf"]
+
+[[panel.button]]
+label = "Use LUT"
+command = "octane_bridge.compLut"
 
 [[panel]]
 id = "askLaunch"
@@ -2578,7 +2599,7 @@ section = "Layer"
 key = "kind"
 label = "Kind"
 kind = "choice"
-choices = ["Render Pass", "Imager and Post", "Brightness", "Contrast", "Saturation", "Hue", "Light Mixer", "Solid Colour", "Image", "Cryptomatte Matte", "White Balance", "Gamma", "Camera Response Curve", "Invert", "Opacity", "Bloom", "Glare", "Lens Flare", "Vignette", "Chromatic Aberration", "Boost Highlights", "Blur", "Sharpen", "Remove Hot Pixels", "Denoise (OIDN)", "Expand / Contract", "Map Range", "Clamp", "Dither", "Display: AgX", "Display: ACES", "Display: Smooth", "Display: Basic"]
+choices = ["Render Pass", "Imager and Post", "Brightness", "Contrast", "Saturation", "Hue", "Light Mixer", "Solid Colour", "Image", "Cryptomatte Matte", "White Balance", "Gamma", "Camera Response Curve", "Invert", "Opacity", "Bloom", "Glare", "Lens Flare", "Vignette", "Chromatic Aberration", "Boost Highlights", "Blur", "Sharpen", "Remove Hot Pixels", "Denoise (OIDN)", "Expand / Contract", "Map Range", "Clamp", "Dither", "Display: AgX", "Display: ACES", "Display: Smooth", "Display: Basic", "Curves", "LUT", "OCIO Look"]
 section = "Layer"
 
 [[panel.field]]

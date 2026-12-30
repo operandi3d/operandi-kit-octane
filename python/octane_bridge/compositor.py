@@ -65,6 +65,10 @@ KINDS = (
     ("aces", "Display: ACES", "CONVERT_FOR_SDR_DISPLAY_ACES", None, "Display"),
     ("smooth", "Display: Smooth", "CONVERT_FOR_SDR_DISPLAY_SMOOTH", None, "Display"),
     ("basic", "Display: Basic", "CONVERT_FOR_SDR_DISPLAY_BASIC", None, "Display"),
+    # at the end: the panel keeps a kind by its place
+    ("curve", "Curves", "APPLY_CUSTOM_CURVE", None, "Colour"),
+    ("lut", "LUT", "APPLY_LUT", None, "Colour"),
+    ("ociolook", "OCIO Look", "APPLY_OCIO_LOOK", None, "Colour"),
 )
 KIND_NAMES = [k[0] for k in KINDS]
 CATEGORIES = tuple(dict.fromkeys(k[4] for k in KINDS))
@@ -432,6 +436,16 @@ def _element(layer, passes, missing, frame_size=None):
         from . import comp_image
         e["imageFile"] = layer.get("file", "")
         e["uvMatrix"] = comp_image.uv_matrix(layer, frame_size or (1920, 1080), layer.get("size"))
+    if layer["kind"] == "curve":
+        from . import comp_looks
+        e["pins"], e["curve"] = comp_looks.split_curve(e["pins"])
+    if layer["kind"] == "lut":
+        e["file"] = layer.get("file", "")
+        # without a file there is nothing to apply
+        e["on"] = e["on"] and bool(e["file"])
+    if layer["kind"] == "ociolook":
+        e["ocioLook"] = layer.get("ocio", "")
+        e["on"] = e["on"] and bool(e["ocioLook"])
     if layer["kind"] == "cryptomatte":
         # the type always goes along: the service turns on the Cryptomatte
         # pass a comp reads by it (a layer with nothing picked yet left it

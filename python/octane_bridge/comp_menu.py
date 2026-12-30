@@ -57,7 +57,36 @@ def pin_fields(target):
             groups[group]["items"].append(entry)
         else:
             out.append(entry)
-    return out
+    return out + look_fields(target)
+
+
+# The looks of the OCIO config in use; set before the stack file is written.
+LOOKS = []
+
+
+def look_fields(target):
+    """A LUT's file and an OCIO look's name: no pins of Octane's."""
+    if target["kind"] == "lut":
+        return [_field("file", "File", "label", target.get("file", ""), target),
+                {"label": "Choose LUT File…", "action": "lutpanel"}]
+    if target["kind"] == "ociolook":
+        now = target.get("ocio", "")
+        if not LOOKS:
+            return [_field("ocio", "Look", "label", now, target)]
+        names = [NO_FOLLOW] + LOOKS + ([now] if now and now not in LOOKS else [])
+        return [_field("ocio", "Look", "choice", now or NO_FOLLOW, target, choices=names)]
+    return []
+
+
+def set_look_field(target, key, value):
+    text = str(value or "").strip()
+    text = "" if text == NO_FOLLOW else text
+    if key == "file":
+        import os
+        text = os.path.expanduser(text)
+        if text and not os.path.isfile(text):
+            raise ValueError("No LUT file %s" % text)
+    target[key] = text
 
 
 def set_pin_field(target, key, value):
@@ -132,6 +161,7 @@ def layer_menu(layer, rendered):
         out.append(pass_menu("pass", "Change Pass", rendered, layer.get("pass")))
     if source:
         out.append(_effect_menu())
+        out += _clip_menu(bool(layer.get("effects")))
     # an adjustment layer takes masks and a track matte too, as in AE
     out.append({"label": "Add Mask", "items": [{"label": comp_masks.MASK_LABELS[s], "action": "mask",
                                                  "value": s} for s in comp_masks.MASK_SOURCES]})
@@ -172,7 +202,25 @@ def image_fields(layer):
 
 def effect_menu(effect):
     return ([_field("on", "On", "check", bool(effect.get("on", True)), effect)] + pin_fields(effect)
-            + [{"separator": True}, {"label": "Remove Effect", "action": "delete"}])
+            + [{"separator": True}, {"label": "Copy Effect", "action": "copyfx"},
+               {"label": "Remove Effect", "action": "delete"}])
+
+
+def _clip_menu(has_effects):
+    from . import comp_looks
+    out = [{"label": "Copy Effects", "action": "copyfx"}] if has_effects else []
+    return out + ([{"label": "Paste Effects", "action": "pastefx"}] if comp_looks.CLIP else [])
+
+
+def looks_menu():
+    """The kept looks, each to use on the comp shown or as a new one."""
+    from . import comp_looks
+    return {"label": "Looks", "items": [{"label": "Keep This Comp as a Look", "action": "keeplook"}] + [
+        {"label": n, "items": [{"label": "Use on This Comp", "action": "uselook", "value": n},
+                               {"label": "Open as New Comp", "action": "looktocomp", "value": n},
+                               {"separator": True},
+                               {"label": "Delete Look", "action": "deletelook", "value": n}]}
+        for n in comp_looks.names()]}
 
 
 def mask_menu(mask):
@@ -206,6 +254,8 @@ def tab_menu(comp):
     """A comp tab's right-click menu (Leo, 2026-12-11)."""
     return [{"field": {"key": "name", "label": "Name", "kind": "label", "value": comp["name"]}},
             {"label": "Show in Render View", "action": "showcomp"},
+            {"label": "Keep as a Look", "action": "keeplook"},
+            {"label": "Before / After", "action": "before"},
             {"separator": True},
             {"label": "New Comp", "action": "newcomp"},
             {"label": "Delete Comp", "action": "deletecomp"}]
@@ -228,6 +278,8 @@ def stack_menu(rendered, precomps=()):
                                                        "value": "comp:" + c["id"]} for c in precomps]})
     return [{"label": "Add Layer", "items": layers},
             {"label": "Add Adjustment Layer", "items": adjust},
+            looks_menu(),
+            {"label": "Before / After", "action": "before"},
             {"separator": True},
             {"label": "New Comp", "action": "newcomp"},
             {"label": "Delete Comp", "action": "deletecomp"}]
