@@ -769,6 +769,12 @@ _SPOT = (("oc_throwDistance", "throwDistance", float), ("oc_coneWidth", "coneWid
          ("oc_barnDoor4Angle", "barnDoor4Angle", float))
 
 
+def has_light_settings(kept):
+    """A light of a scene made with the plug-in: its record has the
+    plug-in's own channels."""
+    return any(k.startswith("oc_") for k in kept.get("channels") or {})
+
+
 def apply_light(pl, entry, kept):
     """Changes one `lights` entry (ops.light_entry) to what the plug-in makes
     of the light from its kept record: Octane quad or sphere light instead of
@@ -777,7 +783,7 @@ def apply_light(pl, entry, kept):
     material's colour. Returns False when the plug-in makes no light of it
     (a sun or spot without "Octane Light")."""
     ch = kept.get("channels") or {}
-    if not any(k.startswith("oc_") for k in ch):
+    if not has_light_settings(kept):
         return True
     kind = kept["kind"]
     octane_light = _on(ch.get("oc_octaneLight", 0))

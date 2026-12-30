@@ -87,7 +87,9 @@ programs`.
 renders the time range frame by frame at full size to the panel's
 Animation Files (a run of # takes the frame number; png, exr, tif or
 jpg), through the render camera; each frame is saved once it has all its
-samples. The live link pauses meanwhile and the status line counts the
+samples. EXR frames and passes are linear sRGB with nothing cut off at
+white, before the imager (exposure, response curve); the other formats
+hold the picture as shown. The live link pauses meanwhile and the status line counts the
 frames; Stop Render ends it.
 
 **Passes and colour.** The Shader Tree's Render Outputs become Octane
@@ -126,9 +128,24 @@ moment.
 
 Lights and environment go along: area, point, spot, directional,
 cylinder and photometric lights become Octane lights (an area light an
-analytic quad or disk, a spot a volumetric spotlight, a directional light
+analytic quad or disk, a spot a sphere light with a cone, a directional light
 Octane's directional light), portals portals. Mesh and dome lights aren't
-sent yet. The environment is its image when it has one;
+sent yet. An Intensity means in Octane what it means in Operandi (W/sr for
+points, spots and photometric lights, W/sr/m² for areas and cylinders,
+W/m² for directional lights): measured in Octane 2027.1 against a grey
+floor. Kits before 0.8.3 sent the bare number, so lights of older scenes
+change: a point is 1.8 times as bright, a directional light a third, an
+area light goes by its size. Scenes made with Octane's plug-in keep
+theirs. An area light shines all round its front (before: a 60° beam). A
+spot is a sphere light with a cone; Throw Distance or Barn Doors in the
+light's panel make it Octane's volumetric spotlight. A photometric light's
+IES file turns with the light; a Cone Angle on it isn't sent. A point,
+spot or photometric light that the camera doesn't see has General
+Visibility 0 in Octane (kit 0.8.3), or its sphere leaves a dark spot on the
+housing around it; General Visibility in the light's panel overrides it.
+Polygons with more than four corners and concave quads go as Operandi's own
+triangles (kit 0.8.3, an Operandi whose snapshot has `cuts`): Octane alone
+fills a concave polygon over its openings. The environment is its image when it has one;
 Physically-based Daylight becomes Octane's daylight with the sun light's
 direction, the haze as turbidity, the sun disc's size and the ground's
 colour, and its sun light isn't sent a second time. A Constant
@@ -137,6 +154,17 @@ Overcast) go as an OSL texture with Operandi's own gradient, or as their
 mean colour should Octane not compile it (provisional: the gradient's
 orientation in Octane is still to be checked). Needs the service 0.8.15.
 
+A material's Transparent Amount, Transparent Color, Refractive Index and
+Refraction Roughness become the transmission, index and roughness of
+Octane's Universal material, with Fake Shadows so that direct light passes
+(needs the service 0.8.56 and an Operandi whose
+scene snapshot has `transmission`). Octane has one roughness, specular and
+index for a surface, so a partly transparent one is an in-between.
+Absorption Distance, dispersion and scattering inside the glass aren't sent.
+Luminous Intensity and Luminous Color make the surface glow (service 0.8.58,
+an Operandi whose snapshot has `emission_strength`); a baked animation keeps
+the glow of its first frame.
+
 Operandi's own procedural textures (Checker, Grid, Dots, Noise, Cellular,
 Wood, Ripples, Weave, Gabor, Poisson Cells), layer blends, gradients and
 images through a Texture Locator go to Octane as an OSL texture node in
@@ -144,6 +172,9 @@ the base colour and roughness: Operandi writes the shader from the same
 evaluated shader tree the viewport draws (`shader_osl.rs`). Graph layers'
 node sums aren't written yet; those inputs keep their plain colour.
 Needs the service 0.8.12.
+Octane reads a shader's images from the bottom up and without turning
+sRGB files into light, so the kit adapts the shader (kit 0.8.3; before,
+such an image stood on its head and was too bright).
 
 **Compositor** (Kits > Octane > Compositor): comps made of layers over
 Octane's render passes, built in Octane as output AOVs, so changing a
@@ -549,7 +580,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped, 0.8.52 a selector per pass group and smaller mesh files in the ORBX, 0.8.53 shots as render targets in one ORBX) |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped, 0.8.52 a selector per pass group and smaller mesh files in the ORBX, 0.8.53 shots as render targets in one ORBX, 0.8.55 glass and the index of refraction on Operandi's own materials, 0.8.56 spots as sphere lights, IES files that turn with the light and light through glass, 0.8.57 a constant environment after a gradient or an image, 0.8.58 glowing materials) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
 | `python/octane_bridge/pass_export.py` | the render passes as one ORBX: the frames, switching the scene through them and back |

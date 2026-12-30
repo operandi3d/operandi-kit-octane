@@ -29,6 +29,9 @@ def to_obj(mesh):
       uvs       one (u, v) per polygon corner, in polygon order (optional)
       normals   one (x, y, z) per polygon corner (optional; Octane smooths
                 itself when they are missing)
+      cuts      [[polygon, [corner, corner, corner, ...]], ...]: Operandi's
+                own triangles of a polygon, by corner within it (optional).
+                Octane fills a concave polygon wrongly, over its openings
     Returns (text, material tags in file order)."""
     points = mesh["points"]
     polygons = mesh["polygons"]
@@ -64,10 +67,11 @@ def to_obj(mesh):
         vn_lines, vn_refs = indexed(normals, "vn", 5)
         lines += vn_lines
 
+    cuts = {int(k): corners for k, corners in mesh.get("cuts") or []}
     faces = {}
     order = []
     c = 0
-    for poly, tag in zip(polygons, tags):
+    for k, (poly, tag) in enumerate(zip(polygons, tags)):
         parts = []
         for vi in poly:
             v = vi + 1
@@ -84,12 +88,34 @@ def to_obj(mesh):
         if tag not in faces:
             faces[tag] = []
             order.append(tag)
-        faces[tag].append("f " + " ".join(parts))
+        cut = cuts.get(k)
+        if cut:
+            for i in range(0, len(cut) - 2, 3):
+                faces[tag].append("f " + " ".join(parts[n] for n in cut[i:i + 3]))
+        else:
+            faces[tag].append("f " + " ".join(parts))
     for tag in order:
         lines.append("usemtl " + pin_name(tag))
         lines.extend(faces[tag])
     lines.append("")
     return "\n".join(lines), order
+
+
+def corner_values(mesh, values):
+    """`values` (one per polygon corner, in polygon order) in the order of
+    to_obj's faces: grouped by material, polygons with cuts as triangles."""
+    polygons = mesh["polygons"]
+    tags = mesh.get("tags") or ["Default"] * len(polygons)
+    cuts = {int(k): corners for k, corners in mesh.get("cuts") or []}
+    if not cuts and len(set(tags)) < 2:
+        return values
+    groups = {}
+    c = 0
+    for k, (poly, tag) in enumerate(zip(polygons, tags)):
+        groups.setdefault(tag or "Default", []).extend(
+            values[c + n] for n in cuts.get(k) or range(len(poly)))
+        c += len(poly)
+    return [v for group in groups.values() for v in group]
 
 
 def content_key(text):

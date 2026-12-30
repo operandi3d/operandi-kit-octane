@@ -393,6 +393,7 @@ def _tick_once():
         follow = _panel_follow()
         if follow is not None:
             _live.follow = follow
+        _follow_item_tags(_live)    # first: a new scene's lights with their own values
         _live.tick()
         _follow_settings(_live)
         _live.exchange.send(_color_ops(_live))
@@ -575,7 +576,7 @@ def export(path, optimize="true", animation="false"):
     if _flag(animation):
         snap = link.scene.snapshot()
         times = anim_mod.frame_times(snap.get("time") or {})
-        anim, _ = anim_mod.sample(link.scene, times, link.exchange,
+        anim, _ = anim_mod.sample(link.scene, times, link.exchange, lights=link.sync.light_items,
                                   camera="always" if link.follow else "varying")
         op["animation"] = anim_mod.write(link.exchange, anim, "export.json")
         if op["optimize"]:
@@ -2980,6 +2981,29 @@ def _load_light_values(link):
     link.sync.light_values = {str(i["id"]): v for i in tagged for v in [_light_tag(i["id"])] if v}
 
 
+ITEM_TAGS_EVERY = 0.5
+_item_tags_at = [0.0]
+
+
+def _follow_item_tags(link, now=None):
+    """An undo or another scene changes the lights' and objects' kept values
+    without a command of the kit: the live tick reads them again. A new
+    scene counts its items from the start, so a light there would take on
+    the values of the one with its number before."""
+    import time
+    now = time.time() if now is None else now
+    if now - _item_tags_at[0] < ITEM_TAGS_EVERY:
+        return
+    _item_tags_at[0] = now
+    before = (link.sync.light_values, link.sync.link_masks)
+    _load_light_values(link)
+    _load_link_masks(link)
+    if before != (link.sync.light_values, link.sync.link_masks):
+        _light_panel["id"] = None
+        _link_panel["ids"] = None
+        link.refresh()
+
+
 def _sync_light_panel():
     """The Octane Light panel follows the selection: the selected light's
     values (its own where set, else the defaults)."""
@@ -2987,15 +3011,18 @@ def _sync_light_panel():
     if getattr(operandi, "panel_set", None) is None:
         return
     light, name = _selected_light()
-    if light == _light_panel["id"]:
+    kept = _light_tag(light) if light is not None else {}
+    vals = light_settings.defaults(_light_ids().get(light), kept)
+    # the light's own camera switch counts too: Apply sends every field, so
+    # an old value in the panel would undo it
+    shown = (light, sorted(vals.items()))
+    if shown == _light_panel["id"]:
         return
-    _light_panel["id"] = light
+    _light_panel["id"] = shown
     panel = "octane_bridge.light"
-    vals = light_settings.defaults()
     if light is None:
         operandi.panel_set(panel, "status", "Select a light to see its Octane settings.")
         return
-    kept = _light_tag(light)
     vals.update(kept)
     hide = getattr(operandi, "panel_hide", None)
     if hide is not None:
@@ -3027,7 +3054,7 @@ def light(action="apply", **values):
             vals = light_settings.parse(values)
         except ValueError as e:
             raise operandi.CommandError("%s: a number (or true/false)" % e)
-        kept = light_settings.keep(_light_tag(item), vals)
+        kept = light_settings.keep(_light_tag(item), vals, _light_ids().get(item))
     else:
         raise operandi.CommandError("action: apply, reset or open")
     operandi.set_tag(int(item), light_settings.TAG, light_settings.encode(kept))

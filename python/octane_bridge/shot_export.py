@@ -149,7 +149,8 @@ def ops(link, targets, switch, path, optimize=True, progress=None):
             fps = float(now.get("fps") or 24.0)
             times = timeline.frame_times(now)
             target["frames"] = (timeline.frame_key(times[0], fps), timeline.frame_key(times[-1], fps))
-            anim, _ = timeline.sample(link.scene, times, link.exchange)
+            anim, _ = timeline.sample(link.scene, times, link.exchange,
+                                      lights=link.sync.light_items)
             # visibility that changes within the shot needs its switch
             sync.set_keyed_vis(set((anim.get("visibility") or {}).get("obj") or {}))
             out += sync.collect(link.prepare(link.scatter_rows.read(link.scene)))

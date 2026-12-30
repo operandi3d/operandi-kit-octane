@@ -50,6 +50,30 @@ class LightSettingsTest(unittest.TestCase):
         self.assertIs(e["spot"]["enableBarnDoors"], True)
         self.assertIs(e["emission"]["castShadows"], False, "Operandi's own where unset")
 
+    def test_settings_that_change_the_power(self):
+        import math
+        light = {"id": 6, "kind": "spot", "world": WORLD, "intensity": 7.0}
+        plain = ops.light_entry(light)["emission"]["power"]
+        e = ops.light_entry(light)
+        light_settings.apply(e, "spot", {"lightPassId": 2}, light)
+        self.assertEqual((e["kind"], e["emission"]["power"]), ("SPOT", plain))
+        light_settings.apply(e, "spot", {"throwDistance": 1.0}, light)
+        self.assertAlmostEqual(e["emission"]["power"], plain / ops.VOLUME_SPOT_GAIN)
+        far = ops.light_entry(dict(light, cone_angle=60.0))
+        light_settings.apply(far, "spot", {"throwDistance": 5.0}, light)
+        self.assertAlmostEqual(far["spot"]["coneWidth"], 5.0 * math.tan(math.radians(30.0)))
+        area = {"id": 4, "kind": "area", "world": WORLD, "intensity": 7.0, "width": 2.0}
+        e = ops.light_entry(area)
+        light_settings.apply(e, "area", {"surfaceBrightness": True}, area)
+        self.assertEqual(e["emission"]["power"], 7.0, "the surface's own radiance")
+        point = {"id": 5, "kind": "point", "world": WORLD, "intensity": 7.0, "radius": 0.1}
+        e = ops.light_entry(point)
+        light_settings.apply(e, "point", {"surfaceBrightness": True}, point)
+        self.assertAlmostEqual(e["emission"]["power"], 7.0 / (math.pi * 0.01))
+        e = ops.light_entry(point)
+        light_settings.apply(e, "point", {"toonLight": True}, point)
+        self.assertEqual(e["emission"]["power"], 7.0)
+
     def test_each_kind_shows_its_own_settings(self):
         self.assertIn("analyticLight", light_settings.hidden("directional"))
         self.assertNotIn("toonLight", light_settings.hidden("directional"))
@@ -101,6 +125,50 @@ class LightCommandTest(unittest.TestCase):
         else:
             sys.modules["operandi"] = self._old
         self.tmp.cleanup()
+
+    def test_full_general_visibility_can_be_set_on_a_hidden_sphere(self):
+        kit = self.kit
+        kit._live.full = {"lights": [{"id": 4, "kind": "point", "world": WORLD}]}
+        kit._sync_light_panel()
+        self.assertEqual(self.panel["generalVisibility"], 0.0)
+        kit.light("apply", generalVisibility="1", cameraVisible="false")
+        self.assertEqual(kit._live.sync.light_values, {"4": {"generalVisibility": 1.0}})
+        out = []
+        kit._live.sync._lights_op({"lights": kit._live.full["lights"]}, out)
+        self.assertEqual(out[0]["items"][0]["layer"]["general_visibility"], 1.0)
+        kit.light("reset")
+        kit.light("apply", generalVisibility="0")
+        self.assertEqual(kit._live.sync.light_values, {})
+
+    def test_the_panel_follows_the_camera_switch(self):
+        kit = self.kit
+        light = {"id": 4, "kind": "point", "world": WORLD}
+        kit._live.full = {"lights": [light]}
+        kit._sync_light_panel()
+        self.assertIs(self.panel["cameraVisible"], False)
+        # switched on in the light's own properties while it stays selected
+        light["visible_to_camera"] = True
+        kit._sync_light_panel()
+        self.assertEqual((self.panel["cameraVisible"], self.panel["generalVisibility"]), (True, 1.0))
+        kit.light("apply", cameraVisible="true", generalVisibility="1", samplingRate="2")
+        self.assertEqual(kit._live.sync.light_values, {"4": {"samplingRate": 2.0}})
+        kit.light("reset")
+        # switched on in the panel: General Visibility shows 1, and 0 can be set
+        light["visible_to_camera"] = False
+        kit._sync_light_panel()
+        kit.light("apply", cameraVisible="true", generalVisibility="0")
+        self.assertEqual(kit._live.sync.light_values, {"4": {"cameraVisible": True}})
+        self.assertEqual(self.panel["generalVisibility"], 1.0)
+        kit.light("apply", cameraVisible="true", generalVisibility="0")
+        self.assertEqual(kit._live.sync.light_values, {"4": {"cameraVisible": True, "generalVisibility": 0.0}})
+
+    def test_another_scenes_light_doesnt_take_on_kept_values(self):
+        kit = self.kit
+        kit.light("apply", analyticLight="false")
+        self.tags.clear()       # a new scene, its light has the same number
+        kit._follow_item_tags(kit._live, now=1e12)
+        self.assertEqual(kit._live.sync.light_values, {})
+        kit._item_tags_at[0] = 0.0
 
     def test_apply_keeps_the_values_in_the_light_and_sends_them(self):
         kit = self.kit

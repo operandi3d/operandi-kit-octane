@@ -15,8 +15,9 @@ Only values set in the panel are kept: an unset one leaves Operandi's own
 (its shadows, its camera visibility).
 """
 import json
+import math
 
-from . import plugin
+from . import ops, plugin
 
 TAG = "octaneLight"
 
@@ -38,9 +39,9 @@ FIELDS = (
     ("keepInstancePower", "Keep Instance Power", "check", False, "oc_keepInstancePower", "Emission"),
     ("lightPassId", "Light Pass ID", "count", 1, "oc_lightPassId", "Emission"),
     ("samplingRate", "Sampling Rate", "number", 1.0, "oc_samplingRate", "Emission"),
-    ("spreadAngle", "Spread Angle", "number", 90.0, "oc_analyticLightSpreadAngle", "Analytic"),
-    ("spreadHardness", "Spread Hardness", "number", 0.0, "oc_analyticLightSpreadHardness", "Analytic"),
-    ("normalize", "Normalize Power", "check", True, "oc_analyticLightNormalize", "Analytic"),
+    ("spreadAngle", "Spread Angle", "number", 180.0, "oc_analyticLightSpreadAngle", "Analytic"),
+    ("spreadHardness", "Spread Hardness", "number", 1.0, "oc_analyticLightSpreadHardness", "Analytic"),
+    ("normalize", "Normalize Power", "check", False, "oc_analyticLightNormalize", "Analytic"),
     ("falloffRadius", "Falloff Radius", "number", 0.0, "oc_analyticLightFalloffRadius", "Analytic"),
     ("throwDistance", "Throw Distance", "number", 1.0, "oc_throwDistance", "Spot"),
     ("barnDoors", "Barn Doors", "check", False, "oc_enableBarnDoors", "Spot"),
@@ -80,8 +81,17 @@ def hidden(kind):
 _KINDS = {"point": "pointLight", "photometric": "pointLight"}
 
 
-def defaults():
-    return {f[0]: f[3] for f in FIELDS}
+def defaults(light=None, kept=None):
+    """The panel's values where a light has none of its own. `light`: the
+    snapshot's, whose own camera visibility decides two of them, unless
+    `kept` (the light's panel values) sets it."""
+    out = {f[0]: f[3] for f in FIELDS}
+    if light:
+        seen = bool(light.get("visible_to_camera", False))
+        out["cameraVisible"] = seen
+        if light.get("kind") in ops.HIDDEN_SPHERES and not (kept or {}).get("cameraVisible", seen):
+            out["generalVisibility"] = 0.0
+    return out
 
 
 def parse(values):
@@ -107,10 +117,10 @@ def parse(values):
     return out
 
 
-def keep(old, new):
+def keep(old, new, light=None):
     """What Apply keeps: the panel sends every field; one left at its
     default and not set before isn't kept, so Operandi's own value stays."""
-    base = defaults()
+    base = defaults(light, old)     # what the panel showed
     out = dict(old or {})
     for key, value in new.items():
         if key in out or value != base.get(key):
@@ -154,16 +164,33 @@ class _NoTextures:
         return None
 
 
-def apply(entry, kind, values):
+# What only Octane's volumetric spotlight has.
+_VOLUME_SPOT = ("throwDistance", "barnDoors", "barnDoorsSize")
+
+
+def apply(entry, kind, values, light=None):
     """Changes one `lights` entry (ops.light_entry) by the light's panel
-    values."""
+    values. light: the Operandi light when the entry's power was worked out
+    from its Intensity (ops.light_power): some settings change the sum."""
     if not values:
         return entry
+    if entry.get("kind") == "SPOT" and any(k in values for k in _VOLUME_SPOT):
+        ops.volume_spot(entry)
     kept = {"kind": _KINDS.get(kind, kind or ""), "channels": _channels(values)}
     plugin.apply_light(_NoTextures(), entry, kept)
+    if light and entry["kind"] == "VOLSPOT":
+        # Octane measures the cone's width at the throw distance
+        spot = entry["spot"]
+        spot["coneWidth"] = spot["throwDistance"] * math.tan(math.radians(entry["cone"] / 2.0))
+    if light and entry["kind"] in ("TOONPOINT", "TOONDIR"):
+        entry["emission"]["power"] = float(light.get("intensity", 1.0))    # no physical unit
+    elif light and values.get("surfaceBrightness") and entry["kind"] != "VOLSPOT":
+        ops.surface_brightness(entry, light)
     layer = dict(entry.get("layer") or {})
     if "cameraVisible" in values:
         layer["camera_visibility"] = bool(values["cameraVisible"])
+        if values["cameraVisible"] and "generalVisibility" not in values:
+            layer["general_visibility"] = 1.0
     if "shadowVisible" in values:
         layer["shadow_visibility"] = bool(values["shadowVisible"])
     if layer:

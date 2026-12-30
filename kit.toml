@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.8.2"
+version = "0.8.3"
 api_version = 3
 licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
@@ -725,21 +725,21 @@ section = "Emission"
 key = "spreadAngle"
 label = "Spread Angle"
 kind = "number"
-default = 90.0
+default = 180.0
 section = "Analytic"
 
 [[panel.field]]
 key = "spreadHardness"
 label = "Spread Hardness"
 kind = "number"
-default = 0.0
+default = 1.0
 section = "Analytic"
 
 [[panel.field]]
 key = "normalize"
 label = "Normalize Power"
 kind = "check"
-default = true
+default = false
 section = "Analytic"
 
 [[panel.field]]

@@ -35,7 +35,7 @@ def merge_geometry(snap, extra):
     for m in snap.get("meshes") or []:
         g = by_id.get(m["id"])
         if g is not None:
-            for k in ("points", "polygons", "tags", "uvs", "normals"):
+            for k in ("points", "polygons", "tags", "uvs", "normals", "cuts"):
                 if k in g:
                     m[k] = g[k]
     return snap
@@ -396,7 +396,7 @@ class Live:
             times = animation.frame_times(info)
         else:
             times = [t + o for o in animation.shutter_offsets(self.blur[0], self.blur[1], fps)]
-        anim, sigs = animation.sample(self.scene, times, self.exchange,
+        anim, sigs = animation.sample(self.scene, times, self.exchange, lights=self.sync.light_items,
                                       camera="none" if self.free else "varying")
         self.bakes += 1
         key = animation.frame_key(t, fps)

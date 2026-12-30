@@ -121,7 +121,8 @@ class RenderJob:
         if times:
             # a frame beyond each end, so the first and last frames blur too
             times = [times[0] - 1.0 / self.fps] + times + [times[-1] + 1.0 / self.fps]
-        anim, _ = timeline.sample(self.live.scene, times, self.live.exchange, camera="always")
+        anim, _ = timeline.sample(self.live.scene, times, self.live.exchange, camera="always",
+                                  lights=self.live.sync.light_items)
         self.anim = anim
         if timeline.is_animated(anim):
             out.append({"op": "animate", "file": timeline.write(self.live.exchange, anim, "render.json")})
@@ -139,6 +140,9 @@ class RenderJob:
             {"op": "time", "t": t}] + ([vel] if vel else []) + [
             dict({"op": "saveimage", "when": "done", "id": "job-%d" % frame,
                   "path": path, "fmt": self.fmt},
+                 # an EXR is for compositing: Octane's light itself, with
+                 # nothing cut off at white and without the imager
+                 **({"linear": True} if self.fmt in ("exr16", "exr32") else {}),
                  **({"layers": "DiscreteFiles"} if self.pass_names is not None else {}))]
 
     def _saved(self):
