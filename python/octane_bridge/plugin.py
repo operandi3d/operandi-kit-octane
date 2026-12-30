@@ -713,8 +713,24 @@ class PluginScene:
             proxy = self._proxy(ch)
             if proxy:
                 entry["proxy"] = proxy
+                pins = self._proxy_pins(m)
+                if pins:
+                    entry["pins"] = pins
             if entry:
                 out[int(m["item"])] = entry
+        return out
+
+    def _proxy_pins(self, m):
+        """{pin: {"tree", "sig"}} for the Octane materials linked into the
+        mesh's own channels, which the plug-in's Add Material Pins makes for
+        the Material In nodes of its proxy."""
+        out = {}
+        for ch, (src, _sch) in sorted(self.links_into(m).items()):
+            if ch.startswith("oc_") or not src["kind"].startswith("cmOctane"):
+                continue
+            t = self.tree(src)
+            if t:
+                out[ch] = {"tree": t, "sig": _sig(t)}
         return out
 
     def _proxy(self, ch):

@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.8.3"
+version = "0.8.4"
 api_version = 3
 licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
@@ -244,6 +244,12 @@ name = "light"
 label = "Octane Light"
 description = "Octane's settings of the selected Operandi light (analytic or Octane quad / sphere light, toon light, visibility, emission, analytic spread, spot barn doors): action:apply keeps the panel's values in the light and sends them, reset goes back to Operandi's own, open shows the panel."
 args = ["action", "analyticLight", "toonLight", "cameraVisible", "shadowVisible", "generalVisibility", "visibleOnSpecular", "visibleOnScattering", "transparentEmission", "useInPostVolume", "surfaceBrightness", "castShadows", "doubleSided", "keepInstancePower", "lightPassId", "samplingRate", "spreadAngle", "spreadHardness", "normalize", "falloffRadius", "throwDistance", "barnDoors", "barnDoorsSize"]
+
+[[python.command]]
+name = "proxy"
+label = "Octane ORBX Proxy"
+description = "The ORBX that Octane renders in place of the selected meshes, and the inputs its author left open. action:choose asks for the file, file takes file:<orbx>, inputs reads the open inputs into user channels of the mesh, set gives the input named input:<name> a value:<a colour 0.8,0.1,0.1, a number, true/false, a material's or mesh's name, an image's path, or =<another input> to follow that one>, follow lets the inputs input:<handle,hinge> follow the input value:<body>, also when the file is read later (empty value: no more), match links the inputs named like the mesh's own materials, edit opens the ORBX in another Octane, save writes the selected meshes as an ORBX (file:<orbx>; value:true puts it on the first of them), reset goes back to the file's values, remove renders the mesh itself again. item: a mesh id instead of the selection."
+args = ["action", "file", "item", "input", "value"]
 
 [[python.command]]
 name = "lightLink"
@@ -610,6 +616,46 @@ icon = "icons/live.svg"
 label = "Not now"
 command = "octane_bridge.askLaunch answer:no"
 icon = "icons/plug_off.svg"
+
+[[properties]]
+target = "item:mesh"
+tab = "Octane"
+label = "ORBX Proxy"
+
+[[properties.button]]
+label = "Choose ORBX..."
+command = "octane_bridge.proxy action:choose"
+hint = "Octane renders this file in place of the mesh. Its open inputs become user channels of the mesh."
+
+[[properties.button]]
+label = "Read Inputs"
+command = "octane_bridge.proxy action:inputs"
+hint = "Reads the ORBX's open inputs again, after the file changed. Values you set stay."
+
+[[properties.button]]
+label = "Link Materials by Name"
+command = "octane_bridge.proxy action:match"
+hint = "Links the inputs that are named like the mesh's own materials: a material input takes the material, a colour input its colour."
+
+[[properties.button]]
+label = "Edit ORBX"
+command = "octane_bridge.proxy action:edit"
+hint = "Opens the file in another Octane. Save it there, and the live link loads it again."
+
+[[properties.button]]
+label = "Save as ORBX..."
+command = "octane_bridge.proxy action:save value:true"
+hint = "Writes the selected meshes with their materials as an ORBX and puts it on the first of them. Every material's colour becomes an input."
+
+[[properties.button]]
+label = "Reset Values"
+command = "octane_bridge.proxy action:reset"
+hint = "Every input goes back to what the ORBX has."
+
+[[properties.button]]
+label = "Remove ORBX"
+command = "octane_bridge.proxy action:remove"
+hint = "Octane renders the mesh itself again. The input channels are deleted."
 
 [[panel]]
 id = "light"

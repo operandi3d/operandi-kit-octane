@@ -16,8 +16,9 @@ visibility switch, as in qkLiveBridge: a time change then only flips the
 switch (`visibility` op), and an animation keys it.
 """
 import json
+import os
 
-from . import light_settings, materials, objfile, ops, pages, plugin, textures
+from . import light_settings, materials, objfile, ops, pages, plugin, proxies, textures
 
 
 def _sig(value):
@@ -45,6 +46,17 @@ class Sync:
         self.sparse_seen = set()  # SPARSE fields sent once (pages.node_ops)
         self.light_values = {}    # the Octane Light panel's values by light id (light_settings.py)
         self.link_masks = {}      # the Light Linking panel's masks by mesh id (light_link.py)
+        # ORBX proxies (proxies.py): {mesh id: {"file", "inputs", "moving"}},
+        # and where they were placed last: [(object id, mesh id, proxy)]
+        self.proxies = {}
+        self.proxy_users = []
+        self.proxy_variants = proxies.Variants()
+        self.proxy_known = set()    # the material tags Octane has
+        self.proxy_shapes = {}      # mesh name -> (key, file), for Geometry In
+        self.proxy_note = ""        # what an input names and isn't there
+        # materials no shown mesh has, that an input names: {tag: values as
+        # in the snapshot} (Operandi's snapshot leaves them out)
+        self.loose_materials = {}
         # whether the render view reads Octane's shared frame (kit.toml `shared`)
         self.shared_view = False
         # a render's frame: not held to the size the render view can show
@@ -80,6 +92,9 @@ class Sync:
         before collect(). A shape another mesh already has (an instance)
         needs none."""
         sources = {sc.get("source") for sc in snap.get("scatters") or []}
+        names = self._geometry_names()
+        if names:
+            sources |= {m["id"] for m in snap.get("meshes") or [] if m.get("name") in names}
         out = []
         for m in snap.get("meshes") or []:
             shown = self._renders(m) or str(m["id"]) in self.keyed_vis
@@ -196,7 +211,7 @@ class Sync:
         return objfile.bytes_key(pts + (objfile.float_bytes(objfile.corner_values(m, m["normals"]))
                                         if m.get("normals") else b""))
 
-    def _scatters_same(self, snap):
+    def _scatters_same(self, snap, proxy=None):
         """Whether the scatters are as last sent, by their revisions and
         source files (an Operandi with revisions): then their matrices
         aren't converted and hashed again."""
@@ -207,7 +222,8 @@ class Sync:
         meshes = {m["id"]: m for m in snap.get("meshes") or []}
         try:
             revs = tuple((sc["id"], sc["revision"], self._mesh_file(meshes[sc["source"]])[0]
-                          if sc.get("source") in meshes else None) for sc in scatters)
+                          if sc.get("source") in meshes else None, _sig((proxy or {}).get(sc["id"])))
+                         for sc in scatters)
         except ValueError:
             return False
         if revs == getattr(self, "_scatter_revs", None) and "scatters" in self.sent:
@@ -455,6 +471,13 @@ class Sync:
             if self._renders(m) and not m.get("visible", True):
                 for t in m.get("tags") or self.mesh_tags.get(m["id"]) or []:
                     mats.setdefault(t, {})
+        for tag in self.proxy_tags(snap):
+            if tag not in mats and tag in self.loose_materials:
+                mats[tag] = self.loose_materials[tag]
+        self.proxy_known = set(mats)
+        for op in self._pin_materials():
+            if self._changed("mat " + op["tag"], op):
+                out.append(op)
         for tag, mat in sorted(mats.items()):
             # an Octane material of this kit in the Shader Tree comes first,
             # then the plug-in's records, then Operandi's own material
@@ -488,6 +511,7 @@ class Sync:
         self._lights_op(snap, out)
 
         items = []
+        placed = []             # what an ORBX stands in for (id, its mesh, proxy)
         vis = {}
         mesh_plugin = pl.mesh_settings() if pl is not None else {}
         # Octane tells objects apart by their object layer: with an object
@@ -513,8 +537,10 @@ class Sync:
                 item["subd"] = extra.get("subd", 0)
                 if extra.get("layer"):
                     layer = dict(layer or {}, **extra["layer"])
-                if extra.get("proxy"):
-                    item["proxy"] = extra["proxy"]
+            owner, proxy = self._proxy_of(m, extra)
+            if proxy:
+                item["proxy"] = proxy
+                placed.append((mid, owner, proxy))
             mask = self.link_masks.get(mid)
             if mask is not None:
                 layer = dict(layer or {}, lightPassMask=mask)
@@ -524,6 +550,17 @@ class Sync:
             if keyed:
                 item["vis"] = vis[mid] = bool(m.get("visible", True))
             items.append(item)
+        self.proxy_shapes = {}
+        for m in snap.get("meshes") or []:
+            if m.get("name") in self._geometry_names():
+                try:
+                    key, rel = self._mesh_file(m)
+                except ValueError:
+                    continue        # its shape comes with the next snapshot
+                if key is not None and not rel.endswith(".pts"):
+                    self.proxy_shapes.setdefault(m["name"], (key, rel))
+        scatter_proxy = self._scatter_proxies(snap, mesh_plugin, placed)
+        self._place_proxies(placed)
         self._labels_op(snap, items, out)
         shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o, o.get("proxy"))
                           for o in items])
@@ -545,7 +582,7 @@ class Sync:
                 out.append({"op": "xform", "items": moved})
                 for o in moved:
                     self.xforms[o["id"]] = o["matrix"]
-        if "scatters" in snap and not self._scatters_same(snap):
+        if "scatters" in snap and not self._scatters_same(snap, scatter_proxy):
             meshes = {m["id"]: m for m in snap.get("meshes") or []}
             scatters = []
             for sc in snap["scatters"]:
@@ -557,12 +594,159 @@ class Sync:
                     continue
                 scatters.append({"id": sc["id"], "key": key, "file": rel, "subd": 0,
                                  "matrices": [ops.octane_matrix(r) for r in sc["matrices"]]})
+                if sc["id"] in scatter_proxy:
+                    scatters[-1]["proxy"] = scatter_proxy[sc["id"]]
             op = {"op": "scatters", "items": scatters}
             if self._changed("scatters", op):
                 out.append(op)
                 self.expect["scatters"] = [{"id": x["id"], "count": len(x["matrices"])}
                                            for x in scatters]
+        out += self.proxy_ops(collected=True) or []
         return out
+
+    def _proxy_of(self, mesh, extra):
+        """(the mesh that says so, the proxy for the objects op) of a mesh
+        rendered as an ORBX; (None, None) without one. An instance has its
+        source's, unless it has one of its own."""
+        base = (extra or {}).get("proxy")       # a scene of the plug-in's: delay, speed
+        for owner in (mesh.get("id"), mesh.get("instance_of")):
+            kept = self.proxies.get(str(owner)) if owner is not None else None
+            if not kept or (kept.get("bare") and str(owner) == str(mesh.get("id"))
+                            and str(mesh.get("instance_of")) in self.proxies):
+                continue
+            try:
+                mtime = int(os.path.getmtime(kept["file"]))
+            except OSError:
+                continue            # the file isn't there: the mesh itself
+            return str(owner), dict(base or {}, file=kept["file"], mtime=mtime)
+        return (str(mesh.get("id")), dict(base)) if base else (None, None)
+
+    def _scatter_proxies(self, snap, mesh_plugin, placed):
+        """{scatter id: proxy} for the copies of a mesh with an ORBX."""
+        meshes = {m["id"]: m for m in snap.get("meshes") or []}
+        out = {}
+        for sc in snap.get("scatters") or []:
+            src = meshes.get(sc.get("source"))
+            owner, proxy = self._proxy_of(src, mesh_plugin.get(src["id"])) if src else (None, None)
+            if proxy:
+                out[sc["id"]] = proxy
+                placed.append(("scatter %s" % sc["id"], owner, proxy))
+        return out
+
+    def _geometry_names(self):
+        return {w["geometry"] for p in self.proxies.values() for w in p["inputs"] if w.get("geometry")}
+
+    def proxy_tags(self, snap=None):
+        """The materials the inputs need: those they name and those of the
+        meshes on a Geometry In."""
+        out = proxies.tags(self.proxies)
+        names = self._geometry_names()
+        for m in (snap or {}).get("meshes") or [] if names else []:
+            if m.get("name") in names:
+                out |= set(m.get("tags") or self.mesh_tags.get(m["id"]) or [])
+        return out
+
+    def _pin_materials(self):
+        """Material ops for the trees the plug-in linked into the material
+        pins of its proxies (Add Material Pins)."""
+        if self.plugin is None:
+            return []
+        out = {}
+        for entry in self.plugin.mesh_settings().values():
+            for pin in (entry.get("pins") or {}).values():
+                out[pin["sig"]] = {"op": "material", "tag": "proxy-pin-" + pin["sig"], "kind": "tree",
+                                   "tree": pin["tree"], "sig": pin["sig"]}
+        return [out[k] for k in sorted(out)]
+
+    def _inputs_of(self, owner):
+        """What the mesh `owner` wants on its ORBX's inputs: the plug-in's
+        material pins, and over them what is set in Operandi."""
+        inputs = list((self.proxies.get(owner) or {}).get("inputs") or [])
+        if self.plugin is not None and str(owner).isdigit():
+            pins = (self.plugin.mesh_settings().get(int(owner)) or {}).get("pins") or {}
+            have = {w["name"] for w in inputs}
+            inputs += [{"name": n, "tag": "proxy-pin-" + p["sig"]} for n, p in sorted(pins.items()) if n not in have]
+        return inputs
+
+    def _for_octane(self, inputs, missing):
+        """The inputs with Octane's names for materials and meshes. One that
+        names something that isn't there is left out: the file's own stays."""
+        out = []
+        for w in inputs:
+            if "lost" in w:
+                missing.add(w["lost"])
+                continue
+            if "tag" in w:
+                w = {"name": w["name"], "material": w["tag"]}
+            elif w.get("material") or w.get("of"):
+                tag = w.get("material") or w.get("of")
+                if tag not in self.proxy_known:
+                    missing.add("material " + tag)
+                    continue
+                w = dict(w, **{"material" if w.get("material") else "of": ops.pin_name(tag)})
+            elif "geometry" in w:
+                if w["geometry"] not in self.proxy_shapes:
+                    missing.add("mesh " + w["geometry"])
+                    continue
+                key, rel = self.proxy_shapes[w["geometry"]]
+                w = {"name": w["name"], "geometry": {"key": key, "file": rel}}
+            elif "image" in w:
+                found = self.textures.find(w["image"]) if self.textures else w["image"]
+                if not found:
+                    missing.add("image " + w["image"])
+                    continue
+                w = dict(w, image=found)
+            out.append(w)
+        return out
+
+    def _assign(self, placed):
+        """{object id: variant} by the values its proxy has now."""
+        users = {}
+        for oid, owner, proxy in placed:
+            kept = self.proxies.get(owner) or {}
+            key = json.dumps({k: v for k, v in proxy.items() if k != "variant"}, sort_keys=True)
+            # an object that moves shares with the instances and copies of
+            # its own mesh only
+            users[oid] = (key, self._inputs_of(owner), owner if kept.get("moving") else "")
+        return self.proxy_variants.assign(users)
+
+    def _place_proxies(self, placed):
+        variants = self._assign(placed)
+        for oid, _owner, proxy in placed:
+            if variants[oid]:
+                proxy["variant"] = variants[oid]
+        self.proxy_users = placed
+
+    def proxy_ops(self, collected=False):
+        """The op that brings the proxies' inputs to `proxies`, [] when they
+        are; None when an object needs another copy of its file first (the
+        next collect() places it)."""
+        placed = self.proxy_users
+        if any((self.proxies.get(owner) or {}).get("file") not in (None, proxy["file"])
+               for _oid, owner, proxy in placed):
+            return None             # another file, not placed yet: its values aren't the old one's
+        before = dict(self.proxy_variants.last)
+        variants = self._assign(placed)
+        if any(variants[oid] != proxy.get("variant", 0) for oid, _owner, proxy in placed):
+            self.proxy_variants.last = before
+            return None
+        if not collected and (
+                any(t not in self.proxy_known and t in self.loose_materials for t in proxies.tags(self.proxies))
+                or self._geometry_names() - set(self.proxy_shapes)):
+            self.proxy_variants.last = before
+            return None             # a material or mesh Octane hasn't got yet
+        op = self.proxy_op_now()
+        if not op["items"] and "proxyinputs" not in self.sent:
+            return []
+        return [op] if self._changed("proxyinputs", op) else []
+
+    def proxy_op_now(self):
+        """The proxyinputs op for `proxies` as placed."""
+        missing = set()
+        op = proxies.inputs_op([(proxy, self._for_octane(self._inputs_of(owner), missing))
+                                for _oid, owner, proxy in self.proxy_users])
+        self.proxy_note = "ORBX inputs: no " + ", ".join(sorted(missing)) if missing else ""
+        return op
 
     def set_keyed_vis(self, ids):
         """The meshes whose visibility the animation keys (timeline.sample's
@@ -578,11 +762,13 @@ class Sync:
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
         pl, key, lights, links = self.plugin, self.plugin_key, self.light_values, self.link_masks
+        proxied, loose = self.proxies, self.loose_materials
         shared, solo, shown, full = self.shared_view, self.solo, self.solo_shown, self.full_size
         self.__init__(self.exchange, self.scale, self.max_samples)
         self.shared_view, self.solo, self.solo_shown, self.full_size = shared, solo, shown, full
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
         self.plugin, self.plugin_key, self.light_values, self.link_masks = pl, key, lights, links
+        self.proxies, self.loose_materials = proxied, loose
 
 
 def _object_id_passes(values):
