@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.58"
+SVC.VERSION = "0.8.59"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -968,7 +968,328 @@ end
 
 local function proxyKey(px)
   return strHash(table.concat({ px.file, tostring(px.mtime or ""), tostring(px.delay or 0), tostring(px.speed or 1),
-                                px.range and (px.range[1] .. ":" .. px.range[2]) or "" }, "|"))
+                                px.range and (px.range[1] .. ":" .. px.range[2]) or "",
+                                px.variant and px.variant ~= 0 and ("v" .. px.variant) or "" }, "|"))
+end
+
+-- An ORBX as a node graph in `owner`: imported into a root graph of its own
+-- first, then copied (importing straight into a scene that renders isn't safe).
+SVC.proxyKey = proxyKey
+
+function SVC.importProxy(file, owner, name)
+  local okS, size = pcall(octane.file.getFileSize, file)
+  if not okS or not size or size <= 0 then error("proxy file missing or empty: " .. file) end
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge proxy")
+  local okI, err = pcall(octane.nodegraph.importFromFile, tmp, file)
+  if not okI then tmp:destroy(); error("proxy " .. file .. ": " .. tostring(err)) end
+  local g = octane.nodegraph.create{ type = octane.GT_STANDARD, name = name, graphOwner = owner }
+  g:copyFrom(tmp:getOwnedItems())
+  tmp:destroy()
+  return g
+end
+
+-- A proxy's inputs (0.8.59): the input linkers its author left open
+-- (Material In, Texture In, Float In, ...), at the top of the file or on a
+-- node graph there. Each can be given a value or a material from Operandi;
+-- without one it keeps what the file has.
+SVC.PROXY_KINDS = { [octane.PT_MATERIAL or -1] = "material", [octane.PT_TEXTURE or -2] = "texture",
+                    [octane.PT_FLOAT or -3] = "float", [octane.PT_INT or -4] = "int",
+                    [octane.PT_BOOL or -5] = "bool", [octane.PT_TRANSFORM or -6] = "transform",
+                    [octane.PT_PROJECTION or -7] = "projection", [octane.PT_MEDIUM or -8] = "medium",
+                    [octane.PT_EMISSION or -9] = "emission", [octane.PT_GEOMETRY or -10] = "geometry" }
+SVC.PROXY_VALUES = { texture = true, float = true, int = true, bool = true }
+
+function SVC.linkerSource(lk)
+  local ok, src = pcall(lk.getInputNode, lk, "input")
+  return ok and src or nil
+end
+
+function SVC.proxyInputs(g)
+  local list, taken, outer = {}, {}, {}
+  local function add(lk, inside)
+    local pr = lk:getProperties()
+    local base = (pr.name and pr.name ~= "") and pr.name or "Input"
+    local name, i = base, 2
+    while taken[name] do name = base .. " " .. i; i = i + 1 end
+    taken[name] = true
+    list[#list + 1] = { name = name, kind = SVC.PROXY_KINDS[pr.outputType] or "other", node = lk,
+                        inside = inside, nt = pr.type }
+  end
+  local okT, top = pcall(g.getInputNodes, g)
+  for _, lk in ipairs(okT and top or {}) do
+    outer[nodeId(lk) or 0] = true
+    add(lk, false)
+  end
+  for _, it in ipairs(g:getOwnedItems()) do
+    local pr = it:getProperties()
+    if pr.isGraph and pr.type ~= octane.GT_GEOMETRYARCHIVE then
+      local okN, nodes = pcall(it.getInputNodes, it)
+      for _, lk in ipairs(okN and nodes or {}) do
+        -- one fed by a linker at the top is that linker's
+        local src = SVC.linkerSource(lk)
+        if not (src and outer[nodeId(src) or -1]) then add(lk, true) end
+      end
+    end
+  end
+  return list
+end
+
+-- What the file has on an input, when it is a plain value or colour.
+function SVC.inputDefault(e)
+  local src = SVC.linkerSource(e.node)
+  if not src then return nil end
+  local t = src:getProperties().type
+  if e.kind == "texture" and t ~= octane.NT_TEX_RGB and t ~= octane.NT_TEX_FLOAT then return nil end
+  if not SVC.PROXY_VALUES[e.kind] then return nil end
+  local ok, v = pcall(src.getAttribute, src, octane.A_VALUE)
+  if not ok then return nil end
+  if t == octane.NT_TEX_RGB then return type(v) == "table" and { v[1], v[2], v[3] } or nil end
+  if type(v) == "table" then v = v[1] end
+  return v
+end
+
+function SVC.dropProxy(key, g)
+  destroyPrefix(PFX .. "proxydef " .. key .. " ")
+  if S.proxyIn then S.proxyIn[key] = nil end
+  S.known[INAME(g)] = nil
+  g:destroy()
+end
+
+function SVC.unlink(node)
+  local ix = pinIndex(node, "input") or 1
+  if not pcall(node.disconnectIx, node, ix) then pcall(node.connectToIx, node, ix, nil) end
+end
+
+-- A value on a linker: a value node its pin owns.
+function SVC.linkerValue(lk, kind, v)
+  local nt = (kind == "float" and octane.NT_FLOAT) or (kind == "int" and octane.NT_INT)
+    or (kind == "bool" and octane.NT_BOOL) or (type(v) == "table" and octane.NT_TEX_RGB) or octane.NT_TEX_FLOAT
+  local n = SVC.linkerSource(lk)
+  local pr = n and n:getProperties()
+  if not (pr and pr.pinOwned and pr.type == nt) then
+    if n then SVC.unlink(lk) end
+    n = octane.node.create{ type = nt, name = "value", pinOwnerNode = lk, pinOwnerIx = pinIndex(lk, "input") or 1 }
+  end
+  local tries = { v }
+  if kind == "bool" then tries = { v and v ~= 0 }
+  elseif type(v) == "number" then tries = { { v, v, v }, v } end
+  for _, x in ipairs(tries) do
+    if pcall(n.setAttribute, n, octane.A_VALUE, x, true) then return end
+  end
+  error("value not taken")
+end
+
+-- A node of the scene for input `index` of proxy `key`, which a linker can
+-- take (what a pin owns can't be connected twice).
+function SVC.proxyNode(key, index, make)
+  local name = PFX .. "proxydef " .. key .. " " .. index .. " set"
+  local old = find(name)
+  if old then S.known[name] = nil; old:destroy() end
+  local n = make()
+  if n then n:updateProperties{ name = name }; NEWNODE(n) end
+  return n
+end
+
+SVC.COLOR_PINS = { "albedo", "diffuse", "reflection", "transmission", "specular" }
+
+-- What a material has on a pin ("color": its colour, whatever its type
+-- calls it): the connected node, or a copy of the value the pin owns.
+function SVC.materialInput(key, index, e, want)
+  local m = defaultMaterial(want.of)
+  local ix
+  for _, p in ipairs(want.pin == "color" and SVC.COLOR_PINS or { want.pin }) do ix = ix or pinIndex(m, p) end
+  local src = ix and m:getInputNodeIx(ix)
+  if not src then return nil end
+  local out = src:getProperties().outputType
+  if out ~= e.node:getProperties().outputType then error(want.of .. " has no " .. e.kind .. " on " .. want.pin) end
+  if not src:getProperties().pinOwned then return src end
+  return SVC.proxyNode(key, index, function() return root():copyItemTree(src) end)
+end
+
+-- a * b for rows of 3 x 4 matrices (column vectors, the last column the place)
+function SVC.matMul(a, b)
+  local r = {}
+  for i = 1, 3 do
+    r[i] = {}
+    for j = 1, 4 do
+      r[i][j] = a[i][1] * b[1][j] + a[i][2] * b[2][j] + a[i][3] * b[3][j] + (j == 4 and a[i][4] or 0)
+    end
+  end
+  return r
+end
+
+function SVC.inverse(m)
+  local a, b, c = m[1], m[2], m[3]
+  local d = a[1] * (b[2] * c[3] - b[3] * c[2]) - a[2] * (b[1] * c[3] - b[3] * c[1]) + a[3] * (b[1] * c[2] - b[2] * c[1])
+  if math.abs(d) < 1e-18 then return nil end
+  local r = {
+    { (b[2] * c[3] - b[3] * c[2]) / d, (a[3] * c[2] - a[2] * c[3]) / d, (a[2] * b[3] - a[3] * b[2]) / d },
+    { (b[3] * c[1] - b[1] * c[3]) / d, (a[1] * c[3] - a[3] * c[1]) / d, (a[3] * b[1] - a[1] * b[3]) / d },
+    { (b[1] * c[2] - b[2] * c[1]) / d, (a[2] * c[1] - a[1] * c[2]) / d, (a[1] * b[2] - a[2] * b[1]) / d } }
+  for i = 1, 3 do r[i][4] = -(r[i][1] * a[4] + r[i][2] * b[4] + r[i][3] * c[4]) end
+  return r
+end
+
+-- The matrix a transform node stands for; nil when there is none.
+function SVC.transformOf(node)
+  if not node then return nil end
+  local ok, m = pcall(node.getAttribute, node, octane.A_TRANSFORM)
+  if ok and type(m) == "table" and type(m[1]) == "table" then return m end
+  local function three(pin, def)
+    local okP, v = pcall(node.getPinValue, node, pin)
+    if okP and type(v) == "number" then return { v, v, v } end
+    return okP and type(v) == "table" and { v[1], v[2] or def, v[3] or def } or { def, def, def }
+  end
+  local t, r, sc = three("translation", 0), three("rotation", 0), three("scale", 1)
+  local function turn(axis, deg)
+    local c, sn = math.cos(math.rad(deg)), math.sin(math.rad(deg))
+    if axis == "X" then return { { 1, 0, 0, 0 }, { 0, c, -sn, 0 }, { 0, sn, c, 0 } } end
+    if axis == "Y" then return { { c, 0, sn, 0 }, { 0, 1, 0, 0 }, { -sn, 0, c, 0 } } end
+    return { { c, -sn, 0, 0 }, { sn, c, 0, 0 }, { 0, 0, 1, 0 } }
+  end
+  local okO, o = pcall(node.getPinValue, node, "rotationOrder")
+  local order = ({ [0] = "XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX" })[okO and tonumber(o) or 2] or "YXZ"
+  local deg = { X = r[1], Y = r[2], Z = r[3] }
+  local out = { { 1, 0, 0, t[1] }, { 0, 1, 0, t[2] }, { 0, 0, 1, t[3] } }
+  for i = 1, 3 do local a = order:sub(i, i); out = SVC.matMul(out, turn(a, deg[a])) end
+  return SVC.matMul(out, { { sc[1], 0, 0, 0 }, { 0, sc[2], 0, 0 }, { 0, 0, sc[3], 0 } })
+end
+
+SVC.PROJECTIONS = { "NT_PROJ_UVW", "NT_PROJ_BOX", "NT_PROJ_SPHERICAL", "NT_PROJ_CYLINDRICAL", "NT_PROJ_LINEAR",
+                    "NT_PROJ_TRIPLANAR" }
+
+-- The node for an input that takes more than a value; nil: none.
+function SVC.proxySource(key, index, e, want)
+  if want.material then return defaultMaterial(want.material) end
+  if want.of then return SVC.materialInput(key, index, e, want) end
+  if want.image then return SVC.imageNode(want.image, want.grey) end
+  if want.geometry then return meshNode(want.geometry) end
+  if want.matrix then
+    local own = e.kept and e.kept.matrix
+    return SVC.proxyNode(key, index, function()
+      local n = octane.node.create{ type = octane.NT_TRANSFORM_VALUE, name = "transform", graphOwner = root() }
+      n:setAttribute(octane.A_TRANSFORM, own and SVC.matMul(own, want.matrix) or want.matrix, true)
+      return n
+    end)
+  end
+  if want.projection then
+    local nt = octane[SVC.PROJECTIONS[want.projection] or ""]
+    if not nt then error("projection " .. tostring(want.projection)) end
+    return SVC.proxyNode(key, index, function()
+      local n = octane.node.create{ type = nt, name = "projection", graphOwner = root() }
+      local ix, sz = pinIndex(n, "transform") or pinIndex(n, "boxTransform"), want.size or 1
+      if ix and sz ~= 1 then
+        local tr = octane.node.create{ type = octane.NT_TRANSFORM_VALUE, name = "size", pinOwnerNode = n, pinOwnerIx = ix }
+        tr:setAttribute(octane.A_TRANSFORM, { { sz, 0, 0, 0 }, { 0, sz, 0, 0 }, { 0, 0, sz, 0 } }, true)
+      end
+      return n
+    end)
+  end
+  return nil
+end
+
+-- Gives input `e` of proxy `key` what Operandi wants (nil: the file's own).
+function SVC.setProxyInput(key, g, index, e, want)
+  if want and not e.kept then
+    -- the file's own, for later: a linker's pin destroys what it owns
+    local src = SVC.linkerSource(e.node)
+    if src and src:getProperties().pinOwned then
+      local owner = e.inside and g or root()
+      src = owner:copyItemTree(src)
+      src:updateProperties{ name = e.inside and (e.name .. " (file)") or (PFX .. "proxydef " .. key .. " " .. index) }
+      if not e.inside then NEWNODE(src) end
+    end
+    e.kept = { src = src, matrix = e.kind == "transform" and SVC.transformOf(src) or nil }
+  end
+  local function clean(using)     -- the node an earlier value needed
+    local name = PFX .. "proxydef " .. key .. " " .. index .. " set"
+    local n = find(name)
+    if n and not (using and nodeId(using) == nodeId(n)) then S.known[name] = nil; n:destroy() end
+  end
+  if not want then
+    if not e.kept then return end
+    if e.kept.src then e.node:connectTo("input", e.kept.src) else SVC.unlink(e.node) end
+    if e.through then e.through:destroy(); e.through = nil end
+    clean()
+    return
+  end
+  local lk = e.node
+  if e.inside then
+    -- nodes connect within one graph only: a linker of the proxy's graph
+    -- hands the value to the graph inside it
+    if not e.through then
+      e.through = octane.node.create{ type = e.nt, name = e.name, graphOwner = g }
+      e.node:connectTo("input", e.through)
+    end
+    lk = e.through
+  end
+  if want.value ~= nil then
+    SVC.linkerValue(lk, e.kind, want.value)
+    clean()
+    return
+  end
+  local src = SVC.proxySource(key, index, e, want)
+  if src then lk:connectTo("input", src)
+  elseif want.of then
+    -- the material has nothing there (no emission, no medium)
+    SVC.unlink(lk)
+  else error("nothing to connect") end
+  clean(src)
+end
+
+-- A material that changed: on the inputs that use it, or a value of it.
+function SVC.proxyMaterial(tag, m)
+  for key, list in pairs(S.proxyIn or {}) do
+    local g = find(PFX .. "proxy " .. key)
+    for index, e in ipairs(g and list or {}) do
+      local w = e.want
+      if w and w.material == tag then
+        local lk = e.through or e.node
+        local cur = SVC.linkerSource(lk)
+        if not cur or nodeId(cur) ~= nodeId(m) then lk:connectTo("input", m) end
+      elseif w and w.of == tag then
+        local ok, err = pcall(SVC.setProxyInput, key, g, index, e, w)
+        if not ok then logError("proxy input " .. e.name .. ": " .. tostring(err)) end
+      end
+    end
+  end
+end
+
+-- The meshes on Geometry In inputs stay while a proxy uses them.
+function SVC.proxyMeshes(used)
+  for key, list in pairs(S.proxyIn or {}) do
+    if used[PFX .. "proxy " .. key] then
+      for _, e in ipairs(list) do
+        if e.want and e.want.geometry then used[PFX .. "mesh " .. e.want.geometry.key] = true end
+      end
+    end
+  end
+end
+
+-- Keys on the inputs of a proxy in `graph` (the scene, or its copy for an
+-- ORBX): anim.proxies of the animation file.
+function SVC.animateProxies(graph, anim, times, r, fail)
+  for _, a in ipairs(anim.proxies or {}) do
+    local key = SVC.proxyKey(a.proxy)
+    local g = SVC.firstNamed(graph, PFX .. "proxy " .. key)
+    local node, own
+    for _, e in ipairs(g and SVC.proxyInputs(g) or {}) do
+      if e.name == a.input then node = SVC.linkerSource(e.node) end
+    end
+    for _, e in ipairs(S.proxyIn and S.proxyIn[key] or {}) do
+      if e.name == a.input and e.kept then own = e.kept.matrix end
+    end
+    local values, attr = a.values, octane.A_VALUE
+    if a.kind == "matrix" then
+      attr = octane.A_TRANSFORM
+      if own then
+        values = {}
+        for i, m in ipairs(a.values) do values[i] = SVC.matMul(own, m) end
+      end
+    end
+    if node and SVC.animate(node, attr, times, values) then r.proxies = (r.proxies or 0) + 1
+    else fail("proxy input " .. tostring(a.input)) end
+  end
 end
 
 local function proxyGeometry(px)
@@ -977,16 +1298,14 @@ local function proxyGeometry(px)
   S.proxyFiles[key] = px.file
   local name = PFX .. "proxy " .. key
   local g = find(name)
-  if g then return proxyOutput(g), key end
-  local okS, size = pcall(octane.file.getFileSize, px.file)
-  if not okS or not size or size <= 0 then error("proxy file missing or empty: " .. px.file) end
-  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge proxy")
-  local okI, err = pcall(octane.nodegraph.importFromFile, tmp, px.file)
-  if not okI then tmp:destroy(); error("proxy " .. px.file .. ": " .. tostring(err)) end
-  g = octane.nodegraph.create{ type = octane.GT_STANDARD, name = name, graphOwner = root() }
+  S.proxyIn = S.proxyIn or {}
+  if g and S.proxyIn[key] then return proxyOutput(g), key end
+  -- a graph from before this service started: what its inputs were in the
+  -- file is no longer known, so it is read again
+  if g then SVC.dropProxy(key, g) end
+  g = SVC.importProxy(px.file, root(), name)
   NEWNODE(g)
-  g:copyFrom(tmp:getOwnedItems())
-  tmp:destroy()
+  S.proxyIn[key] = SVC.proxyInputs(g)
   -- where the geometry comes from: the render target's mesh input, else an
   -- output linker of the file, else its top geometry node(s)
   local out = nil
@@ -995,7 +1314,14 @@ local function proxyGeometry(px)
     local pr = it:getProperties()
     if pr.type == octane.NT_RENDERTARGET then rts[#rts + 1] = it
     elseif pr.type == octane.NT_OUT_GEOMETRY then out = out or it
-    elseif pr.isNode and pr.outputType == octane.PT_GEOMETRY then geos[#geos + 1] = it end
+    elseif pr.isNode and pr.outputType == octane.PT_GEOMETRY and not pr.isLinker then geos[#geos + 1] = it
+    elseif pr.isGraph then
+      -- the whole model in one node graph (0.8.59): its geometry output
+      local okO, outs = pcall(it.getOutputNodes, it)
+      for _, o in ipairs(okO and outs or {}) do
+        if o:getProperties().type == octane.NT_OUT_GEOMETRY then geos[#geos + 1] = o end
+      end
+    end
   end
   if rts[1] then
     local ix = pinIndex(rts[1], "mesh")
@@ -1082,6 +1408,130 @@ end
 -- left as it is. Modo sends the whole list whenever one object changes, and
 -- while it writes the meshes of a scene in steps after every step; handling
 -- every object each time took ~16 ms per object (305 objects: 5 s per list).
+function SVC.inputSig(w)
+  local out = {}
+  local function add(v)
+    if type(v) ~= "table" then out[#out + 1] = tostring(v); return end
+    for _, x in ipairs(v) do add(x) end
+    out[#out + 1] = ";"
+  end
+  for _, k in ipairs({ "value", "material", "of", "pin", "image", "grey", "matrix", "projection", "size" }) do
+    out[#out + 1] = k; add(w[k])
+  end
+  add(w.geometry and w.geometry.key)
+  return table.concat(out, " ")
+end
+
+-- The values on the proxies' inputs: `items` {`proxy` as in the objects op,
+-- `inputs` [{`name`, and one of `value`, `material`, `of` with `pin`,
+-- `image`, `matrix`, `projection` with `size`, `geometry`}]}. An input not
+-- named goes back to what the file has.
+function OPS.proxyinputs(op)
+  for _, it in ipairs(op.items or {}) do
+    local key = proxyKey(it.proxy)
+    local g, list = find(PFX .. "proxy " .. key), S.proxyIn and S.proxyIn[key]
+    if g and list then
+      local want = {}
+      for _, i in ipairs(it.inputs or {}) do want[i.name] = i end
+      for index, e in ipairs(list) do
+        -- the plug-in's channels have no spaces in their names
+        local n = want[e.name] and e.name or (e.name:gsub(" ", "_"))
+        local w = want[n]
+        want[n] = nil
+        local sig = w and SVC.inputSig(w) or ""
+        if sig ~= (e.sig or "") then
+          local ok, err = pcall(SVC.setProxyInput, key, g, index, e, w)
+          if ok then e.sig, e.want = sig, w
+          else logError("proxy input " .. e.name .. ": " .. tostring(err)) end
+        end
+      end
+      for name, _ in pairs(want) do logError("proxy without input " .. name .. ": " .. tostring(it.proxy.file)) end
+    end
+  end
+end
+
+-- Reads the inputs of an ORBX without placing it: out/proxy_inputs.json.
+function OPS.proxyinfo(op)
+  local out = { gen = op.gen, file = op.file, service = SVC.VERSION, inputs = {} }
+  local holder = octane.nodegraph.createRootGraph("Operandi LiveBridge proxy inputs")
+  local ok, err = pcall(function()
+    local g = SVC.importProxy(op.file, holder, "proxy")
+    for i, e in ipairs(SVC.proxyInputs(g)) do
+      out.inputs[i] = { name = e.name, kind = e.kind, default = SVC.inputDefault(e) }
+    end
+  end)
+  holder:destroy()
+  if not ok then out.error = tostring(err) end
+  writeAtomic(OUT .. "/proxy_inputs.json", octane.json.encode(out))
+end
+
+-- Meshes of the scene as an ORBX for a proxy: one node graph "Proxy" with
+-- the geometry as its output and the colour of every material behind a
+-- Texture In of the material's name (0.8.59).
+function OPS.proxysave(op)
+  local out = { gen = op.gen, path = op.path, inputs = {} }
+  local tmp = octane.nodegraph.createRootGraph("Operandi LiveBridge proxy save")
+  local ok, err = pcall(function()
+    local placed, first = {}, nil
+    for _, id in ipairs(op.items or {}) do
+      local pl = find(PFX .. "obj " .. id)
+      if pl then
+        first = first or pl
+        placed[#placed + 1] = pl
+      end
+    end
+    if not first then error("Octane doesn't have the mesh; is it shown?") end
+    local tags = {}
+    for _, m in ipairs(ownedWithPrefix(PFX .. "mat ")) do tags[m.name] = INAME(m):sub(#PFX + 5) end
+    local g = octane.nodegraph.create{ type = octane.GT_STANDARD, name = "Proxy", graphOwner = tmp }
+    local base = SVC.transformOf(first:getInputNode(octane.P_TRANSFORM))
+    -- all at once, so that what they share stays shared
+    local group = octane.node.create{ type = octane.NT_GEO_GROUP, name = PFX .. "proxy save", graphOwner = root() }
+    group:setAttribute(octane.A_PIN_COUNT, #placed); group:evaluate()
+    for i, pl in ipairs(placed) do group:connectToIx(i, pl) end
+    local okC, copy = pcall(g.copyItemTree, g, group)
+    group:destroy()
+    if not okC then error(copy) end
+    copy:updateProperties{ name = "Geometry" }
+    -- the first mesh's place is the origin
+    local inv = base and SVC.inverse(base)
+    if inv then
+      for i = 1, copy:getPinCount() do
+        local pl = copy:getInputNodeIx(i)
+        pl:setPinValue(octane.P_TRANSFORM, SVC.matMul(inv, SVC.transformOf(pl:getInputNode(octane.P_TRANSFORM))))
+      end
+    end
+    local geo = octane.node.create{ type = octane.NT_OUT_GEOMETRY, name = "Geometry", graphOwner = g }
+    geo:connectTo("input", copy)
+    for _, m in ipairs(g:getOwnedItems()) do
+      local tag = m:getProperties().isNode and tags[m.name]
+      local ix
+      for _, p in ipairs(tag and SVC.COLOR_PINS or {}) do ix = ix or pinIndex(m, p) end
+      local src = ix and m:getInputNodeIx(ix)
+      if src then
+        local label = tag:gsub("_", " ")
+        local lk = octane.node.create{ type = octane.NT_IN_TEXTURE, name = label, graphOwner = g }
+        local sp = src:getProperties()
+        if sp.pinOwned and (sp.type == octane.NT_TEX_RGB or sp.type == octane.NT_TEX_FLOAT) then
+          local v = src:getAttribute(octane.A_VALUE)
+          if sp.type == octane.NT_TEX_FLOAT and type(v) == "table" then v = v[1] end
+          SVC.linkerValue(lk, "texture", v)
+        else
+          -- what feeds an input lies outside its graph
+          lk:connectTo("input", tmp:copyItemTree(src))
+        end
+        m:connectToIx(ix, lk)
+        m:updateProperties{ name = label }
+        out.inputs[#out.inputs + 1] = label
+      end
+    end
+    octane.nodegraph.exportToFile(tmp, op.path)
+  end)
+  tmp:destroy()
+  if not ok then out.error = tostring(err) end
+  writeAtomic(OUT .. "/proxy_saved.json", octane.json.encode(out))
+end
+
 local function objSig(o)
   return table.concat({ tostring(o.key), tostring(o.subd or 0),
                         o.proxy and octane.json.encode(o.proxy) or "",
@@ -1158,10 +1608,18 @@ function OPS.objects(op)
     used[PFX .. "mesh " .. key] = true
     used[PFX .. key] = true                 -- "proxy <key>"
   end
+  for _, key in pairs(S.scatters or {}) do
+    used[PFX .. "mesh " .. key] = true
+    used[PFX .. key] = true
+  end
+  SVC.proxyMeshes(used)
   for _, prefix in ipairs({ PFX .. "mesh ", PFX .. "proxy " }) do
     for _, it in ipairs(ownedWithPrefix(prefix)) do
       local n = INAME(it)
-      if not used[n] then S.known[n] = nil; it:destroy() end
+      if not used[n] then
+        if prefix == PFX .. "proxy " then SVC.dropProxy(n:sub(#prefix + 1), it)
+        else S.known[n] = nil; it:destroy() end
+      end
     end
   end
   rebuildGroup()
@@ -1239,6 +1697,8 @@ local function imageNode(path, linear)
   end
   return t
 end
+
+SVC.imageNode = imageNode
 
 -- An OSL texture node with Operandi's shader for one material input
 -- (scene snapshot `albedo_osl`...): compiled again only when the code changes.
@@ -2475,6 +2935,7 @@ function OPS.material(op)
     if not okS then logError("stack " .. op.tag .. ": " .. tostring(errS)) end
   end
   if REFRESH_VARIANTS then REFRESH_VARIANTS(op.tag) end
+  SVC.proxyMaterial(op.tag, m)
 end
 
 -- Replicators: one scatter node per replicator and prototype mesh, the mesh
@@ -2484,7 +2945,13 @@ function OPS.scatters(op)
   local keep = {}
   for _, sct in ipairs(op.items or {}) do
     keep[sct.id] = true
-    local mesh = meshNode(sct)
+    -- copies of a mesh with an ORBX proxy (0.8.59) are copies of the proxy
+    local mesh, proxy
+    if sct.proxy then
+      local okP, out, key = pcall(proxyGeometry, sct.proxy)
+      if okP and out then mesh, proxy = out, "proxy " .. key else logError(tostring(out)) end
+    end
+    mesh = mesh or meshNode(sct)
     local node = ensure(octane.NT_GEO_SCATTER, PFX .. "scatter " .. sct.id)
     pcall(node.clearAnimator, node, octane.A_TRANSFORMS)
     node:setAttribute(octane.A_TRANSFORMS, sct.matrices or {}, false)
@@ -2503,7 +2970,7 @@ function OPS.scatters(op)
     end
     node:evaluate()
     node:connectTo("geometry", mesh)
-    S.scatters[sct.id] = sct.key
+    S.scatters[sct.id] = proxy or sct.key
   end
   for id, _ in pairs(S.scatters) do
     if not keep[id] then
@@ -3374,6 +3841,8 @@ local function firstNamed(graph, name)
   return list and list[1] or nil
 end
 
+SVC.animate, SVC.firstNamed = animate, firstNamed
+
 -- Little-endian float32 values of a file, as one flat table.
 local function readFloats(path)
   local data = readFile(path)
@@ -3518,6 +3987,7 @@ local function applyAnimation(tmp, anim, report, live)
     end
     if ok then r.lights = r.lights + 1 else fail("light " .. id) end
   end
+  SVC.animateProxies(tmp, anim, times, r, fail)
   -- materials: values on the pins of the material's nodes (the plugin's
   -- override graph) or of the translated Modo material ("@root")
   r.materials = 0
@@ -5996,7 +6466,7 @@ end
 POST_ONLY = { dumppin = true, comps = true, comppin = true, display = true, thumbs = true, labels = true, abview = true }
 
 -- Ops of a drag: what moves, sent again and again.
-SVC.MOVES = { camera = true, settings = true, xform = true, lights = true }
+SVC.MOVES = { camera = true, settings = true, xform = true, lights = true, proxyinputs = true }
 
 -- True while the frame of the last move is still to come. The next batch
 -- then stays in the inbox: the kit sends the next move only once this one is

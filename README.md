@@ -290,6 +290,90 @@ The picture
 is `out/frame.png` in the bridge folder (`octane_bridge.status` names it);
 the Octane Render view shows it (see below).
 
+## ORBX proxies
+
+A mesh can stand in for an ORBX: the 3D view shows the light mesh, Octane
+renders the file. Select the mesh, then *Properties > Octane > Choose
+ORBX...*. Its instances and the copies of a Replicator render the ORBX too, with the
+same values. A duplicate starts with the values of its original and can then
+have its own.
+
+What the ORBX's author left open can be changed per mesh, for example the
+paint of a lamp. In Octane, before saving the ORBX:
+
+1. Put an input node (*Texture In*, *Material In*, *Float In* ...) where the
+   value should come from: a *Texture In* on the paint's Albedo pin, or a
+   *Material In* on the mesh's material pin.
+2. Give it a clear name (*Paint*): best that of the material on the light
+   mesh. The channel in Operandi shows that name.
+3. Give it its usual value: what it has in the file is what renders until
+   someone changes it.
+
+Leave the inputs at the top of the file, or on a node graph at the top that
+holds the whole model. Deeper ones aren't found.
+
+Choosing the file (and *Read Inputs*, after it changed) makes **user
+channels** on the mesh for each input, under *Properties > User Channels*:
+
+| in the ORBX | in Operandi |
+|---|---|
+| Texture In | a colour; a number when the file has a grey value there. *<name> from* takes it from elsewhere, see below |
+| Float In, Int In | a number |
+| Bool In | on or off |
+| Material In | the name of an Operandi material; empty: the file's own |
+| Medium In, Emission In | the name of the material whose medium or emission it takes |
+| Transform In | position, rotation and scale, on top of the file's own |
+| Projection In | 0 the file's own, 1 mesh UV, 2 box, 3 spherical, 4 cylindrical, 5 XYZ to UVW, 6 triplanar; and a size, which 2, 4 and 5 use. 6 is for the images of Octane's *Triplanar* texture, any other image shows one flat colour with it |
+| Geometry In | the name of an Operandi mesh, which may be hidden |
+
+**A colour from a material.** A *Texture In* that is named like a material of
+the light mesh (*Paint*, or *Paint Color*, *Paint Roughness*) starts linked to
+it: *Paint from* holds the material's name, and the ORBX has the material's
+colour, with its image or texture layers. So the paint is changed in the
+Shader Tree, with the colour picker, and the 3D view shows it too. The field
+takes any material's name, `Paint:roughness` for another of its values, or
+the path of an image. Empty, the numbers above it count. *Link Materials by
+Name* links again, and puts whole materials on the *Material In* inputs.
+
+**Names go from the whole to the part**, with `_` or a space between the
+words. *body* takes the material *body*, or else one whose name starts
+with it (*body_white*). *body_trim*, when the file has that input
+too, takes *body_trim_red*: the name that fits best wins. *body_trim*
+without a material of its own takes the one named *body*.
+
+**An input can follow another.** `=body` in *handle from* (or in a
+*Material In*) gives it what *body* has: a material, an image or the
+numbers. Without an input *body* it follows the first colour whose name
+starts so, such as *body_trim*. A *Material In* can follow a colour
+only while that comes from a material. A kit or a script can say it once per
+mesh, also before Octane has read the file:
+`octane_bridge.proxy action:follow input:handle,hinge value:body`. Any
+value of its own ends it for that input, *Link Materials by Name* brings it
+back.
+
+They are channels like any other: key them, wire them in the Schematic,
+undo them. Keys and wires also go into rendered animations, *Animation Live*
+and an animated ORBX. A channel left at the value it started with sends
+nothing, so Octane keeps what the file has there, also an image.
+
+- *Edit ORBX* opens the file in a second Octane. Once saved there, the live
+  link loads it again.
+- *Save as ORBX...* writes the selected meshes with their materials as an
+  ORBX and uses it in place of the first of them, whose place is the ORBX's
+  origin. The colour of every material becomes a *Texture In* of its name.
+  Octane has to be connected.
+- Scenes of Octane's plug-in keep the materials linked with *Add Material
+  Pins*.
+- A material that no shown mesh uses comes with its plain values; its images
+  and texture layers only from a shown mesh.
+- An input that names something missing keeps the file's own, and the
+  status line says so.
+- Octane holds one copy of the ORBX per set of values: twenty lamps in two
+  colours are two copies.
+- For scripts: `octane_bridge.proxy action:file file:<orbx> item:<id>`,
+  `action:set input:Paint value:0.8,0.1,0.1` (or `value:Lacquer`),
+  `action:save file:<orbx>`, `action:reset`.
+
 ## Render passes in one ORBX
 
 For a render farm that renders animations and bills by file size.
@@ -580,7 +664,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped, 0.8.52 a selector per pass group and smaller mesh files in the ORBX, 0.8.53 shots as render targets in one ORBX, 0.8.55 glass and the index of refraction on Operandi's own materials, 0.8.56 spots as sphere lights, IES files that turn with the light and light through glass, 0.8.57 a constant environment after a gradient or an image, 0.8.58 glowing materials) |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped, 0.8.52 a selector per pass group and smaller mesh files in the ORBX, 0.8.53 shots as render targets in one ORBX, 0.8.55 glass and the index of refraction on Operandi's own materials, 0.8.56 spots as sphere lights, IES files that turn with the light and light through glass, 0.8.57 a constant environment after a gradient or an image, 0.8.58 glowing materials, 0.8.59 inputs of ORBX proxies, and proxies on copies) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
 | `python/octane_bridge/pass_export.py` | the render passes as one ORBX: the frames, switching the scene through them and back |

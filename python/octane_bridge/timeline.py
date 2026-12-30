@@ -9,7 +9,8 @@ OperandiLiveBridge_service.lua, "animation"):
      time]}, lights: {id: {matrix: [...], power: [...], color: [...]}},
      meshes: {id: {files: [obj per time], vels: [speeds per time], subd}}, scatters: {id: {count,
      values}}, materials: {tag: {"@root": {pin: {type, values}}}},
-     visibility: {"obj": {id: [shown per time]}}}
+     visibility: {"obj": {id: [shown per time]}},
+     proxies: [{proxy, input, kind: "value" or "matrix", values}]}
 
 Only what changes between the samples goes in. The same sampling serves
 the whole timeline (Animation Live, an animated ORBX) and the few moments
@@ -175,6 +176,19 @@ def sample(scene, times, exchange, camera="varying", progress=None, lights=None)
     if materials:
         anim["materials"] = materials
 
+    # the values on the inputs of ORBX proxies (proxies.py)
+    ask = getattr(scene, "proxy_keys", None)
+    keyed = ask([t * fps for t in times]) if ask else []
+    for link in keyed:
+        # a material's value that moves, on the inputs linked to it
+        if link["kind"] == "of":
+            pin = ("albedo" if link["pin"] == "color" else link["pin"])
+            series = materials.get(link["of"], {}).get("@root", {}).get(pin)
+            link.update(kind="value", values=[json.loads(v) for v in series["values"]] if series else None)
+    keyed = [{k: v for k, v in e.items() if k not in ("of", "pin")} for e in keyed if e.get("values")]
+    if keyed:
+        anim["proxies"] = keyed
+
     # meshes whose shape changes: an OBJ per sample
     bending = []
     for mid in ids:
@@ -266,7 +280,7 @@ def velocity_op(anim, t):
 
 def is_animated(anim):
     return any(k in anim for k in ("objects", "camera", "lights", "meshes", "scatters",
-                                   "materials", "visibility"))
+                                   "materials", "visibility", "proxies"))
 
 
 def write(exchange, anim, name=None):

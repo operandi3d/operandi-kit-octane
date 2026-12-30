@@ -241,6 +241,23 @@ def _heartbeat(exchange):
 QUIT_GRACE = 2.0
 
 
+def open_file(path, configured=""):
+    """Opens an ORBX in an Octane of its own, beside the one of the live
+    link. Returns a line for the user."""
+    app = find_app(configured)
+    if not app:
+        return "Octane not found; give its program in the panel's Octane Program"
+    if not os.path.isfile(path):
+        return "%s isn't there" % path
+    exe = _mac_exe(app) if app.endswith(".app") else app
+    kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL}
+    if not sys.platform.startswith("win"):
+        kwargs["start_new_session"] = True
+    subprocess.Popen([exe, path], **kwargs)
+    return "Opening %s. Save it there: the live link then loads it again, and Read Inputs shows new inputs" \
+        % os.path.basename(path)
+
+
 def launch(exchange, headless=False, configured=""):
     """Starts Octane with the service. Returns a line for the user. Until
     Octane has answered once it starts with its window, for the sign-in."""

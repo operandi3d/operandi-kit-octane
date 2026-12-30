@@ -28,7 +28,7 @@ def _forget_old_modules():
 _forget_old_modules()
 
 from . import comp_masks, comp_menu, comp_time, compositor, light_link, light_settings, ocio
-from . import snapshots
+from . import proxies, snapshots
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
@@ -99,6 +99,10 @@ class _Scene:
             return operandi.scene_snapshot(geometry)
         return operandi.scene_snapshot(geometry, time=time)
 
+    def proxy_keys(self, frames):
+        """What moves on the inputs of ORBX proxies (timeline.sample)."""
+        return _proxy_keys(frames)
+
     def view_camera(self):
         import operandi
         ask = getattr(operandi, "view_camera", None)
@@ -122,6 +126,8 @@ def _status_text():
         missing = _live.sync.textures.note()
         if missing:
             text += "; " + missing
+        if _live.sync.proxy_note:
+            text += "; " + _live.sync.proxy_note
     return text
 
 
@@ -202,6 +208,7 @@ def start(kit):
         _frames = None
     _start_host_beat()
     _hear_settings()
+    _hear_proxies()
     try:
         _octane_program()       # the Octane Program of the last session
     except Exception:
@@ -390,6 +397,11 @@ def _tick_once():
             _selftest_result()
         if _catalog_wait is not None:
             _catalog_result()
+        if _proxy_wait:
+            _proxy_result()
+        if _proxy_saves:
+            _proxy_saved()
+        _follow_proxies(_live)
         follow = _panel_follow()
         if follow is not None:
             _live.follow = follow
@@ -427,6 +439,7 @@ def _link_on(link):
     _send_comps(link)
     _load_light_values(link)
     _load_link_masks(link)
+    _load_proxies(link)
     _load_blur(link)
     _start_timer()
     _log("live link on")
@@ -3160,6 +3173,507 @@ def lightLink(action="apply", **values):
     _sync_link_panel()
     print("Octane light linking, %d object(s): %s" % (len(sel), light_link.describe(mask)))
 
+
+# -- ORBX proxies and their inputs (proxies.py; Properties > Octane of a mesh) --
+
+_proxy_docs = {}            # mesh id (text) -> its octaneProxy tag, decoded
+_proxy_heard = [True]       # an item changed since the tags were read
+_proxy_due = [0.0]          # when to read them again when Operandi doesn't tell
+_proxy_tells = [False]
+_proxy_new = set()          # ids of items just added (a duplicate comes without channels)
+_proxy_saves = []           # [(gen, sent, mesh id to use it on, file)]
+_proxy_wait = []            # [(gen, sent, mesh ids, file)] questions to Octane
+
+
+def _hear_proxies():
+    """Operandi tells when an item's settings change (also by undo)."""
+    import operandi
+    kit = _kit.id if _kit else "octane_bridge"
+
+    def heard(event):
+        _proxy_heard[0] = True
+        if event.get("kind") == "item_added" and event.get("cause") not in ("undo", "redo", "load"):
+            _proxy_new.update(str(i) for i in event.get("items") or [])
+    try:
+        operandi.on("item_changed", heard, what="channels", kit=kit)
+        for kind in ("item_added", "item_removed", "scene_loaded"):
+            operandi.on(kind, heard, kit=kit)
+    except Exception:           # the tests' stand-ins, an older Operandi
+        return
+    _proxy_tells[0] = True
+
+
+def _read_proxy_docs():
+    import operandi
+    out = {}
+    for i in operandi.items(tag=proxies.TAG):
+        text = (i.get("tags") or {}).get(proxies.TAG)
+        doc = proxies.decode(operandi.tag(int(i["id"]), proxies.TAG) if text is None else text)
+        if doc:
+            out[str(i["id"])] = doc
+    return out
+
+
+def _proxy_states(docs):
+    """What the inputs' channels hold now (operandi.channel.state)."""
+    import operandi
+    names = proxies.query_channels(docs)
+    states = operandi.query("operandi.channel.state", channels=",".join(names)) if names else []
+    if any(s.get("state") == "driven" for s in states):
+        # a wired channel's own value is what it was before the wire: what
+        # arrives there says the rig
+        states = proxies.with_wires(states, operandi.query("operandi.rig.query").get("pieces"))
+    return states
+
+
+def _fill_copies():
+    """Operandi's Duplicate copies a mesh's tags but not its user channels:
+    a new mesh with an ORBX gets its input channels here, with the values
+    of the mesh it was copied from. An instance stays without: it follows
+    its source."""
+    import operandi
+    new = [i for i in sorted(_proxy_new) if i in _proxy_docs]
+    _proxy_new.clear()
+    if not new:
+        return
+    names = {str(i["id"]): i.get("name", "") for i in operandi.items()}
+    follows = {str(m["id"]) for m in _live.scene.snapshot().get("meshes") or []
+               if m.get("instance_of") is not None}
+    values = {s.get("channel"): s.get("value") for s in _proxy_states(_proxy_docs)}
+    for item in new:
+        doc = _proxy_docs[item]
+        if (not doc["inputs"] or item in follows
+                or any(values.get(c) is not None for c in proxies.query_channels({item: doc}))):
+            continue
+        source = proxies.copied_from(item, _proxy_docs, values, names)
+        with _one_undo("Copy ORBX Values"):
+            for e in doc["inputs"]:
+                lines = proxies.add_lines(e)
+                held = [values.get("%s:%s" % (source, c)) for c in proxies.channels(e)]
+                if source is not None and None not in held:
+                    lines += proxies.set_lines(e, held if len(held) > 1 else held[0])
+                    taken = values.get("%s:%s" % (source, e.get("from")))
+                    if taken:
+                        lines += proxies.link_line(e, taken)
+                for name, args in lines:
+                    operandi.run(name, item=int(item), **args)
+
+
+def _load_proxies(link):
+    """Every mesh's ORBX and the values on its inputs, for the sync."""
+    global _proxy_docs
+    try:
+        _proxy_docs = _read_proxy_docs()
+        link.sync.proxies = proxies.resolve(_proxy_docs, _proxy_states(_proxy_docs))
+        _loose_materials(link)
+    except Exception:
+        return
+    _proxy_heard[0] = False
+
+
+def _loose_materials(link):
+    """The materials the inputs name that no shown mesh has: Operandi's
+    snapshot leaves those out, so their plain values come from the Shader
+    Tree (its images and layers only from a shown mesh)."""
+    import operandi
+    shown = set((link.full or {}).get("materials") or {})
+    names = link.sync.proxy_tags(link.full) - shown
+    if not names:
+        link.sync.loose_materials = {}
+        return
+    layers = operandi.query("operandi.shader.tree").get("layers") or []
+    kit_layers = (link.full or {}).get("kit_layers") or {}
+    out = {}
+    for tag in names:
+        groups = [l["layer"] for l in layers if l.get("tag") == tag and l.get("enable", True)]
+        for l in layers:
+            if l.get("parent") not in groups or not l.get("enable", True):
+                continue
+            if str(l["layer"]) in {str(k) for k in kit_layers}:
+                out[tag] = {"kit_layer": l["layer"]}
+                break
+            if l.get("type") == "Material":
+                states = operandi.query("operandi.channel.state", layer=l["layer"])
+                out[tag] = proxies.layer_values({s["channel"].rsplit(":", 1)[1]: s.get("value") for s in states})
+                break
+    link.sync.loose_materials = out
+
+
+def _follow_proxies(link):
+    """On every tick: the files when an item changed, the values always (a
+    key or a wire moves them without an edit). Only a value goes to Octane
+    by itself; another file or copy goes with the next scene."""
+    global _proxy_docs
+    import time
+    files = {k: d["file"] for k, d in _proxy_docs.items()}
+    now = time.monotonic()
+    due = now >= _proxy_due[0]
+    if _proxy_heard[0] or (not _proxy_tells[0] and due):
+        _proxy_heard[0], _proxy_due[0] = False, now + 2.0
+        _proxy_docs = _read_proxy_docs()
+        _fill_copies()
+    if not _proxy_docs and not link.sync.proxies:
+        return
+    values = proxies.resolve(_proxy_docs, _proxy_states(_proxy_docs))
+    changed = values != link.sync.proxies
+    link.sync.proxies = values
+    # a named material may have left the scene with its last shown mesh
+    hidden = link.sync.proxy_tags(link.full) - set((link.full or {}).get("materials") or {})
+    if changed or ((hidden or link.sync.loose_materials) and due):
+        _proxy_due[0] = now + 2.0       # a material nobody shows tells nothing
+        before = link.sync.loose_materials
+        _loose_materials(link)
+        if before != link.sync.loose_materials:
+            link.refresh()
+    if not changed:
+        return
+    ops = link.sync.proxy_ops() if files == {k: d["file"] for k, d in _proxy_docs.items()} else None
+    if ops is None:
+        link.refresh()
+    elif ops:
+        link.exchange.send(ops)
+
+
+def _proxies_at(frames):
+    """The proxies' values (as Sync.proxies) at each of `frames`. Keys are
+    read from their curves; what a wire moves needs the document at that
+    frame, so the time goes there for the moment of reading and back."""
+    import operandi
+    states = _proxy_states(_proxy_docs)
+    if not proxies.driven(_proxy_docs, states):
+        curves = operandi.query("operandi.anim.query", channels=",".join(proxies.query_channels(_proxy_docs)),
+                                frames=",".join("%.9g" % f for f in frames)).get("channels")
+        return [proxies.at_frame(_proxy_docs, states, curves, float("%.9g" % f)) for f in frames]
+    here = operandi.query("operandi.anim.query").get("frame")
+    out = []
+    try:
+        for f in frames:
+            operandi.run("operandi.time.set", frame="%.9g" % f)
+            out.append(proxies.resolve(_proxy_docs, _proxy_states(_proxy_docs)))
+    finally:
+        operandi.run("operandi.time.set", frame=here)
+    return out
+
+
+def _proxy_ops_at(link, frames):
+    """The proxyinputs op of each frame."""
+    was, out = link.sync.proxies, []
+    try:
+        for now in _proxies_at(frames):
+            link.sync.proxies = now
+            out.append(link.sync.proxy_op_now())
+    finally:
+        link.sync.proxies = was
+    return out
+
+
+def _proxy_keys(frames):
+    """For timeline.sample: the values of the proxies' inputs that move."""
+    link = _live
+    if link is None or not link.sync.proxy_users or not link.sync.proxies:
+        return []
+    now = link.sync.proxy_op_now()
+    moving = any(p.get("moving") for p in link.sync.proxies.values())
+    return proxies.keys(now, _proxy_ops_at(link, frames) if moving else [now for _f in frames])
+
+
+def _proxies_by_frame(link, frames):
+    """{frame: [proxyinputs op]} when keys or wires move a proxy's values."""
+    if not any(p.get("moving") for p in link.sync.proxies.values()):
+        return {}
+    return {f: [op] for f, op in zip(frames, _proxy_ops_at(link, frames)) if op["items"]}
+
+
+def _proxy_items(item=None):
+    """[(id, name)] of the mesh given, or of the selected ones."""
+    import operandi
+    listed = [i for i in operandi.items() if i.get("kind", "mesh") == "mesh"]
+    if item not in (None, ""):
+        listed = [i for i in listed if str(i["id"]) == str(item)]
+    else:
+        listed = [i for i in listed if i.get("selected")]
+    if not listed:
+        raise operandi.CommandError("Select a mesh first")
+    return [(int(i["id"]), i.get("name", "")) for i in listed]
+
+
+def _proxy_doc(item):
+    """The mesh's proxy; one from a scene of Octane's plug-in counts too."""
+    import operandi
+    doc = proxies.decode(operandi.tag(item, proxies.TAG))
+    if doc is None and _live is not None and _live.sync.plugin is not None:
+        px = (_live.sync.plugin.mesh_settings().get(item) or {}).get("proxy")
+        doc = {"file": px["file"], "inputs": []} if px else None
+    return doc
+
+
+def _ask_proxy_inputs(ids, file):
+    """Asks Octane what the ORBX leaves open; _proxy_result makes the channels."""
+    import time
+    link = _need_live()
+    if not link.exchange.service_alive():
+        print("Octane: open Octane and the live link, then Read Inputs shows what %s leaves open"
+              % os.path.basename(file))
+        return
+    if _timer is None:
+        live("true")
+    gen = link.exchange.gen + 1
+    link.send({"op": "proxyinfo", "gen": gen, "file": os.path.expanduser(file)})
+    _proxy_wait.append((gen, time.time(), list(ids), file))
+
+
+def _proxy_result():
+    import time
+    gen, sent, ids, file = _proxy_wait[0]
+    doc = proxies.report(os.path.join(_live.exchange.out, "proxy_inputs.json"))
+    if doc is None or doc.get("gen") != gen:
+        if time.time() - sent > 60.0:
+            _proxy_wait.pop(0)
+            print("Octane: no answer about %s (the bridge script in Octane must be %s or newer)"
+                  % (os.path.basename(file), proxies.SERVICE))
+        elif doc is not None and (doc.get("gen") or 0) > gen:
+            _proxy_wait.pop(0)      # two questions in one go: the later one answered
+            _ask_proxy_inputs(ids, file)
+        return
+    _proxy_wait.pop(0)
+    if doc.get("error"):
+        print("Octane: %s: %s" % (os.path.basename(file), doc["error"]))
+        return
+    for item in ids:
+        _take_inputs(item, file, doc.get("inputs"))
+
+
+def _one_undo(name):
+    """The block's changes as one undo step, where Operandi has that."""
+    import contextlib
+    import operandi
+    group = getattr(operandi, "undo_group", None)
+    return group(name) if group else contextlib.nullcontext()
+
+
+def _take_inputs(item, file, found):
+    """Gives the mesh a user channel for each input of its ORBX."""
+    import operandi
+    doc = proxies.decode(operandi.tag(item, proxies.TAG)) or {}
+    old = doc.get("inputs") or []
+    inputs, skipped = proxies.from_report(found, old)
+    # channels there now: a copy of the mesh may lack them, and one without
+    # a tag is left over (its input isn't known any more)
+    names = proxies.query_channels({item: {"inputs": inputs}})
+    states = {s.get("channel").split(":", 1)[1]: s
+              for s in (operandi.query("operandi.channel.state", channels=",".join(names)) if names else [])
+              if s.get("value") is not None}
+    there = {c.split(".")[0] for c in states}
+    kept = {i["channel"]: i for i in old if set(proxies.bases(i)) <= there}
+    stay = {c for i in inputs for c in proxies.bases(i)}
+    remove = "operandi.rig.userChannelRemove"
+    linked = {}
+    alike = proxies.matches(inputs, _mesh_materials(item))
+    with _one_undo("Read ORBX Inputs"):
+        for i in old:
+            for c in proxies.bases(i):
+                if c not in stay:
+                    operandi.run(remove, check=False, item=item, name=c)
+        for i in inputs:
+            was = kept.get(i["channel"])
+            if was and proxies.bases(was) == proxies.bases(i):
+                # the file has another value now: a channel nobody changed
+                # shows that one, a changed, keyed or wired one stays
+                for c, value in proxies.new_start(was, i, states):
+                    operandi.run("operandi.rig.userChannelSet", item=item, name=c, value=value)
+                continue
+            for c in proxies.bases(i):
+                if c in there:
+                    operandi.run(remove, check=False, item=item, name=c)
+            for name, args in proxies.add_lines(i):
+                operandi.run(name, item=item, **args)
+            leader = proxies.followed(i, doc.get("follow")) if proxies.can_follow(i) else None
+            if leader:
+                linked[i["name"]] = "=" + leader
+                for name, args in proxies.follow_lines(i, leader):
+                    operandi.run(name, item=item, **args)
+            elif i.get("from"):
+                # a colour named like a material of the mesh takes its colour
+                source = alike.get(i["name"])
+                if source:
+                    linked[i["name"]] = source
+                    for name, args in proxies.link_line(i, source):
+                        operandi.run(name, item=item, **args)
+        operandi.set_tag(item, proxies.TAG, proxies.encode(dict(doc, file=file, inputs=inputs)))
+    _proxy_heard[0] = True
+    print("Octane: %s has %s%s" % (
+        os.path.basename(file),
+        "the inputs " + ", ".join(i["name"] for i in inputs) if inputs
+        else "no inputs (Material In, Texture In, Float In) to change",
+        "; not to be set from Operandi: " + ", ".join(skipped) if skipped else ""))
+    if linked:
+        print("Octane: from the mesh's materials: " + ", ".join(
+            n if n == v else "%s (%s)" % (n, v) for n, v in sorted(linked.items())))
+
+
+def proxy(action="choose", file=None, item=None, input=None, value=None):
+    """The ORBX Octane renders in place of the selected meshes, and its
+    inputs: action:choose asks for the file, file takes `file`, inputs
+    reads the ORBX's open inputs into user channels, edit opens the ORBX in
+    another Octane, save writes the selected meshes as an ORBX with their
+    materials as inputs (value:true: and puts it on the first of them), set gives `input` a
+    `value` (a colour 0.8,0.1,0.1, a number, a material's name, or =name of
+    another input to follow), follow lets the inputs `input` ("handle,hinge")
+    follow the input `value`, also those of a file read later, match puts
+    the mesh's own materials on the material inputs named like them, reset
+    goes back to the file's values, remove renders the mesh itself again."""
+    import operandi
+    chosen = _proxy_items(item)
+    ids = [i for i, _name in chosen]
+    if action == "save":
+        _save_proxy(ids, file, _flag(value or False))
+        return
+    if action in ("choose", "file"):
+        if action == "choose":
+            file = operandi.pick_file(filters=["orbx"], title="ORBX for Octane")
+            if not file:
+                return
+        if not file or not os.path.isfile(os.path.expanduser(file)):
+            raise operandi.CommandError("file: an ORBX file that is there")
+        for i in ids:
+            old = proxies.decode(operandi.tag(i, proxies.TAG)) or {"inputs": []}
+            operandi.set_tag(i, proxies.TAG, proxies.encode(dict(old, file=file)))
+        _proxy_heard[0] = True
+        _ask_proxy_inputs(ids, file)
+        return
+    docs = {i: _proxy_doc(i) for i in ids}
+    docs = {i: d for i, d in docs.items() if d}
+    if not docs:
+        raise operandi.CommandError("The selected mesh has no ORBX: Choose ORBX first")
+    if action == "edit":
+        from . import octane_app
+        for path in sorted({d["file"] for d in docs.values()}):
+            print("Octane: " + octane_app.open_file(os.path.expanduser(path), _octane_program()))
+        return
+    if action == "inputs":
+        by_file = {}
+        for i, d in docs.items():
+            by_file.setdefault(d["file"], []).append(i)
+        for path, users in by_file.items():
+            _ask_proxy_inputs(users, path)
+        return
+    with _one_undo("ORBX Proxy"):
+        _change_proxies(action, docs, input, value)
+    _proxy_heard[0] = True
+
+
+def _change_proxies(action, docs, input, value):
+    """The proxy command's changes to the meshes in docs {id: doc}."""
+    import operandi
+    if action == "remove":
+        for i, d in docs.items():
+            for e in d["inputs"]:
+                for c in proxies.bases(e):
+                    operandi.run("operandi.rig.userChannelRemove", check=False, item=i, name=c)
+            operandi.set_tag(i, proxies.TAG, "")
+    elif action == "set":
+        done = 0
+        for i, d in docs.items():
+            for e in d["inputs"]:
+                if e["name"] == input:
+                    try:
+                        lines = proxies.set_lines(e, value)
+                    except (TypeError, ValueError) as err:
+                        raise operandi.CommandError("%s: %s" % (input, err))
+                    for name, args in lines:
+                        operandi.run(name, item=i, **args)
+                    done += 1
+        if not done:
+            raise operandi.CommandError("No input %s; there are: %s" % (input, ", ".join(
+                sorted({e["name"] for d in docs.values() for e in d["inputs"]})) or "none (Read Inputs)"))
+    elif action == "reset":
+        for i, d in docs.items():
+            for e in d["inputs"]:
+                for name, args in proxies.set_lines(e, None):
+                    operandi.run(name, item=i, **args)
+    elif action == "follow":
+        names = [n.strip() for n in str(input or "").split(",") if n.strip()]
+        if not names:
+            raise operandi.CommandError("input: the names that follow, value: the input they follow")
+        for i, d in docs.items():
+            rules = dict(d.get("follow") or {}, **{n: str(value or "").strip() for n in names})
+            rules = {n: v for n, v in rules.items() if v}
+            for e in d["inputs"]:
+                if proxies.can_follow(e) and any(proxies.followed(e, {n: "x"}) for n in names):
+                    to = proxies.followed(e, rules)
+                    for name, args in proxies.follow_lines(e, to) if to else proxies.set_lines(e, None):
+                        operandi.run(name, item=i, **args)
+            operandi.set_tag(i, proxies.TAG, proxies.encode(dict(d, follow=rules)))
+    elif action == "match":
+        count = 0
+        for i, d in docs.items():
+            tags = {str(t) for t in _mesh_materials(i)}
+            found = proxies.matches(d["inputs"], tags)
+            for e in d["inputs"]:
+                leader = proxies.followed(e, d.get("follow")) if proxies.can_follow(e) else None
+                tag = "=" + leader if leader else found.get(e["name"])
+                if not tag:
+                    continue
+                lines = proxies.link_line(e, tag) if e.get("from") else proxies.set_lines(e, tag)
+                for line, args in lines:
+                    operandi.run(line, item=i, **args)
+                count += 1
+        print("Octane: %d input%s linked by name" % (count, "" if count == 1 else "s"))
+    else:
+        raise operandi.CommandError("action: choose, file, inputs, edit, save, set, follow, match, reset or remove")
+
+
+def _save_proxy(ids, file, use):
+    """The meshes in Octane, with their materials, as an ORBX: each material
+    behind a Material In of its name, and its colour behind a Texture In
+    "<name> Color". The first mesh's place is the ORBX's origin."""
+    import operandi
+    import time
+    link = _need_live()
+    if not link.exchange.service_alive():
+        raise operandi.CommandError("Open Octane and the live link first")
+    if not file:
+        file = operandi.pick_file(mode="save", filters=["orbx"], title="Save Meshes as ORBX")
+        if not file:
+            return
+    file = os.path.abspath(os.path.expanduser(file))
+    if not file.lower().endswith(".orbx"):
+        file += ".orbx"
+    if _timer is None:
+        live("true")
+    proxied = [i for i in ids if _proxy_doc(i)]
+    if proxied:
+        raise operandi.CommandError("A selected mesh is an ORBX already: Remove ORBX first")
+    gen = link.exchange.gen + 1
+    link.send({"op": "proxysave", "gen": gen, "path": file, "items": [str(i) for i in ids]})
+    _proxy_saves.append((gen, time.time(), ids[0] if use else None, file))
+
+
+def _proxy_saved():
+    import time
+    gen, sent, item, file = _proxy_saves[0]
+    doc = proxies.report(os.path.join(_live.exchange.out, "proxy_saved.json"))
+    if doc is None or doc.get("gen") != gen:
+        if time.time() - sent > 120.0:
+            _proxy_saves.pop(0)
+            print("Octane: no answer about %s" % os.path.basename(file))
+        return
+    _proxy_saves.pop(0)
+    if doc.get("error"):
+        print("Octane: %s: %s" % (os.path.basename(file), doc["error"]))
+        return
+    print("Octane: saved %s" % file)
+    if item is not None:
+        proxy("file", file=file, item=item)
+
+
+def _mesh_materials(item):
+    """The material tags on a mesh's polygons."""
+    snap = _need_live().scene.snapshot(geometry=[item])
+    mesh = next((m for m in snap.get("meshes") or [] if m.get("id") == item), {})
+    return set(mesh.get("tags") or ())
+
+
 def _set_panel_layer(index):
     import operandi
     panel_set = getattr(operandi, "panel_set", None)
@@ -3681,10 +4195,16 @@ class _FrameHost:
             # the live link reads these when it starts
             _load_light_values(link)
             _load_link_masks(link)
+            _load_proxies(link)
             _load_blur(link)
         return [{"op": "clay", "mode": _clay}] + _color_ops(link)
 
     def comps(self, link, frame):
+        """What goes with the frame besides the scene: the comps, and the
+        proxies' values at that frame."""
+        return self._comps(link, frame) + _proxies_by_frame(link, [frame]).get(frame, [])
+
+    def _comps(self, link, frame):
         comps = _load_comps()
         if not comps:
             return []
