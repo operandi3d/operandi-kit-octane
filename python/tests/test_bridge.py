@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from octane_bridge import Exchange, Sync, objfile, ops  # noqa: E402
+from octane_bridge import Exchange, Sync, light_settings, objfile, ops  # noqa: E402
 
 IDENT = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
 
@@ -41,6 +41,24 @@ class ObjTests(unittest.TestCase):
         self.assertEqual(order, ["Red Paint", "Glass"])
         self.assertIn("usemtl Red_Paint\nf 1/1 2/2 3/3\nusemtl Glass\nf 1/1 3/3 4/4", text)
         self.assertEqual(text.count("\nvt "), 4)    # shared corners share a vt
+
+    def test_cuts_split_a_polygon_and_keep_its_corners(self):
+        mesh = dict(QUAD, polygons=[[0, 1, 2, 3], [3, 2, 1, 0]], tags=["A", "B"],
+                    uvs=[(0, 0), (1, 0), (1, 1), (0, 1)] * 2,
+                    normals=[(0, 0, 1)] * 4 + [(0, 0, -1)] * 4,
+                    cuts=[[1, [1, 2, 3, 1, 3, 0]]])
+        text, _ = objfile.to_obj(mesh)
+        self.assertIn("usemtl A\nf 1/1/1 2/2/1 3/3/1 4/4/1\n", text)
+        self.assertIn("usemtl B\nf 3/2/2 2/3/2 1/4/2\nf 3/2/2 1/4/2 4/1/2\n", text)
+
+    def test_corner_values_follow_the_files_faces(self):
+        mesh = dict(QUAD, polygons=[[0, 1, 2, 3], [0, 1, 2], [3, 2, 1, 0]], tags=["A", "B", "A"],
+                    normals=[(float(i), 0, 1) for i in range(11)], cuts=[[2, [1, 2, 3, 1, 3, 0]]])
+        text, _ = objfile.to_obj(mesh)
+        vn = [tuple(float(v) for v in l.split()[1:]) for l in text.splitlines() if l.startswith("vn ")]
+        in_file = [vn[int(c.split("/")[2]) - 1] for l in text.splitlines() if l.startswith("f ")
+                   for c in l.split()[1:]]
+        self.assertEqual(objfile.corner_values(mesh, mesh["normals"]), in_file)
 
     def test_same_shape_same_key(self):
         a, _ = objfile.to_obj(QUAD)
@@ -106,6 +124,15 @@ class SyncTests(unittest.TestCase):
         batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=moved(3))]))
         self.assertEqual(self.names(batch), ["xform"])
         self.assertEqual(batch[0]["items"][0]["matrix"][0][3], 3)
+
+    def test_new_cuts_send_the_whole_mesh_again(self):
+        self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, cuts=[[0, [0, 1, 2, 0, 2, 3]]])]))
+        bent = [list(p) for p in QUAD["points"]]
+        bent[0][2] += 0.5
+        for cut, ext in (([0, 1, 2, 0, 2, 3], ".pts"), ([1, 2, 3, 1, 3, 0], ".obj")):
+            batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, points=bent, cuts=[[0, cut]])]))
+            item = next(op for op in batch if op["op"] == "objects")["items"][0]
+            self.assertTrue(item["file"].endswith(ext), item["file"])
 
     def test_a_deforming_mesh_sends_only_its_points(self):
         import struct
@@ -232,6 +259,87 @@ class SyncTests(unittest.TestCase):
 ROWS = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [1, 2, 3, 1]]
 
 
+class GlassTests(unittest.TestCase):
+    class Files:
+        def find(self, path):
+            return path or None
+
+    BODY = {"albedo": [0.8, 0.8, 0.8], "roughness": 0.4, "metallic": 0.0, "specular": 0.5,
+            "opacity": 1.0, "ior": 1.5}
+
+    def op(self, **values):
+        return ops.material_op("Glass", dict(self.BODY, **values), self.Files())
+
+    def test_an_opaque_material_is_sent_as_before(self):
+        op = self.op()
+        self.assertNotIn("transmission", op)
+        self.assertNotIn("ior", op)
+        self.assertEqual(op["albedo"], [0.8, 0.8, 0.8])
+        self.assertEqual(self.op(ior=1.8)["ior"], 1.8)
+
+    def test_full_glass_leaves_nothing_of_the_surface(self):
+        op = self.op(transmission=1.0, transmission_color=[0.9, 1.0, 1.0], transmission_ior=1.33,
+                     transmission_roughness=0.0, albedo_tex="/tmp/a.png")
+        self.assertEqual(op["transmission"], [0.9, 1.0, 1.0])
+        self.assertEqual((op["ior"], op["roughness"], op["specular"]), (1.33, 0.0, 1.0))
+        self.assertEqual(op["albedo"], [0.0, 0.0, 0.0])
+        self.assertNotIn("albedoTex", op)
+        self.assertEqual(op["opacity"], 1.0, "glass is see-through, not cut away")
+
+    def test_half_glass_is_half_way(self):
+        op = self.op(transmission=0.5, transmission_ior=1.5, transmission_roughness=0.0)
+        self.assertEqual(op["transmission"], [0.5, 0.5, 0.5])
+        self.assertEqual(op["albedo"], [0.4, 0.4, 0.4])
+        self.assertEqual(op["roughness"], 0.0, "the glass's: it blurs what is behind it")
+        self.assertIs(op["fakeShadows"], True)
+        self.assertAlmostEqual(op["specular"], 0.75)
+        self.assertNotIn("ior", op)
+
+    def test_shader_images_stand_upright_and_in_light(self):
+        code = ('shader OperandiTexture(\n  string img0 = "/a \\"b\\".PNG" [[ string widget = "filename" ]],\n'
+                '  string img1 = "/c.exr" [[ string widget = "filename" ]],\n  output color result = 0)\n{\n'
+                '  float t1a = 1.0;\n'
+                '  color t1 = texture(img0, t0[0], 1.0 - t0[1], "wrap", "periodic", "alpha", t1a);\n'
+                '  color t3 = texture(img1, t0[0], 1.0 - t0[1], "wrap", "periodic", "alpha", t3a);\n}')
+        op = self.op(albedo_osl=code, roughness_osl=code)
+        self.assertIn('texture(img0, t0[0], t0[1], "wrap", "periodic", "alpha", t1a);\n'
+                      '  t1 = color(op_srgb(t1[0]), op_srgb(t1[1]), op_srgb(t1[2]));', op["albedoOsl"])
+        self.assertIn("texture(img1, t0[0], t0[1],", op["albedoOsl"])
+        self.assertNotIn("op_srgb(t3", op["albedoOsl"])
+        self.assertLess(op["albedoOsl"].index("float op_srgb"), op["albedoOsl"].index("shader OperandiTexture("))
+        self.assertNotIn("op_srgb", op["roughnessOsl"])
+        self.assertNotIn("1.0 - t0", op["roughnessOsl"])
+
+    def test_a_hidden_light_sphere_leaves_no_dark_spot(self):
+        def layer(**light):
+            return ops.light_entry(dict({"id": 1, "kind": "point", "world": ROWS}, **light))["layer"]
+        self.assertEqual(layer()["general_visibility"], 0.0)
+        self.assertEqual(layer(kind="spot")["general_visibility"], 0.0)
+        self.assertEqual(layer(kind="area")["general_visibility"], 1.0)
+        self.assertEqual(layer(visible_to_camera=True)["general_visibility"], 1.0)
+        e = ops.light_entry({"id": 1, "kind": "point", "world": ROWS})
+        e = light_settings.apply(e, "point", {"cameraVisible": True})
+        self.assertEqual(e["layer"]["general_visibility"], 1.0)
+
+    def test_a_luminous_surface_glows(self):
+        self.assertNotIn("emission", self.op())
+        self.assertNotIn("emission", self.op(emission_strength=0.0))
+        op = self.op(emission_strength=3.0, emission_color=[1.0, 0.5, 0.25])
+        self.assertEqual(op["emission"], {"power": 3.0, "color": [1.0, 0.5, 0.25]})
+        op = self.op(emission_strength=3.0, emission_tex="/tmp/led.png")
+        self.assertEqual(op["emission"], {"power": 3.0, "tex": "/tmp/led.png"})
+        # only the opaque share of a lens glows
+        op = self.op(emission_strength=4.0, transmission=0.75, transmission_ior=1.5)
+        self.assertAlmostEqual(op["emission"]["power"], 1.0)
+        self.assertNotIn("emission", self.op(emission_strength=4.0, transmission=1.0))
+
+    def test_a_textured_amount_drives_the_pin(self):
+        op = self.op(transmission_tex="/tmp/mask.png", transmission_ior=1.4)
+        self.assertEqual(op["transmissionTex"], "/tmp/mask.png")
+        self.assertEqual(op["ior"], 1.4)
+        self.assertEqual(op["albedo"], [0.8, 0.8, 0.8])
+
+
 class LightTests(unittest.TestCase):
     def test_area_light_turns_to_face_like_octane(self):
         e = ops.light_entry({"id": 4, "kind": "area", "world": ROWS, "intensity": 3.0,
@@ -240,7 +348,8 @@ class LightTests(unittest.TestCase):
         self.assertEqual(e["size"], [2.0, 1.0])
         self.assertEqual(e["matrix"][2][:3], [0, 0, -1], "Z turned round")
         self.assertEqual([r[3] for r in e["matrix"]], [1, 2, 3])
-        self.assertEqual(e["emission"]["power"], 3.0)
+        self.assertAlmostEqual(e["emission"]["power"], 3.0 * math.pi * 2.0 / 7.0)
+        self.assertEqual((e["spread"], e["hardness"]), (180.0, 1.0), "not a beam")
         self.assertEqual(e["color"], [1.0, 0.5, 0.5])
 
     def test_sun_points_its_x_at_the_sun(self):
@@ -252,9 +361,57 @@ class LightTests(unittest.TestCase):
     def test_spot_cone(self):
         e = ops.light_entry({"id": 2, "kind": "spot", "world": ROWS, "cone_angle": 90.0,
                              "soft_edge": 9.0})
-        self.assertEqual(e["kind"], "VOLSPOT")
+        self.assertEqual(e["kind"], "SPOT")
         self.assertAlmostEqual(e["spot"]["coneWidth"], 1.0)
         self.assertAlmostEqual(e["spot"]["hardness"], 0.8)
+
+    def test_power_gives_operandis_brightness_in_octane(self):
+        def power(**light):
+            return ops.light_entry(dict({"id": 1, "world": ROWS, "intensity": 100.0}, **light))["emission"]["power"]
+        # a point of 100 W/sr: 1257 W, seven to the power
+        for kind in ("point", "spot", "photometric"):
+            self.assertAlmostEqual(power(kind=kind), 400.0 * math.pi / 7.0)
+        self.assertAlmostEqual(power(kind="directional"), 100.0 / math.pi)
+        self.assertAlmostEqual(power(kind="area", width=1.0, height=1.0, ellipse=True),
+                               100.0 * math.pi * math.pi / 4.0 / 7.0)
+        self.assertAlmostEqual(power(kind="cylinder", radius=0.05, length=1.0),
+                               100.0 * math.pi * 2.0 * math.pi * 0.05 * 1.05 / 7.0)
+        # the plug-in's scenes have Octane's power in Intensity already
+        e = ops.light_entry({"id": 1, "kind": "point", "world": ROWS, "intensity": 100.0}, physical=False)
+        self.assertEqual(e["emission"]["power"], 100.0)
+
+    def test_an_area_lights_scale_goes_into_its_size(self):
+        big = [[v * 2.0 for v in row[:3]] + [row[3]] for row in ROWS[:3]] + [ROWS[3]]
+        light = {"id": 4, "kind": "area", "intensity": 1.0, "width": 1.0, "height": 1.0}
+        e = ops.light_entry(dict(light, world=big))
+        self.assertEqual(e["size"], [2.0, 2.0])
+        self.assertEqual(e["matrix"], ops.light_entry(dict(light, world=ROWS))["matrix"])
+        self.assertAlmostEqual(e["emission"]["power"], 4.0 * math.pi / 7.0)
+
+    def test_a_cylinder_lies_along_operandis_z(self):
+        e = ops.light_entry({"id": 8, "kind": "cylinder", "world": ROWS})
+        self.assertEqual([r[1] for r in e["matrix"]], [r[2] for r in ops.octane_matrix(ROWS)])
+
+    def test_a_photometric_light_with_a_file_shines_down_its_own_z(self):
+        class Files:
+            def find(self, path):
+                return path or None
+        light = {"id": 6, "kind": "photometric", "world": ROWS, "ies": "/tmp/lamp.ies"}
+        e = ops.light_entry(light, Files())
+        self.assertEqual(e["ies"], "/tmp/lamp.ies")
+        world = ops.octane_matrix(ROWS)
+        down = [-row[1] for row in e["matrix"]]
+        self.assertEqual(down, [-row[2] for row in world], "Octane's down is Operandi's -Z")
+        self.assertEqual([r[2] for r in e["matrix"]], [-r[1] for r in world],
+                         "horizontal 0: Octane's Z, Operandi's -Y")
+        self.assertEqual([r[0] for r in e["matrix"]], [r[0] for r in world], "90: -X in both")
+        self.assertEqual([r[3] for r in e["matrix"]], [1, 2, 3])
+        a, b, c = ([r[i] for r in e["matrix"]] for i in range(3))
+        cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+        self.assertEqual(cross, c, "a turn, not a mirror")
+        # without a file it is the same all round: nothing to turn
+        e = ops.light_entry(dict(light, ies=""), Files())
+        self.assertEqual(e["matrix"], world)
 
     def test_mesh_and_dome_are_skipped_and_the_list_is_full(self):
         op = ops.lights_op([{"id": 9, "kind": "mesh", "world": ROWS},

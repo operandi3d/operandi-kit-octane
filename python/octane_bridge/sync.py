@@ -54,7 +54,8 @@ class Sync:
         self.objects = None       # signature of the last object list
         self.xforms = {}          # id -> matrix
         self.mesh_keys = {}       # id -> (shape signature, key, file)
-        # id -> (polygons, tags, uvs, point count, OBJ key, OBJ file): a mesh
+        # id -> (polygons, tags, uvs, point count, OBJ key, OBJ file, points
+        # key, cuts): a mesh
         # that keeps these and only moves its points goes as points alone
         self.topology = {}
         self.deform = {}          # id -> {"base", "obj", "nrm"} for points-only files
@@ -127,7 +128,7 @@ class Sync:
         rel = self.exchange.write_mesh(key, text)
         self.mesh_keys[m["id"]] = (shape, key, rel)
         self.topology[m["id"]] = (m["polygons"], m.get("tags"), m.get("uvs"), len(m["points"]), key, rel,
-                                  self._points_key(m))
+                                  self._points_key(m), m.get("cuts"))
         self.deform.pop(str(m["id"]), None)
         if shape is not None:
             self.by_revision[shape] = (key, rel)
@@ -158,12 +159,12 @@ class Sync:
         top = self.topology.get(m["id"])
         if top is None or cached is None or cached[1] is None:
             return None
-        polygons, tags, uvs, count, obj_key, obj_rel, first = top
+        polygons, tags, uvs, count, obj_key, obj_rel, first, cuts = top
         if len(m["points"]) != count or m.get("tags") != tags or m.get("uvs") != uvs \
-                or m["polygons"] != polygons:
+                or m["polygons"] != polygons or m.get("cuts") != cuts:
             return None
         pts = objfile.float_bytes(m["points"])
-        nrm = objfile.float_bytes(m["normals"]) if m.get("normals") else None
+        nrm = objfile.float_bytes(objfile.corner_values(m, m["normals"])) if m.get("normals") else None
         if objfile.bytes_key(pts + (nrm or b"")) == first:
             # back to (or still) the shape of the OBJ
             self.deform.pop(str(m["id"]), None)
@@ -192,7 +193,8 @@ class Sync:
     @staticmethod
     def _points_key(m):
         pts = objfile.float_bytes(m["points"])
-        return objfile.bytes_key(pts + (objfile.float_bytes(m["normals"]) if m.get("normals") else b""))
+        return objfile.bytes_key(pts + (objfile.float_bytes(objfile.corner_values(m, m["normals"]))
+                                        if m.get("normals") else b""))
 
     def _scatters_same(self, snap):
         """Whether the scatters are as last sent, by their revisions and
@@ -376,24 +378,33 @@ class Sync:
         if self._changed("labels", op):
             out.append(op)
 
-    def _lights_op(self, snap, out):
-        if "lights" not in snap:    # an Operandi that doesn't list its lights
-            return
+    def light_items(self, snap):
+        """The `lights` op for a snapshot, with the plug-in's and the
+        panel's light settings (an animation's frames ask it too)."""
         pl = self.plugin
         sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
-        op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap))
+        kept = pl.lights_by_item() if pl is not None else {}
+        raw = {str(k) for k, v in kept.items() if plugin.has_light_settings(v)}
+        op = ops.lights_op(snap["lights"], self.textures, sun or ops.sun_light(snap), raw)
         if pl is not None:
             # the plug-in's light settings over Operandi's
-            kept = pl.lights_by_item()
             op["items"] = [e for e in op["items"]
                            if e["id"] not in {str(k) for k in kept}
                            or plugin.apply_light(pl, e, kept[int(e["id"])])]
         if self.light_values:
-            kinds = {str(l.get("id")): l.get("kind") for l in snap["lights"]}
+            lights = {str(l.get("id")): l for l in snap["lights"]}
             for e in op["items"]:
                 vals = self.light_values.get(e["id"])
                 if vals:
-                    light_settings.apply(e, kinds.get(e["id"]), vals)
+                    light = lights.get(e["id"]) or {}
+                    light_settings.apply(e, light.get("kind"), vals,
+                                         None if e["id"] in raw else light)
+        return op
+
+    def _lights_op(self, snap, out):
+        if "lights" not in snap:    # an Operandi that doesn't list its lights
+            return
+        op = self.light_items(snap)
         if self._changed("lights", op):
             out.append(op)
             self.expect["lights"] = [e["id"] for e in op["items"]]

@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.53"
+SVC.VERSION = "0.8.58"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2403,7 +2403,7 @@ function OPS.material(op)
     -- 0.8.27: texture layer stacks on roughness, metallic, specular,
     -- opacity and bump (Operandi's OSL of the stack, else its image file,
     -- else the plain value); a pin the material type lacks is skipped
-    for _, slot in ipairs({ "roughness", "metallic", "specular", "opacity", "bump" }) do
+    for _, slot in ipairs({ "roughness", "metallic", "specular", "opacity", "bump", "transmission" }) do
       local osl, tex = op[slot .. "Osl"], op[slot .. "Tex"]
       if osl and pinIndex(m, slot) then connect(m, slot, oslNode(op.tag, slot, osl))
       elseif tex then connect(m, slot, imageNode(tex, true))
@@ -2411,6 +2411,48 @@ function OPS.material(op)
       if not (osl and pinIndex(m, slot)) then dropOsl(op.tag, slot) end
     end
     if op.normalTex then connect(m, "normal", imageNode(op.normalTex, true)) end
+    -- 0.8.58: a glowing surface: a texture emission whose power is its
+    -- radiance (Surface Brightness), from both sides as in Operandi
+    local emName = PFX .. "matemission " .. op.tag
+    if op.emission then
+      local em = ensure(octane.NT_EMIS_TEXTURE, emName)
+      setPin(em, "surfaceBrightness", true)
+      setPin(em, "doubleSided", true)
+      setPin(em, "power", op.emission.power)
+      local pin = "efficiency or texture"
+      if op.emission.osl then connect(em, pin, oslNode(op.tag, "emission", op.emission.osl))
+      elseif op.emission.tex then connect(em, pin, imageNode(op.emission.tex))
+      else
+        local ix = pinIndex(em, pin)
+        local ok, c = pcall(em.getConnectedNodeIx, em, ix)
+        if ok and c and not c:getProperties().pinOwned then
+          if not pcall(em.disconnectIx, em, ix) then pcall(em.connectToIx, em, ix, nil) end
+        end
+        ok, c = pcall(em.getInputNodeIx, em, ix)
+        if not (ok and c and c:getProperties().type == octane.NT_TEX_RGB) then
+          pcall(octane.node.create, { type = octane.NT_TEX_RGB, name = "texture", pinOwnerNode = em, pinOwnerIx = ix })
+        end
+        setPin(em, pin, op.emission.color or { 1, 1, 1 })
+      end
+      connect(m, "emission", em)
+    else
+      local em = find(emName)
+      if em then S.known[emName] = nil; em:destroy() end
+    end
+    if not (op.emission and op.emission.osl) then dropOsl(op.tag, "emission") end
+    -- 0.8.55: glass and the index of refraction. An op without them takes
+    -- back what an earlier one set, so glass turned opaque is opaque again
+    S.matGlass = S.matGlass or {}
+    if not op.values then
+      if op.ior then plain("ior", op.ior) end
+      if op.fakeShadows then setPin(m, "fake_shadows", true) end
+      local had = S.matGlass[op.tag]
+      if had and had.transmission and not op.transmission then plain("transmission", { 0, 0, 0 }) end
+      if had and had.ior and not op.ior then plain("ior", 1.5) end
+      if had and had.fakeShadows and not op.fakeShadows then setPin(m, "fake_shadows", false) end
+    end
+    S.matGlass[op.tag] = not op.values and (op.transmission or op.ior) and
+      { transmission = op.transmission ~= nil, ior = op.ior ~= nil, fakeShadows = op.fakeShadows } or nil
     if op.values then
       local missed = applyValues(m, op.values, {})
       if #missed > 0 then
@@ -2496,6 +2538,18 @@ function OPS.environment(op)
       connect(env, "texture", osl)
     else
       dropOsl("env", "color")
+      -- 0.8.57: after a gradient or an image the pin was left empty or
+      -- on the image, and the colour never arrived (a black sky): it gets
+      -- a colour node of its own
+      local ix = pinIndex(env, "texture")
+      local ok, c = pcall(env.getConnectedNodeIx, env, ix)
+      if ok and c and not c:getProperties().pinOwned then
+        if not pcall(env.disconnectIx, env, ix) then pcall(env.connectToIx, env, ix, nil) end
+      end
+      ok, c = pcall(env.getInputNodeIx, env, ix)
+      if not (ok and c) then
+        pcall(octane.node.create, { type = octane.NT_TEX_RGB, name = "texture", pinOwnerNode = env, pinOwnerIx = ix })
+      end
       pcall(setPin, env, "texture", op.color or { 1, 1, 1 })
     end
     if op.power then setPin(env, "power", op.power) end
@@ -2931,13 +2985,13 @@ function OPS.region(op)
   end
 end
 
-local LIGHT_TYPES = { QUAD = 0, DISK = 1, DIRECTIONAL = 2, SPHERE = 3, TUBE = 4 }
+local LIGHT_TYPES = { QUAD = 0, DISK = 1, DIRECTIONAL = 2, SPHERE = 3, TUBE = 4, SPOT = 3 }
 -- light kinds with a node of their own (the others are analytic lights)
 local LIGHT_NODE = { QUADLIGHT = octane.NT_LIGHT_QUAD, SPHERELIGHT = octane.NT_LIGHT_SPHERE,
                      DIRLIGHT = octane.NT_LIGHT_DIRECTIONAL, VOLSPOT = octane.NT_LIGHT_VOLUME_SPOT,
                      TOONDIR = octane.NT_TOON_DIRECTIONAL_LIGHT }
 -- the parts a light may have besides "light <id>"; what a kind does not use is removed
-local LIGHT_PARTS = { "lightem", "lightlayer", "lightnode", "lightmat", "lightdist", "lightgeo" }
+local LIGHT_PARTS = { "lightem", "lightlayer", "lightnode", "lightmat", "lightdist", "lightproj", "lightgeo" }
 
 local function dropNode(name)
   local n = find(name)
@@ -3101,7 +3155,7 @@ local function buildLight(l)
     setPin(light, "analyticLightType", LIGHT_TYPES[kind] or 0)
     if kind == "QUAD" then setPin(light, "quadAnalyticLightSize", l.size) end
     if kind == "DISK" then setPin(light, "diskAnalyticLightSize", l.size) end
-    if kind == "SPHERE" then setPin(light, "sphereAnalyticLightRadius", l.radius) end
+    if kind == "SPHERE" or kind == "SPOT" then setPin(light, "sphereAnalyticLightRadius", l.radius) end
     if kind == "TUBE" then
       setPin(light, "tubeAnalyticLightCapRadius", l.radius)
       setPin(light, "tubeAnalyticLightLength", l.length)
@@ -3125,7 +3179,7 @@ local function buildLight(l)
     -- Texture emission with a colour, as the official plugin writes it
     local em = part(octane.NT_EMIS_TEXTURE, "lightem")
     for pin, v in pairs(l.emission or {}) do
-      if not (pin == "distribution" and (l.ies or kind == "VOLSPOT" or (l.trees and l.trees.distribution))) then
+      if not (pin == "distribution" and (l.ies or kind == "VOLSPOT" or kind == "SPOT" or (l.trees and l.trees.distribution))) then
         pcall(setPin, em, pin, v)
       end
     end
@@ -3142,24 +3196,28 @@ local function buildLight(l)
       setPin(d, "coneAngle", l.cone or 53.13)
       setPin(d, "hardness", (l.spot and l.spot.hardness) or 0.7)
       connect(em, "distribution", d)
+    elseif kind == "SPOT" then
+      -- 0.8.56: a sphere light with a cone: a point light's brightness in
+      -- the middle, nothing beside it. Orientation 3 is object space: the
+      -- cone turns with the light, down its -Y
+      local d = part(octane.NT_TEX_SPOTLIGHT, "lightdist")
+      setPin(d, "orientation", 3)
+      setPin(d, "target", { 0, -1, 0 })
+      setPin(d, "coneAngle", l.cone or 45)
+      setPin(d, "hardness", (l.spot and l.spot.hardness) or 1)
+      connect(em, "distribution", d)
     elseif l.ies then
       local d = part(octane.NT_TEX_FLOATIMAGE, "lightdist")
       if d:getAttribute(octane.A_FILENAME) ~= l.ies then d:setAttribute(octane.A_FILENAME, l.ies) end
-      -- Octane looks the IES up in world space (down = -Y) whatever the
-      -- light's own transform: the image's transform carries the light's
-      -- rotation (axes normalised, no scale, no move). Checked 19.11.2026: a
-      -- light tilted 45 degrees about Z lit the floor below it before, now in
-      -- the tilted direction; the transposed matrix tilts the other way.
-      local m = l.matrix
-      if m and m[1] and m[3] then
-        local rot = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } }
-        for c = 1, 3 do
-          local len = math.sqrt(m[1][c] ^ 2 + m[2][c] ^ 2 + m[3][c] ^ 2)
-          if len < 1e-9 then len = 1 end
-          for r = 1, 3 do rot[r][c] = m[r][c] / len end
-        end
-        pcall(setPin, d, "transform", rot)
-      end
+      -- 0.8.56: a spherical projection in object space reads the file
+      -- around the light, and the light's own transform turns it: vertical
+      -- 0 down its -Y, horizontal 0 along Z, 90 along -X. The image's own
+      -- transform is a UV transform and stays unused (measured 30.12.2026
+      -- in five positions with a lopsided file; it bent tilted lights).
+      setPin(d, "transform", { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } })
+      local p = part(octane.NT_PROJ_SPHERICAL, "lightproj")
+      setPin(p, "positionType", 3)
+      connect(d, "projection", p)
       connect(em, "distribution", d)
     end
     if LIGHT_NODE[kind] and kind ~= "DIRLIGHT" then

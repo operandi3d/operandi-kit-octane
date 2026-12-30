@@ -70,11 +70,13 @@ def frame_key(t, fps):
     return int(round(float(t) * float(fps or 24.0)))
 
 
-def sample(scene, times, exchange, camera="varying", progress=None):
+def sample(scene, times, exchange, camera="varying", progress=None, lights=None):
     """Samples `scene` at `times`. camera: "varying" keys only the camera
     values that change, "always" keys all of them (an export whose live
-    camera is the 3D view), "none" leaves the camera out. Returns (anim,
-    signatures by frame number)."""
+    camera is the 3D view), "none" leaves the camera out. lights: gives a
+    snapshot's `lights` op as the scene sends it (Sync.light_items), so
+    that the keys fit the lights in Octane. Returns (anim, signatures by
+    frame number)."""
     snaps = []
     for i, t in enumerate(times):
         snaps.append(scene.snapshot(time=t))
@@ -118,15 +120,14 @@ def sample(scene, times, exchange, camera="varying", progress=None):
             anim["camera"] = keyed
 
     # lights that move or change their power
+    items = lights or (lambda s: ops.lights_op(s.get("lights"), skip=ops.sun_light(snaps[0])))
+    entries = [{e["id"]: e for e in items(s)["items"]} if s.get("lights") else {} for s in snaps]
     lights = {}
-    sun = ops.sun_light(snaps[0])
-    first = {e["id"]: e for e in (ops.light_entry(l) for l in snaps[0].get("lights") or [])
-             if e and e["id"] != sun}
+    first = entries[0]
     for lid in first:
         mats, powers, colours = [], [], []
-        for s in snaps:
-            e = next((ops.light_entry(l) for l in s.get("lights") or []
-                      if str(l["id"]) == lid), None) or first[lid]
+        for of_frame in entries:
+            e = of_frame.get(lid) or first[lid]
             mats.append(e["matrix"])
             powers.append((e.get("emission") or {}).get("power", 1.0))
             colours.append(e.get("color") or [1.0, 1.0, 1.0])
@@ -157,6 +158,8 @@ def sample(scene, times, exchange, camera="varying", progress=None):
     for tag in sorted((snaps[0].get("materials") or {})):
         mats = [(s.get("materials") or {}).get(tag) or {} for s in snaps]
         pins = {}
+        if any(m.get("transmission") for m in mats):
+            continue        # glass: Octane's values are worked out from several (ops)
         for key in MATERIAL_PINS:
             if any(m.get(key + "_tex") or m.get(key + "_osl") for m in mats):
                 continue

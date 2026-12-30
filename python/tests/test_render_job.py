@@ -72,6 +72,13 @@ class RenderJobTests(unittest.TestCase):
         self.assertEqual(self.sent()[-1], {"op": "animate"}, "the live scene comes back")
         self.assertTrue(job.done and job.error is None)
 
+    def test_an_exr_keeps_the_light_itself(self):
+        for ext, linear in (("exr", True), ("png", None)):
+            job = RenderJob(self.live, os.path.join(self.tmp.name, "f.##." + ext), start=0.0, end=0.0)
+            job.start_ops()
+            save = [o for o in job.frame_ops() if o["op"] == "saveimage"][0]
+            self.assertEqual(save.get("linear"), linear, ext)
+
     def test_with_motion_blur_a_frame_beyond_each_end_is_sampled(self):
         self.live.blur = (0.5, 2)
         job = RenderJob(self.live, os.path.join(self.tmp.name, "f.png"), start=0.0, end=2 / 24.0)
