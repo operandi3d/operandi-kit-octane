@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.8.5"
+version = "0.8.6"
 api_version = 3
 licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
@@ -230,7 +230,7 @@ description = "Checks in Octane that what the live link sent arrived: objects an
 [[python.command]]
 name = "comp"
 label = "Comp"
-description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes), timeline (selects the Octane Compositor item that holds the keys and opens the graph editor), ae (writes the comps for the After Effects Export kit to path, by default <frames>.comps.json beside the Animation Files, for frames start..end in seconds); comp is its number."
+description = "The compositor's comps: action:new (name), delete, show (in the render view), on, off, list, types (Octane lists its layer nodes), timeline (selects the render camera, which holds the keys and opens the graph editor), ae (writes the comps for the After Effects Export kit to path, by default <frames>.comps.json beside the Animation Files, for frames start..end in seconds); comp is its number."
 args = ["action", "name", "comp", "path", "start", "end", "step"]
 
 [[python.command]]
@@ -311,13 +311,6 @@ description = "Renders the frame Operandi asks for in Octane (Render and Render 
 args = ["job"]
 
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
-
-# The compositor's keys (comp_time.py): user channels on this item, so
-# Operandi's timeline, dope sheet and graph editor show and edit them.
-[[item]]
-name = "compositor"
-label = "Octane Compositor"
-size = [0.05, 0.05, 0.05]
 
 [[menu]]
 path = "Octane/Start Octane"
