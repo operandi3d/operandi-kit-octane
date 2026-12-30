@@ -1,4 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Octane's own settings pages (pages.py), the settings command and the
 render view's status line."""
 import json
@@ -29,6 +31,18 @@ class PagesTest(unittest.TestCase):
             for key, label, kind, default, _node, _pin, section in pages.FIELDS[page]:
                 self.assertIn(key, args)
                 self.assertEqual((fields[key]["kind"], fields[key]["default"]), (kind, default), key)
+
+    def test_read_node_types_has_a_menu_entry(self):
+        # the README sends people to Kits > Octane > Read Node Types
+        with open(KIT, "rb") as f:
+            kit = tomllib.load(f)
+        menus = {m["path"]: m["command"] for m in kit["menu"]}
+        self.assertEqual(menus.get("Octane/Read Node Types"), "octane_bridge.nodeCatalog")
+
+    def test_the_render_view_takes_navigation_drags(self):
+        with open(KIT, "rb") as f:
+            views = {v["id"]: v for v in tomllib.load(f)["view"]}
+        self.assertIs(views["render"].get("navigate"), True)
 
     def test_max_samples_goes_to_the_kernel(self):
         # the Kernel page's Max Samples, kept with the scene like its other values

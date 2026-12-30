@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """What changed since the last batch, as protocol ops.
 
 The flow of qkLiveBridge's engine.py, without Modo: compare the snapshot
@@ -35,10 +36,19 @@ class Sync:
         self.scale = scale
         self.max_samples = max_samples
         self.kernel = None        # Octane's kernel type (ops.KERNELS), None: path tracing
+        # Solo Node: {"node": layer id, "kind": its kind, "near": layer ids of its group, "tag":
+        # the group's tag}. Only what goes to Octane changes, never the scene.
+        self.solo = None
+        self.solo_shown = False   # Octane had the info channels for it
+        self.solo_tree = None     # its texture, None while there is nothing to show
         self.node_values = {}     # the settings pages' values (pages.py), page -> {key: value}
         self.sparse_seen = set()  # SPARSE fields sent once (pages.node_ops)
         self.light_values = {}    # the Octane Light panel's values by light id (light_settings.py)
         self.link_masks = {}      # the Light Linking panel's masks by mesh id (light_link.py)
+        # whether the render view reads Octane's shared frame (kit.toml `shared`)
+        self.shared_view = False
+        # a render's frame: not held to the size the render view can show
+        self.full_size = False
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -122,6 +132,14 @@ class Sync:
         if shape is not None:
             self.by_revision[shape] = (key, rel)
         return key, rel
+
+    def compact_meshes(self, anim=None):
+        """The export op's `compact`: smaller files for the meshes Octane has
+        and for the ones `anim` shows frame by frame ({} on a service too old
+        to know it is harmless: it is ignored)."""
+        from . import fbxfile
+        frames = [f for m in ((anim or {}).get("meshes") or {}).values() if not m.get("subd") for f in m["files"]]
+        return fbxfile.compact(self.exchange.root, [c[2] for c in self.mesh_keys.values()] + frames)
 
     def _forget_topology(self, mid):
         """The mesh now shows a file it didn't write itself (another shape's,
@@ -276,7 +294,8 @@ class Sync:
         animation, nothing else may be set over its animators."""
         out = []
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel)
+        op = ops.settings_op(render, self.scale, self.max_samples, self._kernel_now(), self.shared_view,
+                             self.full_size)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
@@ -285,6 +304,45 @@ class Sync:
                 out.append(op)
         self._node_ops(out)
         return out
+
+    def _kernel_now(self):
+        """The kernel Octane has: the info channels while a node is solo."""
+        if self.solo_tree is not None:
+            self.solo_shown = True
+            return "info"
+        # None leaves Octane's kernel as it is: after solo it is named
+        return self.kernel or ("pathtracing" if self.solo_shown else None)
+
+    def _find_solo(self, kit_layers):
+        """Reads the solo node's texture; it ends with the node (deleted,
+        switched off, another scene)."""
+        self.solo_tree = None
+        if self.solo is None:
+            return
+        layer = kit_layers.get(self.solo["node"]) or {}
+        if layer.get("kind") == self.solo["kind"]:      # another scene reuses ids
+            self.solo_tree = materials.node_tree(self.solo["node"], kit_layers)
+        if self.solo_tree is None:
+            self.solo = None
+
+    def _shows_solo(self, tag, kid, kit_layers):
+        """Whether the material `tag` (its kit layer `kid`) shows the solo
+        node: the ones it is wired into, and its own group's (a node that
+        isn't wired yet)."""
+        if self.solo_tree is None:
+            return False
+        return tag == self.solo.get("tag") or (kid is not None and (
+            str(kid) in self.solo.get("near", ())
+            or materials.reaches(kid, self.solo["node"], kit_layers)))
+
+    def _solo_channel(self, out):
+        """After every other op on the kernel: the channel solo shows."""
+        if self.solo_tree is None:
+            self.sent.pop("solo channel", None)
+            return
+        op = {"op": "nodepins", "node": "Kernel", "pins": {"type": materials.SOLO_CHANNEL}}
+        if self._changed("solo channel", [op, self.sent.get("settings"), self.sent.get("nodepins Kernel")]):
+            out.append(op)
 
     def _node_ops(self, out):
         """The settings pages (pages.py) as "nodepins" ops. The kernel's
@@ -296,11 +354,12 @@ class Sync:
         for node, op in sorted(pages.node_ops(self.node_values, self.sparse_seen).items()):
             if node not in changed and "nodepins " + node not in self.sent:
                 continue
-            after = {"Kernel": self.kernel, "Environment": self.sent.get("environment"),
+            after = {"Kernel": self._kernel_now(), "Environment": self.sent.get("environment"),
                      # the passes op sets the group's pins again
                      "Render AOVs": [self.sent.get("aovs"), self.sent.get("plugin aovs ")]}.get(node)
             if self._changed("nodepins " + node, [op, after]):
                 out.append(op)
+        self._solo_channel(out)
 
     def _labels_op(self, snap, items, out):
         """Octane's nodes named after the items (qkLiveBridge's readable
@@ -363,8 +422,11 @@ class Sync:
         if not self.started:
             out.append({"op": "reset"})
             self.started = True
+        kit_layers = snap.get("kit_layers") or {}
+        self._find_solo(kit_layers)
         render = snap.get("render", {})
-        op = ops.settings_op(render, self.scale, self.max_samples, self.kernel)
+        op = ops.settings_op(render, self.scale, self.max_samples, self._kernel_now(), self.shared_view,
+                             self.full_size)
         if self._changed("settings", op):
             out.append(op)
         if snap.get("camera"):
@@ -382,13 +444,14 @@ class Sync:
             if self._renders(m) and not m.get("visible", True):
                 for t in m.get("tags") or self.mesh_tags.get(m["id"]) or []:
                     mats.setdefault(t, {})
-        kit_layers = snap.get("kit_layers") or {}
         for tag, mat in sorted(mats.items()):
             # an Octane material of this kit in the Shader Tree comes first,
             # then the plug-in's records, then Operandi's own material
             kid = mat.get("kit_layer")
             layer = (kit_layers.get(str(kid)) or kit_layers.get(kid)) if kid is not None else None
-            op = materials.material_op(tag, mat, layer, self.textures, kit_layers) if layer else None
+            op = materials.solo_op(tag, self.solo_tree) if self._shows_solo(tag, kid, kit_layers) else None
+            if op is None and layer:
+                op = materials.material_op(tag, mat, layer, self.textures, kit_layers)
             if op is None and pl is not None:
                 op = pl.material_op(tag, ops.pin_name(tag))
             if op is None:
@@ -504,7 +567,9 @@ class Sync:
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
         pl, key, lights, links = self.plugin, self.plugin_key, self.light_values, self.link_masks
+        shared, solo, shown, full = self.shared_view, self.solo, self.solo_shown, self.full_size
         self.__init__(self.exchange, self.scale, self.max_samples)
+        self.shared_view, self.solo, self.solo_shown, self.full_size = shared, solo, shown, full
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
         self.plugin, self.plugin_key, self.light_values, self.link_masks = pl, key, lights, links
 

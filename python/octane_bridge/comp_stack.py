@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The compositor as a layer stack, like After Effects: the file
 Operandi's stack view draws (`stack` in the kit's "compositor" view,
 docs/KITS.md "Stack views") and the changes it sends back

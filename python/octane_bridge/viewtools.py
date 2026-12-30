@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The render view's tools on the kit's side: the pickers (object, material,
 focus, white balance), the preview sizes and clay modes of its drop-downs,
 and the files the view reads (ui/view.json, ui/passes.json).

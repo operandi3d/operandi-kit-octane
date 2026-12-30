@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Octane Live Bridge, the kit (kit API 2): Operandi's half of the bridge.
 
 Operandi imports this module when the kit is turned on and calls
@@ -9,16 +10,36 @@ that reads operandi.scene_snapshot() and writes batches to the bridge
 folder the Octane service reads (PROTOCOL.md).
 """
 import os
+import sys
 import time
 
+
+def _forget_old_modules():
+    """Operandi reloads only this module when the kit is updated while it
+    runs; the modules it imports stayed the old version's (#33: 0.5.4 with
+    an older compositor.py had no live link, and the old picture stayed)."""
+    for name in [n for n in sys.modules if n.startswith(__name__ + ".")]:
+        old = sys.modules.pop(name)
+        # `from . import x` takes the package's attribute before it imports
+        if globals().get(name.rpartition(".")[2]) is old:
+            del globals()[name.rpartition(".")[2]]
+
+
+_forget_old_modules()
+
 from . import comp_masks, comp_menu, comp_time, compositor, light_link, light_settings, ocio
+from . import snapshots
 from .exchange import Exchange, default_dir
 from .live import Live
 from .sync import Sync
 
 __all__ = ["Exchange", "Live", "Sync", "default_dir"]
 
-TICK = 0.1          # seconds between live ticks (the camera follows the view)
+# Seconds between the timer's ticks, the fastest Operandi runs one. Each
+# looks at the view's camera; every SCENE_EVERY seconds it does everything
+# else too (moves, the scene, comps, the view's info file).
+TICK = 0.05
+SCENE_EVERY = 0.1
 # A live timer whose ticks stopped coming for this long is replaced
 # (Leo, 2026-12-10: after an error Octane stopped following until he
 # reconnected). Again at most every RESTART_AGAIN seconds.
@@ -34,6 +55,7 @@ _job = None         # a RenderJob while an animation renders
 _selftest = None    # (gen, sent at) while a self test waits for Octane
 _catalog_wait = None  # (gen, sent at) while the node catalog is asked for
 _last_tick = 0.0    # time.time() of the last tick that ran
+_scene_due = [0.0]  # time.monotonic() from which a tick does everything again
 _restarted = 0.0    # when the watchdog last replaced the timer
 _watchdog = None    # the watchdog thread while the live link is on
 _timer_lock = __import__("threading").Lock()    # stop() against the watchdog
@@ -84,6 +106,8 @@ class _Scene:
 
 
 def _status_text():
+    if _frames is not None:
+        return "Octane: " + _frames.note
     if _job is not None:
         return "Octane: " + _job.note
     if _timer is None:
@@ -124,11 +148,23 @@ def _need_live():
     return _live
 
 
+def _shared_view():
+    """Whether kit.toml's render view shows Octane's shared frame."""
+    import re
+    from .octane_app import KIT_ROOT
+    try:
+        with open(os.path.join(KIT_ROOT, "kit.toml"), encoding="utf-8") as f:
+            return re.search(r'^shared\s*=', f.read(), re.M) is not None
+    except OSError:
+        return False
+
+
 def _start_link():
     global _live
     # The render camera by default (Leo, 2026-12-02): what renders is what
     # the scene sets as its render camera, not the 3D view.
     _live = Live(_Scene(), follow=False)
+    _live.sync.shared_view = _shared_view()
 
 
 _host_beat = None
@@ -157,9 +193,15 @@ def _start_host_beat():
 
 
 def start(kit):
-    global _kit, _idle_timer
+    global _kit, _idle_timer, _frames, _view
     _kit = kit
+    if _view is not None:       # turned off meanwhile: Operandi ended the view
+        _view.link.eye = _view = None
+    if _frames is not None:     # turned off while it rendered: Operandi ended the frame
+        _frames.link.exchange.release()
+        _frames = None
     _start_host_beat()
+    _hear_settings()
     try:
         _octane_program()       # the Octane Program of the last session
     except Exception:
@@ -200,7 +242,10 @@ def _idle_comps():
 
 
 def stop():
-    global _timer
+    global _timer, _view
+    if _view is not None:
+        view, _view = _view, None
+        view.end("The live link was turned off")
     with _timer_lock:
         timer, _timer = _timer, None
     if timer is not None:
@@ -260,8 +305,15 @@ def _show_idle():
         from . import viewtools
         root = _live.exchange.root if _live is not None else default_dir()
         viewtools.write_display(root, False, _live.exchange.status() if _live is not None else None)
+        if _live is None:
+            # no link yet, so _write_view writes nothing: the last session's
+            # state (live, meshes, passes) would stay beside the picture
+            viewtools.write_passes(root, [], "Beauty")
+            viewtools.write_view(root, None, {
+                "click": "octane_bridge.live on:true", "live": False, "anim": False,
+                "frameCurrent": False, "follow": False, "pass": "Beauty"}, alive=False, idle=viewtools.LINK_OFF)
     except Exception:
-        pass
+        _log("idle picture:\n" + _traceback())
 
 
 def _panel_follow():
@@ -296,6 +348,29 @@ def _traceback():
 
 def _tick_once():
     global _job
+    import time
+    if _frames is not None:
+        if _view is not None:
+            _view.interrupted()
+        return              # Octane has a render's scene, not the open one
+    _tell_packed()
+    if _view is not None:
+        if _view.over:
+            _end_view()
+            return
+        _view.before()
+    now = time.monotonic()
+    if _job is None and now < _scene_due[0]:
+        try:
+            _live.follow_camera()
+            if _view is not None:
+                _view.after()
+            _compare_tick()
+        except Exception:       # the next whole tick says what is wrong
+            _scene_due[0] = 0.0
+        return
+    # a little early rather than a whole tick late
+    _scene_due[0] = now + SCENE_EVERY - TICK / 4
     if _job is not None:
         try:
             running = _job.tick()
@@ -319,6 +394,10 @@ def _tick_once():
         if follow is not None:
             _live.follow = follow
         _live.tick()
+        _follow_settings(_live)
+        _live.exchange.send(_color_ops(_live))
+        if _view is not None:
+            _view.after()
         _follow_comp_undo()
         if _comps and (comp_time.timed(_comps) or _following(_comps)):
             _send_comps(_live, quiet=True)
@@ -336,27 +415,34 @@ def _tick_once():
 
 # -- commands (kit.toml [[python.command]]) -----------------------------------------
 
+def _link_on(link):
+    global _since_gen
+    _load_settings(link)
+    _since_gen = link.resend() or link.exchange.gen
+    _comp_sent[0] = None
+    # the pass shown before is given back once the comps went over;
+    # a kit reload keeps the module, so here and not at import
+    _display_restored[0] = False
+    _send_comps(link)
+    _load_light_values(link)
+    _load_link_masks(link)
+    _load_blur(link)
+    _start_timer()
+    _log("live link on")
+
+
 def live(on="true"):
-    global _timer, _since_gen
     import operandi
     link = _need_live()
     if str(on).lower() == "toggle":
         on = "false" if _timer is not None else "true"
     if _flag(on):
         if _timer is None:
-            _load_settings(link)
-            _since_gen = link.resend() or link.exchange.gen
-            _comp_sent[0] = None
-            # the pass shown before is given back once the comps went over;
-            # a kit reload keeps the module, so here and not at import
-            _display_restored[0] = False
-            _send_comps(link)
-            _load_light_values(link)
-            _load_link_masks(link)
-            _load_blur(link)
-            _start_timer()
-            _log("live link on")
+            _move_old_settings(link)
+            _link_on(link)
             askLaunch()
+        elif _view is not None:
+            _view.started_link = False      # stays on when the view closes
         print("Octane: live link on, bridge folder %s" % link.exchange.root)
     else:
         stop()
@@ -451,6 +537,9 @@ def _draw_mask_box(box):
     print("Octane: %s %.2f %.2f - %.2f %.2f" % ((what,) + tuple(box)))
 
 
+_region = [None]    # the render region as last set, None: the whole picture
+
+
 def region(x0=None, y0=None, x1=None, y1=None):
     """The render region in fractions of the picture from its top left
     (the Octane Render view drags it); no values renders all of it. With
@@ -460,10 +549,12 @@ def region(x0=None, y0=None, x1=None, y1=None):
             _draw_mask_box([float(x0), float(y0), float(x1), float(y1)])
         return
     if None in (x0, y0, x1, y1):
+        _region[0] = None
         _need_live().send({"op": "region"})
         print("Octane: whole picture")
         return
     r = [float(x0), float(y0), float(x1), float(y1)]
+    _region[0] = r
     _need_live().send({"op": "region", "rel": r})
     print("Octane: region %.2f %.2f - %.2f %.2f" % tuple(r))
 
@@ -474,15 +565,21 @@ def export(path, optimize="true", animation="false"):
     meshes, Replicators)."""
     import os
     from . import timeline as anim_mod
+    _solo_refuses("export")
+    _view_refuses("export")
     link = _need_live()
     op = {"op": "export", "path": os.path.abspath(os.path.expanduser(path)),
           "optimize": _flag(optimize)}
+    if op["optimize"]:
+        op["compact"] = link.sync.compact_meshes() or None
     if _flag(animation):
         snap = link.scene.snapshot()
         times = anim_mod.frame_times(snap.get("time") or {})
         anim, _ = anim_mod.sample(link.scene, times, link.exchange,
                                   camera="always" if link.follow else "varying")
         op["animation"] = anim_mod.write(link.exchange, anim, "export.json")
+        if op["optimize"]:
+            op["compact"] = link.sync.compact_meshes(anim) or None
         print("Octane: %d frames sampled for the ORBX" % len(times))
         # keyed visibility needs its switches in Octane before the export
         before = link.keyed_vis(anim, snap)
@@ -492,6 +589,122 @@ def export(path, optimize="true", animation="false"):
             return
     link.send(op)
     print("Octane: exporting %s (report: out/export.json)" % path)
+
+
+_packing = [None, None]      # the pass or shot ORBX Octane is packing, the time it was asked
+
+
+def _tell_packed():
+    """Octane's report of the pass or shot ORBX, once it is there."""
+    import json
+    from . import pass_export
+    path, asked = _packing
+    if path is None or _live is None:
+        return
+    report_file = os.path.join(_live.exchange.out, "export.json")
+    try:
+        if os.path.getmtime(report_file) < asked:
+            return
+        with open(report_file, encoding="utf-8") as f:
+            report = json.load(f)
+    except (OSError, ValueError):
+        return
+    if report.get("path") != path:
+        return
+    _packing[0] = None
+    print("Octane: packed %s" % path)
+    for line in pass_export.report_lines(report):
+        print("  " + line)
+
+
+def exportPasses(path, groups=None, passes=None, targets="false", optimize="true"):
+    """Packs the scene's render passes into one ORBX, a frame per pass, for
+    a farm that renders animations: what every pass shares is stored once,
+    the rest hangs on Octane switches, one selector per pass group. groups:
+    pass groups by name, comma separated (the pass table's current one when
+    left out); several give every combination of their passes. passes: only
+    these, by name. targets:true adds a render target per pass."""
+    import operandi
+    from . import pass_export, versions
+    _solo_refuses("export")
+    link = _need_live()
+    if _job is not None or _frames is not None:
+        raise operandi.CommandError("Octane is rendering: export the passes once it is done")
+    if not link.exchange.service_alive():
+        askLaunch()
+        raise operandi.CommandError("Octane isn't running: it packs the passes")
+    old = versions.problem(link.exchange.status(), pass_export.SERVICE)
+    if old:
+        raise operandi.CommandError(old)
+    names = lambda v: [n.strip() for n in str(v or "").split(",") if n.strip()]
+    path = os.path.abspath(os.path.expanduser(path))
+    if not path.lower().endswith(".orbx"):
+        path += ".orbx"
+    try:
+        held, frames = pass_export.plan(pass_export.read_groups(operandi.run, names(groups)), names(passes))
+        with pass_export.Activated(operandi, held) as activated:
+            ops = pass_export.Collector(link, held, frames, activated.switch).ops(
+                path, _flag(targets), _flag(optimize))
+    except pass_export.PassError as e:
+        raise operandi.CommandError(str(e))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _packing[:] = [path, time.time() - 1.0]
+    link.exchange.send(ops)
+    if _view is not None:
+        _view.interrupted()     # Octane's frames are the passes' for a moment
+    print("Octane: packing %d passes into %s, one frame each at %g fps (report: out/export.json)"
+          % (len(frames), path, ops[-1]["fps"]))
+    for line in pass_export.table(frames):
+        print("  " + line)
+
+
+def exportShots(path, shots=None, optimize="true"):
+    """Packs shots of the shot list into one ORBX, a render target per shot
+    with the shot's camera, frames, passes and actions: what several shots
+    share is stored once. shots: codes, comma separated (the ones ticked in
+    Render > Shots when left out). A shot with several passes in a group
+    gives a render target per combination."""
+    import operandi
+    from . import pass_export, shot_export, versions
+    _solo_refuses("export")
+    link = _need_live()
+    if _job is not None or _frames is not None:
+        raise operandi.CommandError("Octane is rendering: export the shots once it is done")
+    if not link.exchange.service_alive():
+        askLaunch()
+        raise operandi.CommandError("Octane isn't running: it packs the shots")
+    old = versions.problem(link.exchange.status(), shot_export.SERVICE)
+    if old:
+        raise operandi.CommandError(old)
+    path = os.path.abspath(os.path.expanduser(path))
+    if not path.lower().endswith(".orbx"):
+        path += ".orbx"
+    groups = []
+
+    def is_group(name):
+        try:
+            groups.extend(pass_export.read_groups(operandi.run, [name]))
+        except operandi.CommandError:
+            return False
+        return True
+    try:
+        head, rows = shot_export.read_list(operandi.run)
+        rows = shot_export.chosen(rows, [c.strip() for c in str(shots or "").split(",") if c.strip()])
+        targets = shot_export.plan(rows, shot_export.pass_columns(head, is_group))
+        with shot_export.Entered(operandi, groups) as entered:
+            ops = shot_export.ops(link, targets, entered.switch, path, _flag(optimize))
+    except pass_export.PassError as e:
+        raise operandi.CommandError(str(e))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    listed = shot_export.write_table(path, targets, ops[-1]["fps"])
+    _packing[:] = [path, time.time() - 1.0]
+    link.exchange.send(ops)
+    if _view is not None:
+        _view.interrupted()     # Octane's frames are the shots' for a moment
+    print("Octane: packing %d render targets into %s at %g fps (listed in %s)"
+          % (len(targets), path, ops[-1]["fps"], os.path.basename(listed)))
+    for line in shot_export.table(targets):
+        print("  " + line)
 
 
 def animation(on="true"):
@@ -734,6 +947,8 @@ def color(view=None, look=None, lut=None, strength="1", config=None):
         print("Octane: no LUT file at %s" % path)
         path = ""
     ops_.append({"op": "lut", "file": path, "strength": float(strength)})
+    _keep_color({"ocioConfig": config, "ocioView": view, "ocioLook": look, "lutFile": path,
+                 "lutStrength": float(strength)}, ops_)
     link.exchange.send(ops_)
     print("Octane: OCIO view %s, look %s, LUT %s" % (view or "(none)", look or "(none)", path or "(none)"))
 
@@ -752,9 +967,13 @@ def renderAnimation(path=None, start=None, end=None, step="1", samples=None, pas
     from .render_job import RenderJob, format_of, frame_path
     if _job is not None:
         raise operandi.CommandError("An animation is rendering: octane_bridge.stopRender first")
+    if _frames is not None:
+        raise operandi.CommandError("Operandi's Render is using Octane: wait for it, or cancel it in the Render window")
     path = path or _panel_text("renderPath") or "~/Documents/Octane Renders/frame.####.png"
     if format_of(frame_path(path, 0)) is None:
         raise operandi.CommandError("path: a .png, .exr, .tif or .jpg file")
+    _solo_refuses("render to files")
+    _view_refuses("render to files")
     link = _need_live()
     if not link.exchange.service_alive():
         askLaunch()
@@ -828,6 +1047,8 @@ def addToBatch(name=None, path=None, animation="false", start=None, end=None, st
     import operandi
     from . import timeline as anim_mod
     from .render_job import format_of, frame_path
+    _solo_refuses("add a job")
+    _view_refuses("add a job")
     link = _need_live()
     if not link.exchange.service_alive():
         askLaunch()
@@ -1008,7 +1229,8 @@ def stopRender():
     _show_status()
 
 
-PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light", "linking")
+PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light", "linking",
+          "compare")
 
 
 def panel(name="live"):
@@ -1347,20 +1569,179 @@ def _write_view():
             octane_app.mark_connected(_live.exchange)
             _connected_marked[0] = True
         current = viewtools.frame_current(status, _timer is not None, alive, _since_gen)
-        viewtools.write_display(root, current, status)
+        comparing = _write_compare(root, current)
+        if not comparing:
+            viewtools.write_display(root, current, status)
         viewtools.write_view(root, status, {
             # the idle picture's play symbol is a button: it starts the live
             # link, or Octane when the link waits for it
             "click": _idle_click(current),
+            # the comparison is a picture file: the shared frame is Octane's alone
+            "frameCurrent": bool(current) and not comparing,
+            "compare": _compare.on,
             "live": _timer is not None, "anim": bool(_live.anim_live),
             "drawMask": _draw_mask[0],
+            "solo": _live.sync.solo is not None,
             "follow": bool(_live.follow), "instant": bool(_live.instant),
             "scale": viewtools.scale_label(_live.sync.scale),
-            "pass": _shown_pass, "clay": _clay, "realtime": _realtime,
+            "pass": ("Solo: " + _live.sync.solo["name"]) if _live.sync.solo_tree else _shown_pass, "clay": _clay, "realtime": _realtime,
             "kernel": _live.sync.kernel or "pathtracing"}, alive=ours,
             idle=viewtools.LINK_OFF if alive else viewtools.NOT_RUNNING)
     except Exception:
         pass
+
+
+# -- render snapshots and Compare (snapshots.py) --------------------------------------
+
+_compare = snapshots.Compare()
+
+
+def _compare_panel(key, value=None):
+    """The Compare panel's value, or sets it; None without kit panels."""
+    import operandi
+    call = getattr(operandi, "panel_get" if value is None else "panel_set", None)
+    if call is None:
+        return None
+    try:
+        return call("octane_bridge.compare", key) if value is None else \
+            call("octane_bridge.compare", key, value)
+    except Exception:
+        return None
+
+
+def _read_compare_panel():
+    """The line follows the panel while its Position is dragged."""
+    position, direction = _compare_panel("position"), _compare_panel("direction")
+    if isinstance(position, (int, float)) and not isinstance(position, bool):
+        _compare.position = min(1.0, max(0.0, position / 100.0))
+    if direction in (0, 1) and not isinstance(direction, bool) and direction != _compare.direction:
+        _compare.direction = int(direction)
+        _compare_status()
+
+
+def _write_compare(root, current):
+    """The render view's picture as the comparison; False when it shows
+    Octane's frame (or the idle picture) as always."""
+    snapshots.write_list(root, _compare)
+    if not _compare.on or not current:
+        return False
+    try:
+        _read_compare_panel()
+        return _compare.write(root)
+    except Exception:
+        _log("compare:\n" + _traceback())
+        return False
+
+
+def _compare_tick():
+    """Between two whole ticks: a dragged line needn't wait for the scene."""
+    if _compare.on and _compare.shown:
+        _read_compare_panel()
+        _compare.write(_live.exchange.root)
+
+
+def _compare_status():
+    name = _compare.name()
+    if name is None:
+        text = "No snapshots yet: Keep Snapshot keeps Octane's picture."
+    elif _compare.on:
+        text = "%s: %s. %s: Octane now." % (
+            ("Left", name, "Right") if _compare.direction == 0 else ("Top", name, "Bottom"))
+    else:
+        text = "Compare is off. Newest snapshot: %s" % snapshots.names()[0]
+    _compare_panel("status", text)
+
+
+def _show_compare():
+    """After a command: the view and the panel's status, also with the live
+    link off (its ticks then don't write them)."""
+    if _live is not None:
+        _write_view()
+    else:
+        snapshots.write_list(default_dir(), _compare)
+    _read_compare_panel()
+    _compare_status()
+
+
+def _frame_is_ours():
+    from . import viewtools
+    return _live is not None and viewtools.frame_current(
+        _live.exchange.status(), _timer is not None, _live.exchange.service_alive(), _since_gen)
+
+
+def snapshot(name=None):
+    """Keeps Octane's picture as it is now, as a PNG in Documents/Octane
+    Renders/Snapshots, to compare later renders with. name: else the
+    panel's Name, else Snapshot 1, 2 ..."""
+    import operandi
+    if not _frame_is_ours():
+        raise operandi.CommandError("No picture of this scene to keep yet: turn Live on first")
+    wanted = name or _compare_panel("name") or ""
+    try:
+        kept = snapshots.keep(_live.exchange.root, wanted)
+    except OSError as e:
+        raise operandi.CommandError("Can't write the snapshot: %s" % e)
+    if kept is None:
+        raise operandi.CommandError("Can't read Octane's picture; try again when it has samples")
+    print("Octane: kept %s" % snapshots.path_of(kept))
+    _show_compare()
+
+
+def compare(on="toggle", value=None):
+    """Lays a snapshot over Octane's picture up to a line. on: true, false
+    or toggle; value: the snapshot (Newest follows the last one kept),
+    which turns it on."""
+    import operandi
+    if value is not None:
+        if value == snapshots.NONE:
+            raise operandi.CommandError("No snapshots yet: Keep Snapshot first")
+        if value != snapshots.NEWEST and value not in snapshots.names():
+            raise operandi.CommandError("No snapshot named %s" % value)
+        _compare.snapshot, wanted = value, True
+    else:
+        wanted = not _compare.on if str(on).lower() == "toggle" else _flag(on)
+    if wanted and _compare.name() is None:
+        raise operandi.CommandError("No snapshots yet: Keep Snapshot first")
+    _compare.on = wanted
+    if not wanted:
+        _compare.forget()
+    print("Octane: compare %s" % ("with " + _compare.name() if wanted else "off"))
+    _show_compare()
+
+
+def compareLine(x=None, y=None, **rest):
+    """Moves the line to x y (0..1 from the picture's top left): the render
+    view's picking tool. Turns Compare on."""
+    import operandi
+    if x is None or y is None:
+        raise operandi.CommandError("x and y: where the line goes, 0..1 from the top left")
+    if _compare.name() is None:
+        raise operandi.CommandError("No snapshots yet: Keep Snapshot first")
+    _read_compare_panel()
+    at = min(1.0, max(0.0, float(y if _compare.direction == 1 else x)))
+    _compare.position = at
+    _compare_panel("position", round(at * 100.0, 1))
+    _compare.on = True
+    _show_compare()
+
+
+def deleteSnapshot(name=None):
+    """Deletes the snapshot chosen in the view's Compare With list, or name.
+    Newest isn't enough: it could be another one than meant."""
+    import operandi
+    name = name or _compare.snapshot
+    if name == snapshots.NEWEST or name not in snapshots.names():
+        raise operandi.CommandError("Choose the snapshot by its name first (Compare With, under the picture)")
+    try:
+        os.remove(snapshots.path_of(name))
+    except OSError as e:
+        raise operandi.CommandError("Can't delete %s: %s" % (name, e))
+    if _compare.snapshot == name:
+        _compare.snapshot = snapshots.NEWEST
+        _compare.on = False         # not another picture in its place unasked
+        _compare.forget()
+    print("Octane: deleted snapshot %s" % name)
+    _show_compare()
 
 
 def _idle_click(current):
@@ -1407,6 +1788,80 @@ def clay(value="normal"):
     _remember_view(link)
     print("Octane: clay mode %s" % value)
     _write_view()
+
+
+def _solo_refuses(what):
+    """Files are never rendered with a node solo by accident."""
+    import operandi
+    if _live is not None and _live.sync.solo is not None:
+        raise operandi.CommandError("Solo Node is on: turn it off before you " + what)
+
+
+def _view_refuses(what):
+    """While Octane draws a view, its camera and size are that view's."""
+    import operandi
+    if _view is not None and not _view.over:
+        raise operandi.CommandError("Octane draws a Preview or 3D view: close it or pick another style there before you " + what)
+
+
+def _selected_node(layers):
+    """The layer id of the Octane texture node selected in the Schematic,
+    else in the Shader Tree; None when there is none."""
+    import operandi
+    ids = []
+    for query, key in (("operandi.graph.selection", "nodes"), ("operandi.shader.selection", "layers")):
+        try:
+            answer = operandi.query(query)
+        except Exception:       # an older Operandi, or no window
+            continue
+        for node in (answer.get(key) or []) if isinstance(answer, dict) else []:
+            ids.append(str(node).rpartition(":")[2] if str(node).startswith("layer:") else str(node))
+    from . import materials
+    return next((i for i in ids if materials.node_kind_of(layers.get(i))), None)
+
+
+def solo(action="toggle"):
+    """Solo Node: the render view shows only the selected Octane texture
+    node on its material, without light. The scene stays as it is.
+    action:toggle (another node: that one instead), on or off."""
+    import operandi
+    from . import materials
+    if action not in ("toggle", "on", "off"):
+        raise operandi.CommandError("action: toggle, on or off")
+    link = _need_live()
+    now = link.sync.solo
+    node = None
+    layers = {}
+    if action != "off":
+        layers = (link.scene.snapshot() or {}).get("kit_layers") or {}
+        node = _selected_node(layers)
+    if action == "off" or (action == "toggle" and now and node in (None, now["node"])):
+        link.sync.solo = None
+        print("Octane: Solo Node off")
+    elif node is None:
+        raise operandi.CommandError("Select an Octane texture node in the Schematic first")
+    elif materials.node_tree(node, layers) is None:
+        raise operandi.CommandError("This node is switched off")
+    else:
+        link.sync.solo = dict(_solo_group(node), node=node, kind=layers[node].get("kind"),
+                              name=layers[node].get("name") or "node")
+        print("Octane: Solo Node: %s" % link.sync.solo["name"])
+    if _timer is not None:
+        link.next_full = 0.0        # the next tick sends it
+    elif link.sync.solo is not None:
+        print("Octane: the live link is off; it shows once the link is on")
+    _write_view()
+
+
+def _solo_group(node):
+    """The solo node's Material Group: its tag and its layers' ids."""
+    rows = {str(r.get("layer", r.get("id"))): r for r in _shader_layers() or []}
+    parent = (rows.get(node) or {}).get("parent")
+    if parent is None:
+        return {"near": [], "tag": None}
+    group = rows.get(str(parent)) or {}
+    return {"near": [i for i, r in rows.items() if r.get("parent") == parent],
+            "tag": group.get("tag") if group.get("tag_type", "Material") == "Material" else None}
 
 
 def pick(mode="object", x=None, y=None, **rest):
@@ -2820,11 +3275,12 @@ def _catalog_result():
               % (len(kinds), doc.get("octane") or "Octane", len(doc.get("failed") or [])))
     elif time.time() - sent > 30.0:
         _catalog_wait = None
-        print("Octane: no node catalog from Octane (is the service %s or newer running?)" % "0.8.47")
+        print("Octane: no node catalog from Octane (is the service %s or newer running?)" % "0.8.48")
 
 # -- the settings pages (pages.py; panels kernel, imager, environment) -------
 
 _settings = None     # the pages' values as last loaded or applied
+_seen_settings = [None]  # (render camera, {key: value}) as last taken over from the scene
 
 
 def _settings_store():
@@ -2835,16 +3291,399 @@ def _settings_store():
 
 
 def _load_settings(link):
-    """The stored pages into the live link (once per session), and the
-    render view's kernel, clay mode and preview size kept with them."""
+    """The scene's Octane settings (the Render item's, renderer_settings.py)
+    into the live link. Read every time: its rows change without a command
+    of the kit. Without Operandi's renderer settings (the tests) the render
+    camera's tag or the file counts, read once per session."""
     global _settings
-    if _settings is None:
+    values = _scene_settings(link)
+    if values is not None:
+        _take_settings(link, values)
+    elif _settings is None:
         try:
             _settings = _settings_store().load(_render_camera())
         except Exception:
             _settings = {}
         _restore_view(link, _settings.get("view") or {})
     link.sync.node_values = _settings
+
+
+# -- the settings on the Render item (renderer_settings.py) ------------------
+
+def _old_settings(link):
+    """Every value an older version of the kit kept with the scene (on the
+    render camera's tag or a settings item), or None when there are none."""
+    import operandi
+    from . import pages as cfg
+    from . import renderer_settings
+    item = renderer_settings.old_item(link.kit_items)
+    if item is not None:
+        return dict(renderer_settings.from_settings({}), **(item.get("values") or {}))
+    tag, camera = getattr(operandi, "tag", None), _render_camera()
+    if tag is None or camera is None:
+        return None
+    try:
+        kept = cfg.decode(tag(camera, cfg.TAG))
+    except Exception:
+        _log("old settings:\n" + _traceback())
+        return None
+    return renderer_settings.from_settings(kept) if kept else None
+
+
+def _scene_settings(link, values=None):
+    """Every Octane setting of the scene now: the Render item's values (or
+    a render job's), over an older kit's. None when Operandi can't say."""
+    import operandi
+    from . import renderer_settings
+    values = renderer_settings.read(operandi) if values is None else values
+    return None if values is None else renderer_settings.merged(values, _old_settings(link))
+
+
+def _take_settings(link, values):
+    """The scene's values become the kit's. True when they changed."""
+    global _settings
+    from . import renderer_settings
+    seen = (_render_camera(), values)
+    if _seen_settings[0] == seen and _settings is not None:
+        return False
+    same = _seen_settings[0] is not None and _seen_settings[0][0] == seen[0]
+    _seen_settings[0] = seen
+    _settings = renderer_settings.to_pages(values, _settings if same else None)
+    _settings["view"] = renderer_settings.to_view(values)
+    _settings["color"] = renderer_settings.to_color(values)
+    _restore_view(link, _settings["view"])
+    return True
+
+
+def _keep_settings():
+    """The settings into the scene's Render item, one undo step inside a
+    command; what an older kit kept elsewhere goes."""
+    import operandi
+    from . import renderer_settings
+    link = _need_live()
+    now = renderer_settings.read(operandi)
+    if now is None:
+        _settings_store().save(_render_camera(), _settings)
+        return
+    wanted = renderer_settings.from_settings(_settings)
+    kept = dict(now)
+    for key, text in renderer_settings.changes(now, wanted):
+        try:
+            operandi.run(renderer_settings.SETTING, renderer=renderer_settings.RENDERER, key=key, value=text)
+            kept[key] = wanted[key]
+        except operandi.CommandError as e:
+            print("Octane: %s stays as it is: %s" % (key, e))
+    _drop_old_settings(link)
+    _seen_settings[0] = (_render_camera(), kept)
+
+
+def _drop_old_settings(link):
+    """After their values moved to the Render item: the camera's tag, and
+    the settings item of the test versions with its disc."""
+    import operandi
+    from . import pages as cfg
+    from . import renderer_settings
+    tag, camera = getattr(operandi, "tag", None), _render_camera()
+    try:
+        if tag is not None and camera is not None and tag(camera, cfg.TAG):
+            operandi.set_tag(camera, cfg.TAG, "")
+        item = renderer_settings.old_item(link.kit_items)
+        if item is not None:
+            for disc in operandi.items(tag=renderer_settings.OLD_DISC_TAG):
+                if disc.get("parent") == item["id"]:
+                    operandi.run("item.delete", item=disc["id"])
+            operandi.run("item.delete", item=item["id"])
+            link.kit_items = [i for i in link.kit_items if i is not item]
+    except operandi.CommandError as e:      # such as a locked item: it stays, its values are moved
+        print("Octane: the old settings stay in the scene too: %s" % e)
+
+
+def _move_old_settings(link):
+    """An older scene's settings to the Render item, where they show."""
+    link.kit_items = _kit_items()
+    if _old_settings(link) is not None:
+        _load_settings(link)
+        _keep_settings()
+        print("Octane: the scene's Octane settings are on the Render item now")
+
+
+def _kit_items():
+    import operandi
+    snapshot = getattr(operandi, "scene_snapshot", None)
+    try:
+        return (snapshot(matrices="none") or {}).get("kit_items") or [] if snapshot else []
+    except Exception:
+        _log("kit items:\n" + _traceback())
+        return []
+
+
+def _follow_settings(link):
+    """A row changed on the Render item, an undo or another scene: the live
+    tick takes the values over and sends what changed."""
+    from . import pages as cfg
+    if _heard[0] is None:       # an Operandi that doesn't tell: ask with every snapshot
+        if link.kit_items is None or link.kit_items is _items_seen[0]:
+            return              # no newer snapshot than the last time
+        _items_seen[0] = link.kit_items
+    elif not _heard[0]:
+        return
+    else:
+        _heard[0] = False
+    before = _settings or {}
+    values = _scene_settings(link)
+    if values is None or not _take_settings(link, values):
+        return
+    link.sync.node_values = _settings
+    out = []
+    link.sync._node_ops(out)
+    if out:
+        link.exchange.send(out)
+    link.refresh()              # the kernel type and the passes go with the scene
+    for page in cfg.PAGES:
+        _settings_panel(page, before)
+    _write_view()
+
+
+_heard = [None]     # whether Octane's rows changed since the last look; None: Operandi doesn't tell
+
+
+def _hear_settings():
+    """Operandi tells when a row of the Render item changed."""
+    import operandi
+    kit = _kit.id if _kit else "octane_bridge"
+    try:
+        operandi.on("render_settings_changed", _rows_changed, kit=kit)
+        operandi.on("scene_loaded", lambda event: _rows_changed(None), kit=kit)
+    except Exception:           # the tests' stand-ins, an older Operandi
+        return
+    _rows_changed(None)
+
+
+def _rows_changed(event):
+    """`event` None: another scene, everything is new."""
+    from . import renderer_settings
+    keys = None if event is None else (event.get("settings") or {}).get(renderer_settings.RENDERER) or []
+    if keys == []:
+        return
+    _heard[0] = True
+    _scene_due[0] = 0.0         # the next tick takes them over
+    if keys is None or renderer_settings.OCIO_CONFIG in keys:
+        try:
+            _name_ocio()
+        except Exception:
+            _log("ocio choices:\n" + _traceback())
+
+
+def _name_ocio():
+    """The views and looks of the scene's OCIO config as the choices of
+    their rows. A value the config doesn't have stays with the scene."""
+    import operandi
+    from . import renderer_settings as rs
+    config = operandi.query(rs.SETTING, renderer=rs.RENDERER, key=rs.OCIO_CONFIG)
+    info = ocio.read(config) if config else {}
+    operandi.renderer_choices(rs.OCIO_VIEW, rs.named(ocio.view_choices(info)), renderer=rs.NAME)
+    operandi.renderer_choices(rs.OCIO_LOOK, rs.named(ocio.look_choices(info)), renderer=rs.NAME)
+
+
+def _color_ops(link):
+    """The scene's OCIO and LUT for Octane, when they changed. A scene
+    that sets none leaves Octane's own alone."""
+    import os
+    from . import renderer_settings as rs
+    color = (_settings or {}).get("color")
+    if color is None or (color == rs.COLOR and "color" not in link.sync.sent):
+        return []
+    op = {"op": "ocio", "view": color[rs.OCIO_VIEW], "look": color[rs.OCIO_LOOK]}
+    if color[rs.OCIO_CONFIG]:
+        if os.path.isfile(color[rs.OCIO_CONFIG]):
+            op.update(config=os.path.abspath(color[rs.OCIO_CONFIG]), use_config=True)
+        else:
+            _say_once("Octane: no OCIO config at %s" % color[rs.OCIO_CONFIG])
+    lut = color[rs.LUT]
+    if lut and not os.path.isfile(lut):
+        _say_once("Octane: no LUT file at %s" % lut)
+        lut = ""
+    ops_ = [op, {"op": "lut", "file": os.path.abspath(lut) if lut else "", "strength": float(color[rs.LUT_STRENGTH])}]
+    return ops_ if link.sync._changed("color", ops_) else []
+
+
+def _keep_color(color, ops_):
+    """What the colour command sent, on the Render item too: saved with the
+    scene, one undo step."""
+    try:
+        import operandi
+    except ImportError:         # outside Operandi
+        return
+    from . import renderer_settings as rs
+    now = rs.read(operandi)
+    if now is None:
+        return
+    for key, text in rs.changes(now, color):
+        operandi.run(rs.SETTING, renderer=rs.RENDERER, key=key, value=text)
+    _load_settings(_live)
+    _live.sync._changed("color", ops_)
+
+
+_said = set()
+
+
+def _say_once(text):
+    if text not in _said:
+        _said.add(text)
+        print(text)
+
+
+_items_seen = [None]     # the snapshot's list as last looked at
+
+
+def useRenderer():
+    """Octane becomes the scene's renderer: Render (F9) goes through it and
+    the Render item shows its settings."""
+    import operandi
+    from . import renderer_settings
+    operandi.run("operandi.render.renderer", name=renderer_settings.RENDERER)
+    _move_old_settings(_need_live())
+    try:
+        operandi.run("operandi.render.showItem", tab=renderer_settings.TABS["kernel"])
+    except operandi.CommandError:   # no window
+        pass
+    print("Octane: Render (F9) uses Octane; its settings are on the Render item in the Shader Tree")
+
+
+# -- Render (F9) and Render Range (render_frame.py) --------------------------
+
+_frames = None      # a render_frame.Session while Operandi renders through Octane
+_frame_timer = None
+
+
+def _wake_octane(link, again):
+    """Starts Octane without its window when none answers; returns what to
+    say meanwhile. Raises when it can't."""
+    import operandi
+    from . import octane_app
+    if link.exchange.service_alive():
+        return ""
+    if _still_running(octane_app):
+        raise operandi.CommandError(ASK_RUNNING.rpartition(";")[0] + ", then " + again)
+    line = octane_app.launch(link.exchange, True, _octane_program())
+    if not line.startswith("Starting"):
+        raise operandi.CommandError(line)
+    return line
+
+
+def renderFrame(job):
+    """Operandi's Render asks for one frame. Only starts it: the frame's
+    timer waits for Octane and ends the job."""
+    global _frames, _frame_timer
+    import operandi
+    from . import render_frame
+    if _job is not None:
+        raise operandi.CommandError("Octane is rendering an animation: Kits > Octane > Stop Render first")
+    link = _need_live()
+    job = operandi.render_job(job)
+    line = _wake_octane(link, "render again")
+    if line:
+        job.status(line)
+    if _frames is None:
+        _frames = render_frame.Session(link, _FrameHost())
+        _frame_timer = operandi.every(render_frame.TICK, _frame_tick, "Octane Render",
+                                      kit=_kit.id if _kit else "octane_bridge")
+    _frames.add(job)
+
+
+def _frame_tick():
+    global _frames, _frame_timer
+    try:
+        running = _frames.tick()
+    except Exception as e:
+        _log("render:\n" + _traceback())
+        _frames.fail("%s: %s" % (type(e).__name__, e))
+        running = True
+    if not running:
+        _frame_timer.stop()
+        _frames = _frame_timer = None
+        _comp_sent[0] = None
+        _show_status()
+
+
+# -- the picture in Operandi's Preview and 3D views (live_view.py) -----------
+
+_view = None        # the live_view.LiveView that has Octane's picture
+
+
+def drawLive(session):
+    """Operandi opens a Preview or a 3D view that Octane draws. Octane has
+    one picture, so the newest view gets it."""
+    global _view
+    import operandi
+    from . import live_view
+    link = _need_live()
+    session = operandi.live_session(session)
+    line = _wake_octane(link, "restart the view")
+    if line:
+        session.status(line)
+    started = _timer is None
+    if _view is not None:
+        old, _view = _view, None
+        started = started or old.started_link
+        old.end(live_view.ONE_VIEW)
+    if _timer is None:
+        _link_on(link)
+    _view = live_view.LiveView(session, link, started).start()
+    _show_status()
+
+
+def _end_view():
+    global _view
+    view, _view = _view, None
+    view.end()
+    if view.started_link:
+        stop()
+    _show_status()
+    _write_view()
+
+
+class _FrameHost:
+    """What a frame needs from the kit's state besides the live link."""
+
+    def settings(self, link, values):
+        """The job's values into the link; the ops that aren't in the scene's."""
+        _take_settings(link, _scene_settings(link, values))
+        link.sync.node_values = _settings
+        if _timer is None:
+            # the live link reads these when it starts
+            _load_light_values(link)
+            _load_link_masks(link)
+            _load_blur(link)
+        return [{"op": "clay", "mode": _clay}] + _color_ops(link)
+
+    def comps(self, link, frame):
+        comps = _load_comps()
+        if not comps:
+            return []
+        timed = _comps_by_frame(link, [frame])
+        if timed:
+            return timed[frame]
+        return [compositor.comps_op(comps, _passes(link)[0], *_mask_target())[0]]
+
+    def before(self, link):
+        """(ops, ops that take them back): the full picture, rendering, the
+        Beauty or the comp shown."""
+        ops, back = [], []
+        if _realtime:
+            ops.append({"op": "realtime", "on": False})
+            back.append({"op": "realtime", "on": True})
+        if (link.exchange.status() or {}).get("paused"):
+            ops.append({"op": "render", "action": "resume"})
+            back.append({"op": "render", "action": "pause"})
+        ops.append({"op": "region"})
+        if _region[0] is not None:
+            back.append({"op": "region", "rel": _region[0]})
+        shown = _passes(link)[1]
+        if 0 < shown < 10000:
+            ops.append({"op": "display", "id": 0})
+            back.append({"op": "display", "id": shown})
+        return ops, back
 
 
 def _restore_view(link, view):
@@ -2865,13 +3704,15 @@ def _remember_view(link):
     if _settings.get("view") != view:
         _settings["view"] = view
         try:
-            _settings_store().save(_render_camera(), _settings)
+            _keep_settings()
         except Exception:
             _log("view settings:\n" + _traceback())
 
 
-def _settings_panel(page):
-    """The page's panel shows the stored values and what they change."""
+def _settings_panel(page, before=None):
+    """The page's panel shows the stored values and what they change;
+    with `before` (settings), only the values that differ from those: each
+    field is a call to Operandi, too many for every step of a drag."""
     import operandi
     from . import pages as cfg
     panel_set = getattr(operandi, "panel_set", None)
@@ -2879,6 +3720,12 @@ def _settings_panel(page):
         return
     vals = dict(cfg.defaults()[page])
     vals.update((_settings or {}).get(page, {}))
+    if before is not None:
+        was = dict(cfg.defaults()[page])
+        was.update(before.get(page, {}))
+        vals = {k: v for k, v in vals.items() if v != was[k]}
+        if not vals:
+            return
     try:
         for key, value in vals.items():
             panel_set("octane_bridge." + page, key, value)
@@ -2920,7 +3767,7 @@ def settings(page="kernel", action="apply", **values):
     else:
         raise operandi.CommandError("action: open, apply or reset")
     link.sync.node_values = _settings
-    _settings_store().save(_render_camera(), _settings)
+    _keep_settings()
     if _timer is not None:
         out = []
         link.sync._node_ops(out)

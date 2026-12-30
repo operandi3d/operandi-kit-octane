@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (c) 2026 Leonard Billeke
+-- Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 -- Operandi LiveBridge service for Octane Standalone (from qkLiveBridge)
 -- Lives inside a scripted node graph ("Operandi LiveBridge Service") so that its Lua
 -- state and timer survive between script calls. Reads command files written by
@@ -10,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.47"
+SVC.VERSION = "0.8.53"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -22,7 +25,7 @@ local OLD_PFX = "qkLB "
 local function isOurs(name)
   return name:sub(1, #PFX) == PFX and name:sub(1, 20) ~= "Operandi LiveBridge "
 end
-local TICK = 0.025                 -- seconds between timer callbacks
+local TICK = 0.0125                -- seconds between timer callbacks; idle, every second one works
 
 local S = {
   gen = 0, frame = 0, lastSave = 0, lastSpp = -1, lastSaveSpp = -1,
@@ -732,6 +735,7 @@ function labelFor(internal)
   if kind == "lighttex" then return lid(id) .. " · " .. (more:gsub("^%d+ ", "")) end
   if kind == "mat" then return id .. ((more ~= "") and (" " .. more) or "") end
   if kind == "matnode" then return id .. " · " .. (more:gsub("^%d+ ", "")) end
+  if kind == "animmesh" and more ~= "" then return lid(id) .. " (animmesh " .. more .. ")" end
   if kind == "animmesh" or kind == "velmesh" or kind == "seqmesh" then return lid(id) .. " (" .. kind .. ")" end
   return rest
 end
@@ -914,6 +918,8 @@ function OPS.settings(op)
     end
   end
   if op.maxSamples then setPin(find(PFX .. "Kernel"), "maxsamples", op.maxSamples) end
+  -- the kit's view shows out/frame.shm: the BMP is then only its stand-in
+  if op.sharedView ~= nil then S.sharedView = op.sharedView end
 end
 
 function OPS.camera(op)
@@ -1240,6 +1246,20 @@ local function oslNode(tag, slot, code)
   local name = PFX .. "osl " .. tag .. " " .. slot
   local t = find(name)
   if t and t:getProperties().type ~= octane.NT_TEX_OSL then t:destroy(); t = nil end
+  -- an image is a file parameter of the shader, a pin of the node: the pin
+  -- keeps its value when the code changes, so another image (another render
+  -- pass, a replaced texture) needs a new node
+  local function files(text)
+    local list = {}
+    for line in tostring(text):gmatch("[^\n]+") do
+      if line:find('widget = "filename"', 1, true) then list[#list + 1] = line end
+    end
+    return table.concat(list, "\n")
+  end
+  if t then
+    local okF, before = pcall(t.getAttribute, t, "shaderCode")
+    if okF and before ~= "" and files(before) ~= files(code) then t:destroy(); t = nil end
+  end
   t = t or ensure(octane.NT_TEX_OSL, name)
   local okC, cur = pcall(t.getAttribute, t, "shaderCode")
   if not (okC and cur == code) then
@@ -1728,8 +1748,12 @@ function OPS.nodecatalog(op)
     return nil
   end
   local ntName, ptName = {}, {}
+  -- Octane's other number constants (NOISE_TYPE_..., ...): the names of the
+  -- values an enum pin takes (0.8.48)
+  local constants = {}
   for k, v in pairs(octane) do
     if type(k) == "string" and type(v) == "number" then
+      if k:match("^%u[%u%d_]+$") and not k:match("^[NP]T_") and not k:match("^[AP]_") then constants[k] = v end
       if k:sub(1, 3) == "NT_" then if not ntName[v] or k < ntName[v] then ntName[v] = k end
       elseif k:sub(1, 3) == "PT_" then if not ptName[v] or k < ptName[v] then ptName[v] = k end end
     end
@@ -1753,6 +1777,8 @@ function OPS.nodecatalog(op)
                         group = info.groupName, dims = info.dimensionCount }
           local okV, v = pcall(n.getPinValueIx, n, i)
           if okV then pin.default = plain(v) end
+          -- whatever else Octane says about an enum pin (0.8.48)
+          if info.type == octane.PT_ENUM then pin.info = plain(info) end
           pins[#pins + 1] = pin
         end
       end
@@ -1767,7 +1793,8 @@ function OPS.nodecatalog(op)
   local version
   pcall(function() version = octane.apiinfo.octaneName() .. " " .. octane.apiinfo.octaneVersion() end)
   writeAtomic(OUT .. "/node_catalog.json", octane.json.encode({
-    gen = op.gen, service = SVC.VERSION, octane = version, nodes = nodes, failed = failed }))
+    gen = op.gen, service = SVC.VERSION, octane = version, nodes = nodes, failed = failed,
+    constants = constants }))
 end
 
 -- Shader-Tree-Stapel (Prototyp, Konzept qkLiveBridge-ShaderTree-Konzept): Modo sendet je Material-Tag
@@ -2353,9 +2380,25 @@ function OPS.material(op)
     m = m or ensure(nt, name)
     S.matKit[op.tag] = op.values and true or nil
     local cpin = op.colorPin or "albedo"
+    -- a plain value where a texture was (another render pass, a layer turned
+    -- off): the texture goes first, a value on its pin never reaches Octane
+    local function free(ix, imagesOnly)
+      local ok, c = pcall(m.getConnectedNodeIx, m, ix)
+      if not (ok and c) or c:getProperties().pinOwned then return end
+      if imagesOnly and INAME(c):sub(1, #PFX + 4) ~= PFX .. "tex " then return end
+      if not pcall(m.disconnectIx, m, ix) then pcall(m.connectToIx, m, ix, nil) end
+    end
+    local function plain(pin, value)
+      local ix = pinIndex(m, pin)
+      if ix then free(ix); setPinIx(m, ix, value) end
+    end
+    for _, pin in ipairs({ "bump", "normal" }) do    -- an image that is gone
+      local ix = not op[pin .. "Tex"] and pinIndex(m, pin)
+      if ix then free(ix, true) end
+    end
     if op.albedoOsl then connect(m, cpin, oslNode(op.tag, "albedo", op.albedoOsl))
     elseif op.albedoTex then connect(m, cpin, imageNode(op.albedoTex))
-    elseif op.albedo then setPin(m, cpin, op.albedo) end
+    elseif op.albedo then plain(cpin, op.albedo) end
     if not op.albedoOsl then dropOsl(op.tag, "albedo") end
     -- 0.8.27: texture layer stacks on roughness, metallic, specular,
     -- opacity and bump (Operandi's OSL of the stack, else its image file,
@@ -2364,7 +2407,7 @@ function OPS.material(op)
       local osl, tex = op[slot .. "Osl"], op[slot .. "Tex"]
       if osl and pinIndex(m, slot) then connect(m, slot, oslNode(op.tag, slot, osl))
       elseif tex then connect(m, slot, imageNode(tex, true))
-      elseif op[slot] ~= nil then setPin(m, slot, op[slot]) end
+      elseif op[slot] ~= nil then plain(slot, op[slot]) end
       if not (osl and pinIndex(m, slot)) then dropOsl(op.tag, slot) end
     end
     if op.normalTex then connect(m, "normal", imageNode(op.normalTex, true)) end
@@ -3356,6 +3399,19 @@ local function addToGeometry(graph, node)
   geo:connectToIx(n + 1, node)
 end
 
+-- The number of a file per frame, for compactMeshes, in the name of the mesh
+-- node that shows it: Lua can't read a node's animator back. The same files at
+-- the same times (a mesh that bends alike in two shots) have the same number.
+SVC.sequences, SVC.sequenceNumbers = {}, {}
+function SVC.sequence(times, files)
+  local key = table.concat(times, " ") .. "|" .. table.concat(files, "|")
+  if not SVC.sequenceNumbers[key] then
+    SVC.sequences[#SVC.sequences + 1] = { times = times, files = files }
+    SVC.sequenceNumbers[key] = #SVC.sequences
+  end
+  return SVC.sequenceNumbers[key]
+end
+
 local function applyAnimation(tmp, anim, report, live)
   local times = anim.times or {}
   if #times < 2 then return end
@@ -3599,7 +3655,8 @@ local function applyAnimation(tmp, anim, report, live)
     local files = {}
     for i, f in ipairs(m.files or {}) do files[i] = DIR .. "/" .. f end
     if pl and #files == #times then
-      local mesh = octane.node.create{ type = octane.NT_GEO_MESH, name = PFX .. "animmesh " .. id, graphOwner = tmp }
+      local mesh = octane.node.create{ type = octane.NT_GEO_MESH, graphOwner = tmp,
+                                       name = PFX .. "animmesh " .. id .. (live and "" or " " .. SVC.sequence(times, files)) }
       local ok
       if m.subd and m.subd > 0 then
         -- a subdivided cage: inline (a file sequence would drop the
@@ -3931,7 +3988,7 @@ function OPS.passsnap(op)
   local copy = g:copyItemTree(rt)
   -- the live G-buffer AOVs are a tool for Modo, not part of a pass
   STRIP_GBUFFER(copy)
-  S.passes[i] = { name = op.name or ("Pass " .. i), graph = g, rt = copy }
+  S.passes[i] = { name = op.name or ("Pass " .. i), graph = g, rt = copy, animation = op.animation }
 end
 
 local function switchTypeFor(pinType)
@@ -3955,6 +4012,17 @@ end
 
 PASS_INDEX_NAME = "Render pass"
 
+-- The selector of one pass group: "Render pass Finish (1 Red, 2 Blue)". One
+-- unnamed group (Modo, protocol before 0.8.52) keeps the plain name.
+function SVC.passIndexName(group)
+  if not group.name then return PASS_INDEX_NAME end
+  local list = {}
+  for i, n in ipairs(group.passes) do list[i] = i .. " " .. n end
+  local text = table.concat(list, ", ")
+  if #text > 160 then text = "1 " .. group.passes[1] .. " ... " .. #group.passes .. " " .. group.passes[#group.passes] end
+  return PASS_INDEX_NAME .. " " .. group.name .. " (" .. text .. ")"
+end
+
 local function shortName(base, names)
   local s = base .. " <" .. table.concat(names, ", ") .. ">"
   if #s > 120 then s = base .. " <" .. names[1] .. " +" .. (#names - 1) .. ">" end
@@ -3968,9 +4036,16 @@ end
 -- different passes, a switch picks them; all switches read the shared int
 -- node "Render pass". So a pass that only changes a light's power adds one
 -- emission node and one switch, not a second scene.
-local function buildPasses(tmp, passes, targets, keys, fps)
+-- groups ({ {name, passes = {names}} }) and picks (per pass: which one of each
+-- group) come from the host; every group has a selector of its own, and what
+-- only one group decides hangs on that group's selector alone.
+local function buildPasses(tmp, passes, targets, keys, fps, groups, picks)
   local P = #passes
-  local info = { names = {}, variants = {}, shared = 0, switches = 0, targets = {} }
+  local info = { names = {}, variants = {}, shared = 0, switches = 0, targets = {}, unswitched = {} }
+  if not (groups and picks and #picks == P) then
+    groups, picks = { { passes = {} } }, {}
+    for i, ps in ipairs(passes) do groups[1].passes[i] = ps.name; picks[i] = { i } end
+  end
   for i, ps in ipairs(passes) do info.names[i] = ps.name end
 
   -- 1. the named nodes of every pass (owned pin nodes belong to their owner)
@@ -4033,32 +4108,79 @@ local function buildPasses(tmp, passes, targets, keys, fps)
   end
 
   -- 3. links: direct where all passes of a copy agree, else a switch
-  local index = octane.node.create{ type = octane.NT_INT, name = PASS_INDEX_NAME, graphOwner = tmp }
-  if not pcall(index.setAttribute, index, octane.A_VALUE, { 1, 0, 0 }) then pcall(index.setAttribute, index, octane.A_VALUE, 1) end
+  local indexes = {}
+  for g, group in ipairs(groups) do
+    local index = octane.node.create{ type = octane.NT_INT, name = SVC.passIndexName(group), graphOwner = tmp }
+    local first = picks[1][g]
+    if not pcall(index.setAttribute, index, octane.A_VALUE, { first, 0, 0 }) then
+      pcall(index.setAttribute, index, octane.A_VALUE, first)
+    end
+    indexes[g] = index
+  end
   local switchCache, emptyGeo = {}, nil
   local function idOf(n) return n and n:getProperties().id or 0 end
-  local function switchFor(pinType, pinName, opts)
+  -- The node group g's selector picks: byPass[k] for its k-th pass.
+  local function groupSwitch(nt, pinName, g, byPass, filler)
     local ids = {}
-    for p = 1, P do ids[p] = idOf(opts[p]) end
-    local ck = pinType .. ":" .. table.concat(ids, ",")
+    for k = 1, #groups[g].passes do ids[k] = idOf(byPass[k] or filler) end
+    local ck = nt .. ":" .. g .. ":" .. table.concat(ids, ",")
     if switchCache[ck] then return switchCache[ck] end
-    local nt = switchTypeFor(pinType)
-    if not nt then return nil end
     local sw = octane.node.create{ type = nt, name = "Pass switch " .. pinName, graphOwner = tmp }
-    sw:setAttribute(octane.A_OPTION_COUNT or "optionCount", P)
+    sw:setAttribute(octane.A_OPTION_COUNT or "optionCount", #groups[g].passes)
     sw:evaluate()
-    sw:connectToIx(1, index)
-    for p = 1, P do
-      local o = opts[p]
-      if not o and pinType == octane.PT_GEOMETRY then
-        emptyGeo = emptyGeo or octane.node.create{ type = octane.NT_GEO_GROUP, name = "Pass: nothing", graphOwner = tmp }
-        o = emptyGeo
-      end
-      if o then pcall(sw.connectToIx, sw, p + 1, o) end
+    sw:connectToIx(1, indexes[g])
+    for k = 1, #groups[g].passes do
+      local ok, err = pcall(sw.connectToIx, sw, k + 1, byPass[k] or filler)
+      if not ok then info.unswitched[#info.unswitched + 1] = pinName .. ": " .. tostring(err) end
     end
     switchCache[ck] = sw
     info.switches = info.switches + 1
     return sw
+  end
+  -- opts[p]: the node pass p needs, for the passes in members
+  local function choose(nt, pinName, opts, members)
+    local same = true
+    for _, p in ipairs(members) do same = same and idOf(opts[p]) == idOf(opts[members[1]]) end
+    if same then return opts[members[1]] end
+    local split
+    for g = 1, #groups do
+      local byPass, alone, count = {}, true, 0
+      for _, p in ipairs(members) do
+        local k = picks[p][g]
+        if byPass[k] == nil then byPass[k] = opts[p]; count = count + 1
+        elseif idOf(byPass[k]) ~= idOf(opts[p]) then alone = false end
+      end
+      if alone then return groupSwitch(nt, pinName, g, byPass, opts[members[1]]) end
+      if count > 1 then split = split or g end
+    end
+    -- several groups decide together: a switch per pass of the first one
+    if not split then return opts[members[1]] end
+    local parts, byPass = {}, {}
+    for _, p in ipairs(members) do
+      local k = picks[p][split]
+      parts[k] = parts[k] or {}
+      table.insert(parts[k], p)
+    end
+    for k, list in pairs(parts) do byPass[k] = choose(nt, pinName, opts, list) end
+    return groupSwitch(nt, pinName, split, byPass, opts[members[1]])
+  end
+  local function switchFor(pinType, pinName, opts, served)
+    local nt = switchTypeFor(pinType)
+    if not nt then
+      info.unswitched[#info.unswitched + 1] = pinName .. ": Octane has no switch for it"
+      return nil
+    end
+    local filled, filler = {}, nil
+    for _, p in ipairs(served) do filler = filler or opts[p] end
+    for _, p in ipairs(served) do
+      filled[p] = opts[p]
+      if not filled[p] and pinType == octane.PT_GEOMETRY then
+        emptyGeo = emptyGeo or octane.node.create{ type = octane.NT_GEO_GROUP, name = "Pass: nothing", graphOwner = tmp }
+        filled[p] = emptyGeo
+      end
+      filled[p] = filled[p] or filler
+    end
+    return choose(nt, pinName, filled, served)
   end
   local function wire(copy, src, served)
     -- copy: node in tmp; src[p]: the same node in pass p, for p in served
@@ -4089,12 +4211,8 @@ local function buildPasses(tmp, passes, targets, keys, fps)
         else
           local filler
           for _, p in ipairs(served) do filler = filler or opts[p] end
-          local full = {}
-          local inServed = {}
-          for _, p in ipairs(served) do inServed[p] = true end
-          for p = 1, P do full[p] = inServed[p] and opts[p] or filler end
           local pin = copy:getPinInfoIx(i)
-          local sw = switchFor(pin.type, pin.name, full)
+          local sw = switchFor(pin.type, pin.name, opts, served)
           if sw then pcall(copy.connectToIx, copy, i, sw)
           elseif filler then pcall(copy.connectToIx, copy, i, filler) end
         end
@@ -4110,20 +4228,25 @@ local function buildPasses(tmp, passes, targets, keys, fps)
   end
   local base = variants[rtKey][1]
 
-  -- 4. frame N (from 0) shows pass N+1
+  -- 4. frame N (from 0) shows pass N+1: every selector holds its value for
+  -- the whole frame
   if keys and P > 1 then
     fps = fps or 25
-    local at, val = {}, {}
-    for i = 1, P do
-      local t = (i - 1) / fps
-      at[#at + 1] = math.max(0, t - 0.49 / fps); val[#val + 1] = i
-      at[#at + 1] = t + 0.49 / fps; val[#val + 1] = i
-    end
-    local ok = pcall(index.setAnimator, index, octane.A_VALUE, at, val, 0, false)
-    if not ok then
-      local wide = {}
-      for k, v in ipairs(val) do wide[k] = { v, 0, 0 } end
-      ok = pcall(index.setAnimator, index, octane.A_VALUE, at, wide, 0, false)
+    local ok = true
+    for g, index in ipairs(indexes) do
+      local at, val = {}, {}
+      for i = 1, P do
+        local t = (i - 1) / fps
+        at[#at + 1] = math.max(0, t - 0.49 / fps); val[#val + 1] = picks[i][g]
+        at[#at + 1] = t + 0.49 / fps; val[#val + 1] = picks[i][g]
+      end
+      local okG = pcall(index.setAnimator, index, octane.A_VALUE, at, val, 0, false)
+      if not okG then
+        local wide = {}
+        for k, v in ipairs(val) do wide[k] = { v, 0, 0 } end
+        okG = pcall(index.setAnimator, index, octane.A_VALUE, at, wide, 0, false)
+      end
+      ok = ok and okG
     end
     info.keyed = ok
     info.fps = fps
@@ -4150,6 +4273,75 @@ local function buildPasses(tmp, passes, targets, keys, fps)
   return info
 end
 
+-- One ORBX for several shots: a render target per shot, each with its own
+-- animation over its own frames. A selector can't tell the shots apart, as
+-- they share the timeline, so nothing is switched: a node whose content and
+-- inputs are the same in several shots exists once, one that differs
+-- (moves differently, say) once per state, and so do the nodes above it, up
+-- to the shot's own render target. Those are small; the meshes and images
+-- below them are files the ORBX holds once.
+function SVC.buildShots(tmp, passes)
+  local info = { names = {}, targets = {}, variants = {}, shared = 0, unlinked = {} }
+  local bySig, serial, byName = {}, 0, {}      -- content and inputs -> { node, id, shots }
+  local function idOf(n) return n:getProperties().id end
+  for p, ps in ipairs(passes) do
+    info.names[p] = ps.name
+    local done = {}
+    local build
+    -- links of n (and of the value nodes its pins own) as { path of pins, variant }
+    local function links(n, path, out)
+      for i = 1, n:getPinCount() do
+        local ok, c = pcall(n.getInputNodeIx, n, i)
+        if ok and c then
+          local way = { table.unpack(path) }
+          way[#way + 1] = i
+          if c:getProperties().pinOwned then links(c, way, out)
+          else out[#out + 1] = { way, build(c) } end
+        end
+      end
+      return out
+    end
+    build = function(n)
+      local id = idOf(n)
+      if done[id] then return done[id] end
+      local list = links(n, {}, {})
+      local sig = { ownSig(n), id == idOf(ps.rt) and tostring(p) or "" }
+      for _, l in ipairs(list) do sig[#sig + 1] = table.concat(l[1], ".") .. "=" .. l[2].id end
+      local key = table.concat(sig, "|")
+      local v = bySig[key]
+      if not v then
+        serial = serial + 1
+        v = { node = tmp:copyFrom({ n })[1], id = serial, shots = {} }
+        bySig[key] = v
+        byName[n.name] = byName[n.name] or {}
+        table.insert(byName[n.name], v)
+        for _, l in ipairs(list) do
+          local at = v.node
+          for k = 1, #l[1] - 1 do at = at and at:getInputNodeIx(l[1][k]) end
+          local ok, err = pcall(function() at:connectToIx(l[1][#l[1]], l[2].node) end)
+          if not ok then info.unlinked[#info.unlinked + 1] = n.name .. ": " .. tostring(err) end
+        end
+      end
+      v.shots[#v.shots + 1] = ps.name
+      done[id] = v
+      return v
+    end
+    local target = build(ps.rt)
+    target.isTarget = true
+    target.node:updateProperties{ name = ps.name }
+    info.targets[p] = ps.name
+  end
+  for name, list in pairs(byName) do
+    if #list == 1 then info.shared = info.shared + 1
+    elseif not list[1].isTarget then
+      for _, v in ipairs(list) do v.node:updateProperties{ name = shortName(name, v.shots) } end
+      info.variants[#info.variants + 1] = name .. ": " .. #list
+    end
+  end
+  table.sort(info.variants)
+  return info
+end
+
 -- Sorts the top level of a graph into nodegraphs: Lights, Materials, Geometry.
 -- Render target, camera, film, kernel, environment and what only feeds them stay
 -- on top. Octane's group() moves the nodes and adds the linkers itself, so the
@@ -4160,7 +4352,7 @@ local function organize(graph)
   local top, cat = {}, {}            -- keyed by item id: Lua wrappers of one node differ
   for _, it in ipairs(graph:getOwnedItems()) do
     local p = it:getProperties()
-    if p.isNode and it.name ~= PASS_INDEX_NAME then top[p.id] = { item = it, p = p } end
+    if p.isNode and it.name:sub(1, #PASS_INDEX_NAME) ~= PASS_INDEX_NAME then top[p.id] = { item = it, p = p } end
   end
   local function spread(id, c)
     if cat[id] then return end
@@ -4200,6 +4392,88 @@ local function organize(graph)
     end
   end
   return made
+end
+
+-- Meshes that load a file, as the smaller file the host wrote beside it
+-- (files = { [OBJ] = FBX }, paths in the bridge folder): an ORBX stores its
+-- files as they are, and an OBJ is text. A geometry archive takes the mesh
+-- node's place: its output goes where the mesh went, its material inputs get
+-- what the mesh's material pins had. A file per frame becomes the archive's
+-- animated file. A mesh whose archive doesn't hold the same polygons and
+-- materials stays as it was.
+function SVC.compactMeshes(graph, files)
+  local info, small = { meshes = 0, kept = {} }, {}
+  for from, to in pairs(files) do small[DIR .. "/" .. from] = DIR .. "/" .. to end
+  local users = {}             -- mesh id -> { {node, pin} } it is connected to
+  local function idOf(n) return n and n:getProperties().id or 0 end
+  local function replace(owner, mesh, path, sequence)
+    local arch = octane.nodegraph.create{ type = octane.GT_GEOMETRYARCHIVE, name = mesh.name, graphOwner = owner }
+    local ok, err = pcall(function()
+      arch:setAttribute(octane.A_FILENAME, path, false)
+      arch:evaluate()
+      local shapes = arch:findNodes(octane.NT_GEO_MESH, true)
+      local out = arch:findNodes(octane.NT_OUT_GEOMETRY, false)[1]
+      if #shapes ~= 1 or not out then error("the archive holds " .. #shapes .. " meshes") end
+      local shape = shapes[1]
+      for _, a in ipairs({ "vertices", "verticesPerPoly" }) do
+        if #shape:getAttribute(a) ~= #mesh:getAttribute(a) then error("other " .. a) end
+      end
+      local inputs = {}
+      for _, lk in ipairs(arch:getInputNodes()) do inputs[lk.name] = lk end
+      local links = {}
+      for i = 1, mesh:getPinCount() do
+        local src = mesh:getConnectedNodeIx(i)   -- in a group: the linker
+        local name = mesh:getPinInfoIx(i).name
+        if src and not src:getProperties().pinOwned then
+          if not inputs[name] then error("no material pin " .. name) end
+          links[#links + 1] = { inputs[name], src }
+        end
+      end
+      -- the shape as it is, without the archive's own transforms
+      out:connectTo("input", shape)
+      for _, l in ipairs(links) do l[1]:connectTo("input", l[2]) end
+      if sequence then arch:setAnimator(octane.A_FILENAME, sequence.times, sequence.files, 0, false) end
+      for _, u in ipairs(users[idOf(mesh)] or {}) do u[1]:connectToIx(u[2], out) end
+      mesh:destroy()
+    end)
+    if ok then info.meshes = info.meshes + 1
+    else
+      info.kept[#info.kept + 1] = mesh.name .. ": " .. tostring(err)
+      pcall(arch.destroy, arch)
+    end
+  end
+  local found = {}
+  local function walk(g)
+    for _, it in ipairs(g:getOwnedItems()) do
+      local p = it:getProperties()
+      if p.isGraph then walk(it)
+      else
+        if p.type == octane.NT_GEO_MESH then
+          local number = it.name:match("%(animmesh (%d+)%)") or it.name:match("animmesh %S+ (%d+)")
+          local frames = number and SVC.sequences[tonumber(number)]
+          if frames then
+            local all = {}
+            for _, f in ipairs(frames.files) do all[#all + 1] = small[f] end
+            if #all == #frames.files then found[#found + 1] = { g, it, all[1], { times = frames.times, files = all } } end
+          elseif not it.name:find("animmesh", 1, true) then
+            local path = small[it:getAttribute(octane.A_FILENAME) or ""]
+            if path then found[#found + 1] = { g, it, path } end
+          end
+        end
+        for i = 1, it:getPinCount() do
+          local c = it:getConnectedNodeIx(i)
+          if c and c:getProperties().type == octane.NT_GEO_MESH then
+            local id = idOf(c)
+            users[id] = users[id] or {}
+            table.insert(users[id], { it, i })
+          end
+        end
+      end
+    end
+  end
+  walk(graph)
+  for _, f in ipairs(found) do replace(f[1], f[2], f[3], f[4]) end
+  return info
 end
 
 -- Opens the written package again, as a render farm would, and checks it: a
@@ -4251,20 +4525,40 @@ function OPS.export(op)
     else logError("animation file unreadable: " .. tostring(op.animation)) end
   end
   local passes = op.passes and #S.passes >= 1 and S.passes or nil
-  if passes then
+  if passes and op.shots then
+    local failed = {}
+    for _, p in ipairs(passes) do
+      local a = p.animation and octane.json.decode(readFile(DIR .. "/" .. p.animation) or "")
+      if a then
+        local r = {}
+        applyAnimation(p.graph, a, r)
+        for _, what in ipairs((r.animation or {}).failed or {}) do failed[#failed + 1] = p.name .. ": " .. what end
+      end
+    end
+    report.shots = SVC.buildShots(tmp, passes)
+    report.shots.failed = failed
+    OPS.passclear()
+  elseif passes then
     -- animation onto every pass state, then the switches over them
     if anim then for _, p in ipairs(passes) do applyAnimation(p.graph, anim, report) end end
-    report.passes = buildPasses(tmp, passes, op.passTargets ~= false, op.passKeys and not anim, op.fps)
+    report.passes = buildPasses(tmp, passes, op.passTargets ~= false, op.passKeys and not anim, op.fps,
+                                op.passGroups, op.passPicks)
     OPS.passclear()
     -- beside the ORBX: which frame / render target is which pass
-    local lines = { "# " .. op.path, "# fps " .. tostring(op.fps or ""), "# frame\trender target\tpass" }
+    local own = #report.passes.targets > 0
+    local lines = { "# " .. op.path, "# fps " .. tostring(op.fps or ""),
+                    own and "# frame\trender target\tpass" or "# frame\tpass" }
     for i, n in ipairs(report.passes.names) do
-      lines[#lines + 1] = string.format("%d\t%s\t%s", i - 1, "Pass " .. n, n)
+      lines[#lines + 1] = own and string.format("%d\t%s\t%s", i - 1, "Pass " .. n, n)
+                          or string.format("%d\t%s", i - 1, n)
     end
     writeAtomic((op.path:gsub("%.orbx$", "")) .. "_passes.txt", table.concat(lines, "\n") .. "\n")
   else
     tmp:copyItemTree(rt)
     if anim then applyAnimation(tmp, anim, report) end
+  end
+  if op.fps then
+    pcall(function() octane.project.getProjectSettings():setAttribute(octane.A_FRAMES_PER_SECOND, op.fps) end)
   end
   if op.optimize ~= false then dedupeFiles(tmp, report) end
   -- the live G-buffer AOVs are a tool for Modo, not part of the farm scene
@@ -4286,6 +4580,8 @@ function OPS.export(op)
     end
   end
   if op.organize ~= false then report.groups = organize(tmp) end
+  if op.compact then report.compact = SVC.compactMeshes(tmp, op.compact) end
+  SVC.sequences, SVC.sequenceNumbers = {}, {}
   pcall(octane.nodegraph.unfold, tmp, false)
   local placements = tmp:findNodes(octane.NT_GEO_PLACEMENT, true)
   report.placements = #placements
@@ -5285,7 +5581,10 @@ function OPS.saveimage(op)
     op.at = now()
     S.pendingSave = op
   else
-    doSave(op)
+    -- 0.8.51: "now" with the id of a save that waits replaces it (a render
+    -- finished early), "never" only takes it back (one cancelled)
+    if S.pendingSave and S.pendingSave.id == op.id then S.pendingSave = nil end
+    if op.when ~= "never" then doSave(op) end
   end
 end
 
@@ -5435,20 +5734,36 @@ function SVC.saveFrameBmp(st, path)
     S.blackTries = (S.blackTries or 0) + 1
     return "black"
   end
+  local data = ffi.string(p, raw.length)
+  local okShared, shared = pcall(SVC.writeShared, data, w, h, OUT .. "/frame.shm")
+  if okShared and shared and SVC.skipBmp(st) then
+    S.blackTries = 0
+    return true
+  end
   local head = string.pack("<c2I4I2I2I4", "BM", 122 + raw.length, 0, 0, 122)
     .. string.pack("<I4i4i4I2I2I4I4i4i4I4I4", 108, w, h, 1, 32, 3, raw.length, 2835, 2835, 0, 0)
     .. string.pack("<I4I4I4I4I4", 0xFF, 0xFF00, 0xFF0000, 0xFF000000, 0x73524742)
     .. string.rep("\0", 48)
-  local data = ffi.string(p, raw.length)
-  pcall(SVC.writeShared, data, w, h, OUT .. "/frame.shm")
   local tmp = path .. ".tmp"
   local f = io.open(tmp, "wb")
   if not f then return nil end
   f:write(head, data)
   f:close()
   if not replaceFile(tmp, path) then return nil end
+  S.bmpAt = now()
   S.blackTries = 0
   return true
+end
+
+-- Whether this frame needs no BMP: the kit's view shows the shared frame it
+-- just went into. The BMP stays as what the view falls back to and what the
+-- white balance pick reads, so one is written once the picture has rested
+-- for a second, every 5 s after that, and for the finished render.
+function SVC.skipBmp(st)
+  if not S.sharedView or not S.bmpAt then return false end
+  if (st.beautySamplesPerPixel or 0) >= (st.beautyMaxSamplesPerPixel or math.huge) then return false end
+  local t, moved = now(), S.restartAt or 0
+  return t - moved < 1000 or (S.bmpAt > moved + 1000 and t - S.bmpAt < 5000)
 end
 
 -- The frame shared through memory (Operandi's kit view `shared`): out/
@@ -5479,7 +5794,10 @@ end
 -- `data`: the frame's RGBA bytes, rows bottom first, as a Lua string.
 function SVC.writeShared(data, w, h, path)
   local m = SVC.shm
-  if not m or m.capacity < #data then
+  -- someone removed the file: writing on would go where no view looks
+  local there = m and io.open(path, "rb")
+  if there then there:close() end
+  if not m or not there or m.capacity < #data then
     if m then m.file:close() end
     SVC.shm = SVC.shmOpen(path, #data)
     m = SVC.shm
@@ -5521,7 +5839,13 @@ local function saveFrame()
     S.lastSaveSpp = -1
     S.lastSave = 0
   end
+  -- New samples go out as they come while they still change the picture, but
+  -- saving takes at most about a quarter of the time (8K: 40 ms a frame). A
+  -- PNG (no buffer to read, or before / after) keeps the slower steps.
   local interval = spp < 16 and 120 or (spp < 256 and 400 or 1500)
+  if S.fastSave and spp < 256 then
+    interval = math.max(spp < 16 and 33 or 100, 3 * (S.saveMs or 0))
+  end
   if S.postDirty and not S.waitLevel then
     -- a compositing change: the same samples, composited anew; one tick for
     -- Octane to redo the output AOVs, then save at once (at most ~15 per s)
@@ -5535,6 +5859,8 @@ local function saveFrame()
   -- before / after (S.ab) still goes the PNG way: frame_b is Modo's
   local fast = not S.ab and SVC.saveFrameBmp(st, OUT .. "/frame.bmp")
   if fast == "black" then return end
+  S.fastSave = fast and true or false
+  S.saveMs = now() - t
   local tmpPath = OUT .. "/frame_tmp.png"
   if fast or octane.render.saveImage3(tmpPath, octane.imageSaveFormat.PNG_8, FRAME_COLOR) then
     -- A first sample that has not reached the image buffer yet saves as an
@@ -5556,6 +5882,10 @@ local function saveFrame()
     end
     S.frame = S.frame + 1
     S.lastSave = t
+    if S.owedAt then
+      S.firstMs = t - S.owedAt
+      S.owedAt = nil
+    end
     S.postDirty = nil
     -- before / after in the Render View: the B pass as well, in the same tick
     -- (the display is switched and put back before Octane draws again)
@@ -5607,11 +5937,33 @@ end
 -- S.compsRestart).
 POST_ONLY = { dumppin = true, comps = true, comppin = true, display = true, thumbs = true, labels = true, abview = true }
 
+-- Ops of a drag: what moves, sent again and again.
+SVC.MOVES = { camera = true, settings = true, xform = true, lights = true }
+
+-- True while the frame of the last move is still to come. The next batch
+-- then stays in the inbox: the kit sends the next move only once this one is
+-- acknowledged, so moves come as fast as Octane makes pictures of them and
+-- each gets its picture. Taking it at once restarted the render before it
+-- had anything to show, and setting a pin waited for the samples under way
+-- (up to 0.7 s, 2026-12-18). Not for longer than three times the last wait
+-- (0.25 to 1.5 s): a move that changes nothing has no frame to come.
+function SVC.frameOwed()
+  if not S.owedAt then return false end
+  local limit = math.min(1500, math.max(250, 3 * (S.firstMs or 100)))
+  if now() - S.owedAt > limit or octane.render.isPaused() or S.offline then
+    S.firstMs = math.min(500, 1.5 * (S.firstMs or 100))
+    S.owedAt = nil
+    return false
+  end
+  return true
+end
+
 local function processInbox()
   local ok, files = pcall(octane.file.listDirectory, INBOX, true, false, false, false)
   if not ok or not files or #files == 0 then return false end
   table.sort(files)
   local changed, restart = false, false
+  S.onlyMoves = true
   -- a long batch keeps the heartbeat from being written; "busy" tells Modo
   -- that the service is working, not gone
   writeAtomic(OUT .. "/busy", tostring(now()))
@@ -5623,6 +5975,7 @@ local function processInbox()
       if okD and type(batch) == "table" then
         for _, op in ipairs(batch.ops or {}) do
           local fn = OPS[op.op]
+          if not SVC.MOVES[op.op] then S.onlyMoves = false end
           if fn then
             journal("start " .. tostring(op.op) .. " " .. tostring(op.tag or op.kind or (op.items and #op.items) or ""))
             local opStart = now()
@@ -5682,8 +6035,17 @@ local function tick()
   -- instance that has been replaced stops at the next tick.
   if _G.__qkLiveBridgeInstance ~= INSTANCE then return end
   if _G.__qkLiveBridgeBusy then return end
+  local began = now()
+  if not S.owedAt and began - (S.tickAt or 0) < 20 then return end
+  S.tickAt = began
   _G.__qkLiveBridgeBusy = true
   local changed, restart = false, false
+  -- a move's frame first, then (in the same tick) the next batch
+  if SVC.frameOwed() then
+    step("render", ensureRendering)
+    if S.started then step("frame", saveFrame) end
+  end
+  local owed = S.owedAt ~= nil
   -- The start script starts the render and waits for its first sample;
   -- events (this timer) run meanwhile. Ops that rewire the render target in
   -- that moment (offline after a restart, with Modo's batches already in
@@ -5698,7 +6060,7 @@ local function tick()
       journal(string.format("render ready after %.0f ms", now() - (S.initAt or 0)))
     end
   end
-  if S.renderReady then step("inbox", function() changed, restart = processInbox() end) end
+  if S.renderReady and not owed then step("inbox", function() changed, restart = processInbox() end) end
   if changed then
     step("names", function()
       local t0 = now()
@@ -5727,20 +6089,23 @@ local function tick()
           S.seenAt = nil
         end
         S.restartAt = now()
+        S.owedAt = S.onlyMoves and S.started and S.restartAt or nil
       end)
     else
       S.postDirty = S.postDirty or now()
     end
   end
-  step("render", ensureRendering)
-  if changed then step("status", writeStatus) end
-  if S.started then step("frame", saveFrame) end
-  if not changed then step("gbuffer", saveGbuffer) end
-  if not changed and not S.postDirty then step("thumbs", thumbStep) end
-  step("align", alignLater)
-  S.batchJustIn = changed
-  step("save", pendingSave)
-  if not changed then step("layout", tidy) end
+  if not owed then
+    step("render", ensureRendering)
+    if changed then step("status", writeStatus) end
+    if S.started then step("frame", saveFrame) end
+    if not changed then step("gbuffer", saveGbuffer) end
+    if not changed and not S.postDirty then step("thumbs", thumbStep) end
+    step("align", alignLater)
+    S.batchJustIn = changed
+    step("save", pendingSave)
+    if not changed then step("layout", tidy) end
+  end
   local t = now()
   if t - (S.lastBeat or 0) > 1000 then
     S.lastBeat = t

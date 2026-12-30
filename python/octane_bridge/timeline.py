@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Animation for Octane: the scene sampled at several times, written as the
 animation file the service's `animate` and `export` ops read (the format in
 OperandiLiveBridge_service.lua, "animation"):

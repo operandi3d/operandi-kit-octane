@@ -40,7 +40,7 @@ and send the newest state afterwards.
 | `nodepins` | `node` (`Kernel`, `Environment`, `Imager`, `Postproc`), `pins` {name: value}, a name `a\|b` for the first the node has; with `nt` (an Octane node type name) and `rtPin` the node is made and wired to the render target (service 0.8.16); with `owner` and `ownerPin` instead, to that pin of another bridge node, as `Denoiser` and `Upsampler` into the imager (0.8.34) | pins of the settings pages (pages.py); pins the node lacks are skipped |
 | `camera` | `pos`, `target`, `up` (world, metres), `fov` (horizontal, degrees), `orthographic`, `lensShift` [x, y] (fraction of the film), `aperture` (radius, cm; 0 = no depth of field), `focalDepth`, `autofocus` | thin lens camera |
 | `material` | `tag`, `kind: "universal"`, `albedo` [r, g, b], `roughness`, `metallic`, `specular`, `opacity`, `albedoTex`, `roughnessTex`, `bumpTex`, `normalTex` (absolute image paths), `albedoOsl`, `roughnessOsl` (OSL texture shader code, before the image; service 0.8.12) | Universal material, wired to every mesh pin named `tag` |
-| `nodecatalog` | `gen` | writes `out/node_catalog.json`: `{gen, service, octane, nodes: [{nt, name, output, linker, pins: [{name, label, description, type, node, group, dims, default}]}], failed}`, every node type this Octane makes with its output pin type and input pins, read from Octane itself (service 0.8.47; node_catalog.py) |
+| `nodecatalog` | `gen` | writes `out/node_catalog.json`: `{gen, service, octane, nodes: [{nt, name, output, linker, pins: [{name, label, description, type, node, group, dims, default, info}]}], failed, constants}`, every node type this Octane makes with its output pin type and input pins, read from Octane itself (service 0.8.47; 0.8.48 adds `constants`, Octane's other number constants, and `info` on enum pins; node_catalog.py) |
 | `environment` | `kind: "texture"`, `file`, `power`; `kind: "color"`, `color` [r, g, b], `power` (service 0.8.11), `osl` (a gradient as OSL texture code, the colour if it doesn't compile; 0.8.15); or `kind: "daylight"`, `sundir`, `power`, `turbidity`, `sunSize`, `groundColor` (0.8.15) | environment |
 | `lights` | `items`: [{`id`, `kind`, `matrix`, `emission` {`power`, `castShadows`}, `color`, `layer`, and per kind `size`, `radius`, `length`, `sundir`, `spot`, `cone`, `ies`, `pins`}] | the **full** list of lights; lights not listed are removed. Kinds the kit sends: `QUAD`, `DISK`, `SPHERE`, `TUBE` (analytic), `DIRLIGHT`, `VOLSPOT`, `PORTAL` |
 | `objects` | `items`: [{`id`, `key`, `file`, `matrix`, `subd`, `layer`, `vis`}] | the **full** list of placed objects; objects not listed are removed; an item with `vis` (shown or not) sits behind a visibility switch, for visibility that is animated. `file` is relative to the bridge folder, `key` names the mesh node (same key, one node), `matrix` is 3x4 column-vector (translation in column 4) |
@@ -57,10 +57,12 @@ and send the newest state afterwards.
 | `complayertypes` | | writes `out/comp_layers.json` {`nodes` [{`nt`, `pins`}], `blends` [{`name`, `value`}]}: the output AOV layers and blend modes this Octane has (service 0.8.13) |
 | `ocio` | `view` ("Display: View"), `look`, `force` | Octane's imager OCIO view and look |
 | `lut` | `file` (empty: none), `strength` | a custom LUT on the imager |
-| `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples) | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`} |
+| `saveimage` | `path`, `fmt` (png8, png16, exr16, exr32, tiff8, tiff16, jpeg), `id`, `when: "done"` (once the frame has all its samples), `"now"` or `"never"` | saves the shown picture; writes `out/saved.json` {`id`, `path`, `ok`, `error`}. Since service 0.8.51, `now` with the `id` of a save that still waits takes its place, and `never` only drops it (Operandi's Render finished early or cancelled, render_frame.py) |
 | `render` | `action`: `pause`, `resume`, `restart` | render control |
 | `selftest` | `gen`, `expect` {`objects` [{`id`, `key`}], `lights` [id], `scatters` [{`id`, `count`}]} | checks what arrived; writes `out/selftest.json` |
-| `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX) | packs an ORBX (identical meshes and textures merged) |
+| `passclear` | | drops the kept pass states |
+| `passsnap` | `index` (from 1), `name` | keeps a copy of the scene as it is now, as one render pass of the next `export` with `passes`; `animation` (an animation file, service 0.8.53): its own animation, for `shots` |
+| `export` | `path`, `optimize`, `animation` (an animation file: an animated ORBX); `compact` {OBJ: FBX} (service 0.8.52): smaller files for meshes, both in the bridge folder; with `passes: true` the kept pass states: `passKeys` (keyed, a frame per pass), `fps`, `passTargets` (a render target per pass too), `passGroups` [{`name`, `passes` [names]}] and `passPicks` (per pass: which one of each group, from 1; both 0.8.52) | packs an ORBX (identical meshes and textures merged) and writes `out/export.json`. With passes, what they share is stored once and the rest hangs on switches, one selector per group; `<path>_passes.txt` says which frame is which pass. With `shots: true` too (0.8.53) every state is a render target of its own, named as it, with its own animation and no switches |
 
 Material pins: a mesh's materials are its OBJ `usemtl` names; tags have
 spaces replaced by `_`.
@@ -76,7 +78,7 @@ Y up, as in Operandi.
 ## Further ops
 
 The service knows more ops that the Modo kit sends (lights, scatters,
-animation, motion blur, render passes, G-buffer, offline compositing,
+animation, motion blur, G-buffer, offline compositing,
 plugin node trees). They're documented in the service script itself and
 come into this table as the Operandi side learns to send them. Ops that
 read the official Modo Octane plugin's data (`nodetrees`, `kind: "ocs"`

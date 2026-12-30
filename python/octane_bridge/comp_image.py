@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Image layers that move (Leo, 2026-12-15): an image file placed in the
 frame at its own pixel size, with position, scale and rotation that take
 keys, as in After Effects.

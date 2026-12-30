@@ -1,0 +1,22 @@
+Additional permission under GNU GPL version 3 section 7
+
+Copyright (c) 2026 Leonard Billeke
+
+The Octane Live Bridge kit ("this Program") is free software under the GNU
+General Public License, version 3 or (at your option) any later version
+(LICENSE), with this additional permission:
+
+If you modify this Program, or any covered work, by linking or combining it
+with OctaneRender, Octane Standalone or Octane X by OTOY, Inc. (or a modified
+version of one of them), including by running its Lua scripts inside them,
+containing parts covered by the terms of their licence, the licensors of this
+Program grant you additional permission to convey the resulting work.
+
+This permission covers only that combination. It gives you no rights in
+OTOY's software, and it doesn't change your duty to provide the source code
+of this Program, and of your changes to it, under the GNU General Public
+License.
+
+If you change this Program, you may extend this permission to your version,
+but you don't have to. If you don't want to, delete this statement from your
+version.

@@ -1,5 +1,6 @@
--- SPDX-License-Identifier: MIT
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (c) 2026 Leonard Billeke
+-- Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 --
 -- Operandi Batch: a second Octane, without a window, that renders the jobs
 -- the kit queued while the first Octane stays live (Leo, 2026-12-10).
@@ -89,6 +90,24 @@ local function renderTarget()
   return found and found[1] or nil
 end
 
+-- The samples per pixel of a job, set in the scene's kernels: render.start
+-- renders to the kernel's own number whatever maxSamples says (Octane 2027.1).
+-- A kernel behind a switch (a render pass of its own) is one of several.
+local function setSamples(rt, samples)
+  local seen = {}
+  local function visit(node)
+    local id = node and node:getProperties().id
+    if not id or seen[id] then return end
+    seen[id] = true
+    for i = 1, node:getPinCount() do
+      local pin = node:getPinInfoIx(i)
+      if pin.name == "maxsamples" then pcall(node.setPinValueIx, node, i, samples)
+      elseif pin.type == octane.PT_KERNEL then visit(node:getInputNodeIx(i)) end
+    end
+  end
+  pcall(function() visit(rt:getInputNode(octane.P_KERNEL)) end)
+end
+
 -- Renders job `id`; returns its final state.
 local function run(id, job)
   local stopFile = jobDir(id) .. "/stop"
@@ -102,6 +121,7 @@ local function run(id, job)
   end
   local rt = renderTarget()
   if not rt then return { state = "failed", frame = 0, frames = count, message = "the scene has no render target" } end
+  if job.samples and job.samples > 0 then setSamples(rt, job.samples) end
   local fmt = octane.imageSaveFormat[SAVE[job.fmt or "png8"] or "PNG_8"]
   local stopped = false
   local lastLook = 0
@@ -127,7 +147,7 @@ local function run(id, job)
       return { state = "failed", frame = i - 1, frames = count, message = "render: " .. tostring(err) }
     end
     local path = framePath(job.output, frames[i] or (i - 1))
-    local okS, saved = pcall(octane.render.saveImage3, path, fmt, COLOR, false)
+    local okS, saved = pcall(octane.render.saveImage3, path, fmt, COLOR, octane.premultipliedAlphaType.NONE)
     if not okS or saved == false then
       return { state = "failed", frame = i - 1, frames = count, message = "can't save " .. path }
     end

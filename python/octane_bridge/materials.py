@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Octane materials in Operandi's Shader Tree (kit API 3 `[[material]]`).
 
 Each Octane material type is a kit material kind: a Material layer in the
@@ -29,10 +30,15 @@ other kit layers in the same Material Group (fields with a `port`). A
 material with wired pins is sent to Octane as a node tree built from those
 wires (`material_op`, the snapshot's `links`).
 
+Beyond the few written here, the node kinds come from Octane's own node list
+(node_kinds.py, octane_textures.json).
+
 `KINDS` and `NODE_KINDS` are the one place the kinds are described:
 kit.toml's `[[material]]` tables are made from them (`python3 -m
 octane_bridge.materials` in python/, checked by a test).
 """
+
+from . import node_kinds
 
 KIT = "octane_bridge"
 
@@ -242,6 +248,11 @@ NODE_KINDS = {
         "fields": [_pin("texture", "Texture", "color", [0.0, 0.0, 0.0])],
     },
 }
+for _spec in NODE_KINDS.values():
+    _spec["fields"] = node_kinds.hand_made(_spec["fields"])
+NODE_KINDS["imageTexture"]["fields"] += node_kinds.image_fields(TEXTURE)
+# Noise, patterns, colour, maths ...: made from Octane's own node list.
+NODE_KINDS.update(node_kinds.load(TEXTURE))
 
 
 def _name_of(layer):
@@ -262,20 +273,6 @@ def node_kind_of(layer):
     return name if name in NODE_KINDS else None
 
 
-def _node_values(spec, values):
-    out = {}
-    for f in spec["fields"]:
-        v = values.get(f["key"], f["default"])
-        if f["kind"] == "text":
-            if v:
-                out[f["key"]] = str(v)
-        elif f["kind"] == "color":
-            out[f["key"]] = _rgb({"color": v}, f["default"])
-        else:
-            out[f["key"]] = _value(f, v)
-    return out
-
-
 def node_tree(layer_id, layers, _seen=()):
     """The format-1 tree of kit node layer `layer_id` and the nodes wired
     into it (`layers`: the snapshot's kit_layers), or None when it isn't
@@ -285,14 +282,42 @@ def node_tree(layer_id, layers, _seen=()):
     if name is None or not layer.get("enabled", True) or str(layer_id) in _seen:
         return None
     spec = NODE_KINDS[name]
+    values, links = node_kinds.tree_values(spec, dict(layer.get("values") or {}))
     tree = {"cm": spec["nt"], "nt": spec["nt"], "label": layer.get("name") or spec["label"],
-            "values": _node_values(spec, dict(layer.get("values") or {})), "links": {}}
-    for pin, src in sorted((layer.get("links") or {}).items()):
+            "values": values, "links": links}
+    pins = {f["key"]: f["pin"] for f in spec["fields"]}
+    for key, src in sorted((layer.get("links") or {}).items()):
+        pin = pins.get(key, key)
         sub = node_tree(src, layers, _seen + (str(layer_id),))
         if sub is not None:
             tree["values"].pop(pin, None)
             tree["links"][pin] = sub
     return tree
+
+
+# Octane's info channel "Diffuse Filter": a surface's own colour, without
+# light, shading, noise or tone mapping (pages.CHOICES["infoType"]).
+SOLO_CHANNEL = 20
+
+
+def reaches(layer_id, node_id, layers, _seen=()):
+    """Whether node `node_id` is wired into layer `layer_id`, directly or
+    through other nodes."""
+    if str(layer_id) == str(node_id):
+        return True
+    if str(layer_id) in _seen:
+        return False
+    links = (layers.get(str(layer_id)) or {}).get("links") or {}
+    return any(reaches(src, node_id, layers, _seen + (str(layer_id),)) for src in links.values())
+
+
+def solo_op(tag, tree):
+    """The material op of Solo Node: `tag` shows only the texture `tree`."""
+    from . import ops, plugin
+    top = {"cm": "NT_MAT_DIFFUSE", "nt": "NT_MAT_DIFFUSE", "label": "Solo Node",
+           "values": {}, "links": {KINDS["diffuse"]["pin"]: tree}}
+    return {"op": "material", "tag": ops.pin_name(tag), "kind": "tree", "tree": top,
+            "sig": plugin._sig(top)}
 
 
 def _wired_tree(name, spec, op, layer, layers):
@@ -426,8 +451,10 @@ def manifest_tables():
                       "  kind = %s" % _toml_value(f["kind"])]
             if f["kind"] == "choice":
                 lines.append("  choices = %s" % _toml_value([c[0] for c in f["choices"]]))
+            if f.get("max"):
+                lines.append("  max = %d" % f["max"])
             lines.append("  default = %s" % _toml_value(f["default"]))
-            if f["hint"]:
+            if f.get("hint"):
                 lines.append("  hint = %s" % _toml_value(f["hint"]))
             if f["port"]:
                 lines.append("  port = %s" % _toml_value(f["port"]))
@@ -436,7 +463,8 @@ def manifest_tables():
         first = True
         for name, spec in kinds.items():
             lines += ["[[menu]]", "path = %s" % _toml_value(
-                "Octane/%s/%s" % (menu, spec["label"][len("Octane "):]))]
+                "/".join(filter(None, ("Octane", menu, spec.get("group"),
+                                       spec["label"][len("Octane "):]))))]
             if first:
                 lines.append("separator_before = true")
                 first = False

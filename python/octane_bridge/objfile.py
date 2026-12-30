@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Meshes as content-named OBJ files, the way the Octane service loads them.
 
 From qkLiveBridge's meshes.py, rewritten for plain arrays instead of Modo's

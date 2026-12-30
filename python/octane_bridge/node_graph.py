@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Octane node graphs, format 2: what an "Octane Node Tree" layer stores.
 
 Format 1 (still read) is the nested tree the plug-in converter writes and

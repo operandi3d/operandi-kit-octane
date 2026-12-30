@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """Masks and track mattes of compositor layers, as After Effects has them.
 
 A layer's masks cut it out: Cryptomatte (objects or materials picked by

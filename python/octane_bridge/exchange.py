@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """The folder shared with the Octane service (see PROTOCOL.md).
 
 Command batches go into inbox/, meshes into meshes/; the service writes
@@ -77,21 +78,51 @@ class Exchange:
         for d in (self.root, self.inbox, self.meshes, self.out):
             os.makedirs(d, exist_ok=True)
         # above anything an earlier session may have written
+        self.camera_gen = None
         self.gen = int(time.time() * 1000) % 10**11
         self.sent_at = 0.0
+        self.held = None        # what waits while a render has Octane (hold)
 
     @property
     def frame_path(self):
         return newest_frame(self.out)
 
-    def send(self, ops):
+    def hold(self):
+        """From now on only send(held=False) goes out: Operandi's Render
+        has Octane (render_frame.py). The rest waits for release()."""
+        if self.held is None:
+            self.held = []
+
+    def release(self, first=()):
+        """`first` and what waited go out, in their order."""
+        ops, self.held = list(first) + (self.held or []), None
+        return self.send(ops)
+
+    def send(self, ops, held=True):
         if not ops:
             return None
+        if held and self.held is not None:
+            self.held += ops
+            return self.gen
         self.gen += 1
         write_atomic(os.path.join(self.inbox, "%012d.json" % self.gen),
                      json.dumps({"gen": self.gen, "ops": ops}, separators=(",", ":")))
         self.sent_at = time.time()
+        # the last batch, when it was nothing but a camera (Live.follow_camera)
+        self.camera_gen = self.gen if all(op.get("op") == "camera" for op in ops) else None
         return self.gen
+
+    def waiting(self, gen):
+        """Whether batch `gen` still lies in the inbox."""
+        return os.path.exists(os.path.join(self.inbox, "%012d.json" % gen))
+
+    def withdraw(self, gen):
+        """Takes batch `gen` back out of the inbox. The service may be
+        reading it just now: it then runs all the same, before any later one."""
+        try:
+            os.remove(os.path.join(self.inbox, "%012d.json" % gen))
+        except OSError:
+            pass
 
     def status(self):
         try:

@@ -1,5 +1,6 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 """What each compositor layer can be set to: the Octane pins of the
 output AOV layer nodes with their labels, defaults and ranges, and the
 render AOVs a pass layer can read. Taken from qkLiveBridge's comp schema

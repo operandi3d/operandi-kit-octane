@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 Leonard Billeke
+# Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 # Packs the kit into an .opkit for Operandi: double-click it, drop it on
 # Operandi's window or use System > Install Kit... (scripts:
 # `operandi.kit.install path:<opkit>`).
@@ -19,5 +22,5 @@ ZIP="$OUT/$ID-$VERSION.opkit"
 rm -f "$ZIP"
 cd "$KIT"
 zip -q -r -X "$ZIP" . -x '.*' -x '*/.*' -x 'dist/*' -x '*/__pycache__/*' \
-    -x '*.pyc' -x '*.tmp' -x 'package.sh' -x 'python/tests/*'
+    -x '*.pyc' -x '*.tmp' -x '*.whl' -x 'package.sh' -x 'python/tests/*'
 echo "Packed $ZIP"

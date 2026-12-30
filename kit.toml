@@ -1,9 +1,9 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.5.3"
+version = "0.8.2"
 api_version = 3
-licence = "MIT"
+licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
 description = "Renders the Operandi scene live in Octane Standalone through Octane's own script service (see README.md)."
 homepage = "https://github.com/operandi3d/operandi-kit-octane"
@@ -39,6 +39,18 @@ name = "export"
 label = "Export ORBX"
 description = "Packs the scene in Octane as an ORBX file at path; animation:true samples the scene's time range into it."
 args = ["path", "optimize", "animation"]
+
+[[python.command]]
+name = "exportPasses"
+label = "Export Passes as ORBX"
+description = "Packs the scene's render passes into one ORBX at path, a frame per pass, for a farm that renders animations: what the passes share is stored once, the rest hangs on Octane switches. groups: pass groups, comma separated (the pass table's current one when left out; several give every combination). passes: only these. targets:true adds a render target per pass."
+args = ["path", "groups", "passes", "targets", "optimize"]
+
+[[python.command]]
+name = "exportShots"
+label = "Export Shots as ORBX"
+description = "Packs shots of the shot list into one ORBX at path, a render target per shot with the shot's camera, frames, passes and actions; what several shots share is stored once. shots: codes, comma separated (the ones ticked in Render > Shots when left out). A shot with several passes in a group gives a render target per combination."
+args = ["path", "shots", "optimize"]
 
 [[python.command]]
 name = "realtime"
@@ -81,6 +93,12 @@ name = "clay"
 label = "Clay Mode"
 description = "Octane's clay mode: value:normal, clay (grey) or color (coloured clay)."
 args = ["value"]
+
+[[python.command]]
+name = "solo"
+label = "Solo Node"
+description = "The render view shows only the Octane texture node selected in the Schematic, on its material and without light; the scene stays as it is. action:toggle (with another node selected: that one instead), on or off."
+args = ["action"]
 
 [[python.command]]
 name = "pick"
@@ -164,6 +182,30 @@ description = "Octane's kernel: type (or value) pathtracing, directlighting, pho
 args = ["type", "samples", "value"]
 
 [[python.command]]
+name = "snapshot"
+label = "Keep Snapshot"
+description = "Keeps Octane's picture as it is now (a PNG in Documents/Octane Renders/Snapshots) to compare later renders with; name: else the panel's Name, else Snapshot 1, 2 ..."
+args = ["name"]
+
+[[python.command]]
+name = "compare"
+label = "Compare"
+description = "Lays a snapshot over Octane's picture up to a line: on:true, false or toggle; value:<snapshot> chooses it (Newest: the last one kept) and turns it on."
+args = ["on", "value"]
+
+[[python.command]]
+name = "compareLine"
+label = "Compare Line"
+description = "Moves the line between snapshot and render to x y (0..1 from the picture's top left)."
+args = ["x", "y"]
+
+[[python.command]]
+name = "deleteSnapshot"
+label = "Delete Snapshot"
+description = "Deletes the snapshot chosen in the render view's Compare With list, or name."
+args = ["name"]
+
+[[python.command]]
 name = "saveImage"
 label = "Save Image"
 description = "Saves Octane's picture: path (png, exr, tif or jpg; the panel's Image File when left out), when:now or done (once the frame has all its samples), fmt: png8, png16, exr16, exr32, tiff8, tiff16, jpeg."
@@ -239,6 +281,23 @@ label = "Octane Settings"
 description = "Octane's own settings by page: kernel (depths, GI clamp, adaptive sampling, path tracing, direct lighting, PMC, photon tracing, info channels, deep image, performance), imager (exposure, tone mapping, denoiser, upsampler, post processing), passes (which render passes Octane renders, render layer, cryptomatte, info passes), environment (importance sampling, cast photons, daylight). action:open shows the page's panel, apply sends the panel's values and keeps them with the scene, reset goes back to Octane's defaults."
 args = ["page", "action", "maxSamples", "diffuseDepth", "glossyDepth", "scatterDepth", "giClamp", "rayEpsilon", "filterSize", "aoDistance", "alphaShadows", "alphaChannel", "keepEnvironment", "adaptive", "noiseThreshold", "minAdaptive", "adaptiveGroup", "adaptiveExposure", "pathTermPower", "coherentRatio", "staticNoise", "causticBlur", "irradiance", "nestedDielectrics", "maxOverlapping", "whiteLight", "giMode", "specularDepthDl", "explorationStrength", "directImportance", "maxRejects", "parallelism", "photonDepth", "gatherRadius", "photonCount", "gatherSamples", "photonExploration", "infoType", "samplingMode", "zDepthMax", "uvMax", "maxSpeed", "aiLightUpdate", "lightIdAction", "lightSampler", "lightRays", "neuralCache", "lodBias", "deepEnable", "deepPasses", "depthSamples", "depthTolerance", "parallelSamples", "tileSamples", "minimizeTraffic", "maxSubd", "workChunk", "accurateColor", "aoAlphaShadows", "opacityThreshold", "uvSet", "bump", "backfaces", "lightIds", "lightLinkInvert", "nrcTraining", "nrcSamples", "toonAmbient", "exposure", "hotpixel", "vignetting", "saturation", "partialAlpha", "dithering", "minDisplay", "aces", "highlights", "clipToWhite", "neutral", "gamma", "order", "maxTonemapInterval", "denoise", "denoiserType", "denoiserQuality", "denoiseVolume", "denoisePrefilter", "denoiseOnce", "minDenoiser", "maxDenoiserInterval", "denoiserBlend", "upsampler", "upsamplePercent", "post", "cutoff", "bloom", "glare", "glareRays", "glareAngle", "glareBlur", "spectralIntensity", "spectralShift", "scaleWithFilm", "chromatic", "lensFlare", "lensFlareExtent", "layerOn", "layerId", "layerInvert", "layerMode", "cryptoBins", "infoMaxSamples", "passDiffuse", "passDiffuseDirect", "passDiffuseIndirect", "passDiffuseFilter", "passReflection", "passReflectionDirect", "passReflectionIndirect", "passReflectionFilter", "passRefraction", "passRefractionFilter", "passTransmission", "passTransmissionFilter", "passEmitters", "passEnvironment", "passSSS", "passVolume", "passVolumeEmission", "passVolumeMask", "passShadow", "passIrradiance", "passLightDirection", "passNoise", "passPostProcessing", "passSunLight", "passAmbientLight", "passLight1", "passLight2", "passLight3", "passLight4", "passLight5", "passLight6", "passLight7", "passLight8", "passZDepth", "passGeometricNormal", "passShadingNormal", "passVertexNormal", "passTangentNormal", "passPosition", "passUvCoordinates", "passMotionVector", "passMaterialId", "passObjectId", "passLightPassId", "passRenderLayerId", "passRenderLayerMask", "passWireframe", "passAmbientOcclusion", "passOpacity", "passRoughness", "passIor", "passMetalness", "passBakingGroupId", "passObjectLayerColor", "passCryptomatteMaterialNodeName", "passCryptomatteObjectNodeName", "passCryptomatteInstance", "passLayerShadows", "passLayerBlackShadows", "passLayerReflections", "importance", "castPhotons", "mediumRadius", "skyModel", "turbidity", "skyPower", "sunIntensity", "sunSize", "northOffset"]
 
+[[python.command]]
+name = "useRenderer"
+label = "Render with Octane"
+description = "Makes Octane the scene's renderer: Render (F9) and Render Range go through it, and the Render item shows its settings. Values an older version of the kit kept with the scene move there."
+
+[[python.command]]
+name = "drawLive"
+label = "Draw Live"
+description = "Octane's picture in the Preview window or a 3D view (Operandi runs it)."
+args = ["session"]
+
+[[python.command]]
+name = "renderFrame"
+label = "Render Frame"
+description = "Renders the frame Operandi asks for in Octane (Render and Render Range run it)."
+args = ["job"]
+
 # -- UI (kit API 2, KIT-4): a Kits menu and a panel ------------------------
 
 # The compositor's keys (comp_time.py): user channels on this item, so
@@ -255,6 +314,14 @@ command = "octane_bridge.launch"
 [[menu]]
 path = "Octane/Start Octane With Window"
 command = "octane_bridge.launch headless:false"
+
+[[menu]]
+path = "Octane/Render with Octane"
+command = "octane_bridge.useRenderer"
+
+[[menu]]
+path = "Octane/Settings on the Render Item"
+command = "operandi.render.showItem tab:Kernel"
 
 [[menu]]
 path = "Octane/Quit Octane (Without Window)"
@@ -319,13 +386,25 @@ command = "octane_bridge.stopRender"
 separator_before = true
 
 [[menu]]
+path = "Octane/Solo Node"
+command = "octane_bridge.solo action:toggle"
+
+[[menu]]
 path = "Octane/Status"
 command = "octane_bridge.status"
+
+[[menu]]
+path = "Octane/Read Node Types"
+command = "octane_bridge.nodeCatalog"
 
 [[menu]]
 path = "Octane/Render View"
 command = "operandi.panel.kind kind:{Kit View octane_bridge.render}"
 separator_before = true
+
+[[menu]]
+path = "Octane/Compare Renders"
+command = "octane_bridge.panel name:compare"
 
 [[menu]]
 path = "Octane/Octane Panel"
@@ -2739,6 +2818,49 @@ section = "Timeline"
 # comps as tabs, layers with mode, opacity and track matte, effects and
 # masks under them, a bar and keys per layer in the scene's time range.
 # Needs Operandi's stack views.
+[[panel]]
+id = "compare"
+label = "Octane Compare"
+status = "No snapshots yet: Keep Snapshot keeps Octane's picture."
+
+# read on every tick, so the line follows while it is dragged
+[[panel.field]]
+key = "position"
+label = "Position"
+kind = "percent"
+default = 50.0
+
+[[panel.field]]
+key = "direction"
+label = "Direction"
+kind = "choice"
+choices = ["Left / Right", "Top / Bottom"]
+default = 0
+
+[[panel.button]]
+label = "Compare"
+command = "octane_bridge.compare on:toggle"
+icon = "icons/compare.svg"
+
+[[panel.field]]
+key = "name"
+label = "Name (empty: Snapshot 1, 2 ...)"
+kind = "text"
+default = ""
+section = "Snapshots"
+
+[[panel.button]]
+label = "Keep Snapshot"
+command = "octane_bridge.snapshot"
+icon = "icons/snapshot.svg"
+section = "Snapshots"
+
+[[panel.button]]
+label = "Delete Chosen Snapshot"
+command = "octane_bridge.deleteSnapshot name:{}"
+icon = "icons/delete.svg"
+section = "Snapshots"
+
 [[view]]
 id = "compositor"
 label = "Octane Compositor"
@@ -2754,10 +2876,17 @@ id = "render"
 label = "Octane Render"
 # the drop-downs (size, pass, kernel, clay) under the picture (Leo, 2026-12-10)
 settings_below = true
+# the 3D view's navigation drags (Alt+drag ...) work on the picture too; the
+# picture follows with Camera Follows 3D View, or in Camera view (Leo, 2026-12-29)
+navigate = true
 # ui/frame.bmp: Octane's frame while it belongs to the live scene, else black
 # with a play symbol (viewtools.write_display); a BMP, the render buffer as
 # Octane holds it, so the service doesn't spend 80 ms to 1 s on a PNG
 image = "{cache}/OctaneRender/OperandiLiveBridge/ui/frame.bmp"
+# Octane's render buffer in memory both programs map (Operandi PR 1652), shown
+# while "frameCurrent" is true; else `image`
+shared = "{cache}/OctaneRender/OperandiLiveBridge/out/frame.shm"
+shared_on = "frameCurrent"
 # the service's status.json with the kit's own state on top (viewtools.py)
 info = "{cache}/OctaneRender/OperandiLiveBridge/ui/view.json"
 info_keys = [
@@ -2816,12 +2945,23 @@ items = [["Fit 960", "-960"], ["Fit 1280", "-1280"], ["Fit 1920", "-1920"], ["25
 current = "scale"
 
 [[view.choice]]
+label = "Compare With"
+command = "octane_bridge.compare"
+file = "{cache}/OctaneRender/OperandiLiveBridge/ui/snapshots.json"
+
+[[view.choice]]
 label = "Pass"
 command = "octane_bridge.showPass"
 file = "{cache}/OctaneRender/OperandiLiveBridge/ui/passes.json"
 current = "pass"
 # a row of buttons under the picture, as in Octane Standalone (Leo, 2026-12-10)
 tabs = true
+
+[[view.button]]
+label = "Solo Node: show only the selected Octane texture node, without light"
+command = "octane_bridge.solo action:toggle"
+icon = "icons/solo.svg"
+on = "solo"
 
 [[view.button]]
 label = "Pick object: click selects the item"
@@ -2900,9 +3040,41 @@ command = "octane_bridge.export path:{~/Documents/Octane Renders/scene.orbx}"
 icon = "icons/export.svg"
 
 [[view.button]]
+label = "Export the render passes as one ORBX, a frame per pass"
+command = "octane_bridge.exportPasses path:{~/Documents/Octane Renders/passes.orbx}"
+icon = "icons/export_passes.svg"
+
+[[view.button]]
+label = "Export the ticked shots as one ORBX, a render target per shot"
+command = "octane_bridge.exportShots path:{~/Documents/Octane Renders/shots.orbx}"
+icon = "icons/export_shots.svg"
+
+[[view.button]]
 label = "Save image (once the frame has all its samples)"
 command = "octane_bridge.saveImage when:done"
 icon = "icons/camera.svg"
+
+[[view.button]]
+label = "Keep Snapshot: keep this picture to compare later renders with"
+command = "octane_bridge.snapshot"
+icon = "icons/snapshot.svg"
+
+[[view.button]]
+label = "Compare: the snapshot over Octane's picture, up to a line"
+command = "octane_bridge.compare on:toggle"
+icon = "icons/compare.svg"
+on = "compare"
+
+[[view.button]]
+label = "Place Compare Line: click the picture where the line should be (Esc ends)"
+command = "octane_bridge.compareLine"
+icon = "icons/compare_line.svg"
+pick = true
+
+[[view.button]]
+label = "Compare settings: a slider for the line, its direction, the snapshots"
+command = "octane_bridge.panel name:compare"
+icon = "icons/compare_settings.svg"
 
 [[view.button]]
 label = "Self test: did everything arrive in Octane?"
@@ -2918,6 +3090,1690 @@ icon = "icons/stats.svg"
 path = "Octane/Convert Plug-in Scene"
 separator_before = true
 command = "octane_bridge.convertScene apply:true"
+
+# --- Octane renderer (begin)
+# Octane as a renderer of the Render item, with its settings (made by
+# `python3 -m octane_bridge.renderer_settings` from the panels above; edit there).
+
+[[renderer]]
+name = "octane"
+label = "Octane"
+command = "renderFrame"
+live_command = "drawLive"
+snapshot = "none"
+ignores = ["samples"]
+cancel_grace_seconds = 30
+
+[[renderer.setting]]
+key = "previewSize"
+label = "Live Preview Size"
+type = "int"
+default = 4
+choices = [{ value = 0, label = "Fit 960" }, { value = 1, label = "Fit 1280" }, { value = 2, label = "Fit 1920" }, { value = 3, label = "25 %" }, { value = 4, label = "50 %" }, { value = 5, label = "100 %" }]
+hint = "The size of the live picture. Render (F9) always has the full size"
+
+[[renderer.setting]]
+key = "applyImager"
+label = "Apply Imager"
+type = "bool"
+default = true
+hint = "Render (F9) looks like the live picture, with the Imager's exposure and tone mapping. Off: the linear light as Octane renders it"
+
+[[renderer.setting]]
+key = "kernelType"
+label = "Kernel"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "Path tracing" }, { value = 1, label = "Direct lighting" }, { value = 2, label = "Photon tracing" }, { value = 3, label = "PMC" }, { value = 4, label = "Info channels" }]
+tab = "Kernel"
+section = "Kernel"
+
+[[renderer.setting]]
+key = "clayMode"
+label = "Clay Mode"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "Normal" }, { value = 1, label = "Clay: grey" }, { value = 2, label = "Clay: colour" }]
+tab = "Kernel"
+section = "Kernel"
+
+[[renderer.setting]]
+key = "maxSamples"
+label = "Max Samples"
+type = "int"
+default = 2048
+min = 1
+max = 1000000
+tab = "Kernel"
+section = "Kernel"
+
+[[renderer.setting]]
+key = "diffuseDepth"
+label = "Diffuse Depth"
+type = "int"
+default = 8
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "glossyDepth"
+label = "Specular Depth"
+type = "int"
+default = 24
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "scatterDepth"
+label = "Scatter Depth"
+type = "int"
+default = 8
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 2, 3] }
+
+[[renderer.setting]]
+key = "giClamp"
+label = "GI Clamp"
+type = "float"
+default = 1000000.0
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 2, 3] }
+
+[[renderer.setting]]
+key = "rayEpsilon"
+label = "Ray Epsilon"
+type = "float"
+default = 0.0001
+tab = "Kernel"
+section = "Kernel"
+
+[[renderer.setting]]
+key = "filterSize"
+label = "Filter Size"
+type = "float"
+default = 1.2
+tab = "Kernel"
+section = "Kernel"
+
+[[renderer.setting]]
+key = "aoDistance"
+label = "AO Distance (Direct Lighting)"
+type = "float"
+default = 3.0
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [1, 4] }
+
+[[renderer.setting]]
+key = "alphaShadows"
+label = "Alpha Shadows"
+type = "bool"
+default = true
+tab = "Kernel"
+section = "Kernel"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "alphaChannel"
+label = "Alpha Channel"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Alpha"
+
+[[renderer.setting]]
+key = "keepEnvironment"
+label = "Keep Environment"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Alpha"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "adaptive"
+label = "Adaptive Sampling"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "noiseThreshold"
+label = "Noise Threshold"
+type = "float"
+default = 0.02
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "minAdaptive"
+label = "Min Adaptive Samples"
+type = "int"
+default = 512
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "adaptiveGroup"
+label = "Pixel Grouping"
+type = "int"
+default = 1
+choices = [{ value = 0, label = "None" }, { value = 1, label = "2x2" }, { value = 2, label = "4x4" }]
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "adaptiveExposure"
+label = "Expected Exposure"
+type = "float"
+default = 0.0
+tab = "Kernel"
+section = "Adaptive Sampling"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "pathTermPower"
+label = "Path Termination Power"
+type = "float"
+default = 0.3
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "coherentRatio"
+label = "Coherent Ratio"
+type = "float"
+default = 0.0
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "staticNoise"
+label = "Static Noise"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
+
+[[renderer.setting]]
+key = "causticBlur"
+label = "Caustic Blur"
+type = "float"
+default = 0.01
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 2, 3] }
+
+[[renderer.setting]]
+key = "irradiance"
+label = "Irradiance Mode"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "nestedDielectrics"
+label = "Nested Dielectrics"
+type = "bool"
+default = true
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "maxOverlapping"
+label = "Max Overlapping Volumes"
+type = "int"
+default = 4
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Path Tracing"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "whiteLight"
+label = "White Light Spectrum"
+type = "int"
+default = 1
+choices = [{ value = 0, label = "Legacy (flat)" }, { value = 1, label = "D65" }]
+tab = "Kernel"
+section = "Path Tracing"
+
+[[renderer.setting]]
+key = "giMode"
+label = "GI Mode"
+type = "int"
+default = 1
+choices = [{ value = 0, label = "None" }, { value = 1, label = "Ambient Occlusion" }, { value = 2, label = "Diffuse" }]
+tab = "Kernel"
+section = "Direct Lighting"
+enabled_by = { key = "kernelType", is = [1] }
+
+[[renderer.setting]]
+key = "specularDepthDl"
+label = "Specular Depth"
+type = "int"
+default = 5
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Direct Lighting"
+enabled_by = { key = "kernelType", is = [1] }
+
+[[renderer.setting]]
+key = "explorationStrength"
+label = "Exploration Strength"
+type = "float"
+default = 0.7
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
+
+[[renderer.setting]]
+key = "directImportance"
+label = "Direct Light Importance"
+type = "float"
+default = 0.1
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
+
+[[renderer.setting]]
+key = "maxRejects"
+label = "Max Rejects"
+type = "int"
+default = 500
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
+
+[[renderer.setting]]
+key = "parallelism"
+label = "Parallelism"
+type = "int"
+default = 4
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
+
+[[renderer.setting]]
+key = "workChunk"
+label = "Work Chunk Size"
+type = "int"
+default = 16
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "PMC"
+enabled_by = { key = "kernelType", is = [3] }
+
+[[renderer.setting]]
+key = "photonDepth"
+label = "Photon Depth"
+type = "int"
+default = 8
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
+
+[[renderer.setting]]
+key = "gatherRadius"
+label = "Gather Radius"
+type = "float"
+default = 0.01
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
+
+[[renderer.setting]]
+key = "photonCount"
+label = "Photon Count Multiplier"
+type = "float"
+default = 4.0
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
+
+[[renderer.setting]]
+key = "gatherSamples"
+label = "Photon Gather Samples"
+type = "int"
+default = 4
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
+
+[[renderer.setting]]
+key = "photonExploration"
+label = "Exploration Strength"
+type = "float"
+default = 0.8
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
+
+[[renderer.setting]]
+key = "accurateColor"
+label = "Accurate Colors"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Photon Tracing"
+enabled_by = { key = "kernelType", is = [2] }
+
+[[renderer.setting]]
+key = "infoType"
+label = "Info Channel"
+type = "int"
+default = 7
+choices = [{ value = 0, label = "Geometric Normals" }, { value = 1, label = "Shading Normals" }, { value = 2, label = "Position" }, { value = 3, label = "Z-Depth" }, { value = 4, label = "Material ID" }, { value = 5, label = "Texture Coordinates" }, { value = 6, label = "Texture Tangent" }, { value = 7, label = "Wireframe" }, { value = 8, label = "Vertex Normals" }, { value = 9, label = "Object Layer ID" }, { value = 10, label = "Ambient Occlusion" }, { value = 11, label = "Motion Vector" }, { value = 12, label = "Render Layer ID" }, { value = 13, label = "Render Layer Mask" }, { value = 14, label = "Light Pass ID" }, { value = 15, label = "Tangent Normal" }, { value = 16, label = "Opacity" }, { value = 17, label = "Baking Group ID" }, { value = 18, label = "Roughness" }, { value = 19, label = "IOR" }, { value = 20, label = "Diffuse Filter" }, { value = 21, label = "Reflection Filter" }, { value = 22, label = "Refraction Filter" }, { value = 23, label = "Transmission Filter" }, { value = 24, label = "Object Layer Color" }, { value = 25, label = "Gaussian Splat" }, { value = 26, label = "Metalness" }]
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "samplingMode"
+label = "Sampling Mode"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "Distributed Rays" }, { value = 1, label = "Non-distributed with Pixel Filtering" }, { value = 2, label = "Non-distributed without Pixel Filtering" }]
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "zDepthMax"
+label = "Max Z-Depth"
+type = "float"
+default = 5.0
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "uvMax"
+label = "UV Max"
+type = "float"
+default = 1.0
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "maxSpeed"
+label = "Max Speed"
+type = "float"
+default = 1.0
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "aoAlphaShadows"
+label = "AO Alpha Shadows"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "opacityThreshold"
+label = "Opacity Threshold"
+type = "float"
+default = 1.0
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "uvSet"
+label = "UV Set"
+type = "int"
+default = 1
+min = 1
+max = 3
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "bump"
+label = "Bump and Normal Mapping"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "backfaces"
+label = "Wireframe Backface Highlighting"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Info Channels"
+enabled_by = { key = "kernelType", is = [4] }
+
+[[renderer.setting]]
+key = "aiLightUpdate"
+label = "AI Light Update"
+type = "bool"
+default = true
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "lightIdAction"
+label = "Light ID Mask Action"
+type = "int"
+default = 1
+choices = [{ value = 0, label = "Enable" }, { value = 1, label = "Disable" }]
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "lightIds"
+label = "Light IDs"
+type = "string"
+default = ""
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "lightLinkInvert"
+label = "Light Linking Invert"
+type = "string"
+default = ""
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "lightSampler"
+label = "Light Sampler"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "Power" }, { value = 1, label = "AI Light" }, { value = 2, label = "AI Light 2.0" }]
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "lightRays"
+label = "Direct Light Rays"
+type = "int"
+default = 1
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "neuralCache"
+label = "Neural Radiance Cache"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "nrcTraining"
+label = "NRC Online Training"
+type = "bool"
+default = true
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "nrcSamples"
+label = "NRC Samples"
+type = "int"
+default = 24
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Light"
+enabled_by = { key = "kernelType", is = [0, 1, 2] }
+
+[[renderer.setting]]
+key = "lodBias"
+label = "LOD Bias"
+type = "float"
+default = 0.0
+tab = "Kernel"
+section = "Performance"
+
+[[renderer.setting]]
+key = "deepEnable"
+label = "Deep Image"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Deep Image"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
+
+[[renderer.setting]]
+key = "deepPasses"
+label = "Deep Render Passes"
+type = "bool"
+default = false
+tab = "Kernel"
+section = "Deep Image"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
+
+[[renderer.setting]]
+key = "depthSamples"
+label = "Max Depth Samples"
+type = "int"
+default = 8
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Deep Image"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
+
+[[renderer.setting]]
+key = "depthTolerance"
+label = "Depth Tolerance"
+type = "float"
+default = 0.05
+tab = "Kernel"
+section = "Deep Image"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
+
+[[renderer.setting]]
+key = "parallelSamples"
+label = "Parallel Samples"
+type = "int"
+default = 32
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Performance"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
+
+[[renderer.setting]]
+key = "tileSamples"
+label = "Max Tile Samples"
+type = "int"
+default = 32
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Performance"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
+
+[[renderer.setting]]
+key = "minimizeTraffic"
+label = "Minimize Net Traffic"
+type = "bool"
+default = true
+tab = "Kernel"
+section = "Performance"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 4] }
+
+[[renderer.setting]]
+key = "maxSubd"
+label = "Max Subdivision Level"
+type = "int"
+default = 10
+min = 0
+max = 1000000
+tab = "Kernel"
+section = "Performance"
+
+[[renderer.setting]]
+key = "toonAmbient"
+label = "Toon Shadow Ambient"
+type = "float"
+default = 0.5
+tab = "Kernel"
+section = "Toon Shading"
+enabled_by = { key = "kernelType", is = [0, 1, 2, 3] }
+
+[[renderer.setting]]
+key = "exposure"
+label = "Exposure"
+type = "float"
+default = 1.0
+tab = "Imager"
+section = "Imager"
+
+[[renderer.setting]]
+key = "hotpixel"
+label = "Hotpixel Removal"
+type = "float"
+default = 1.0
+tab = "Imager"
+section = "Imager"
+
+[[renderer.setting]]
+key = "vignetting"
+label = "Vignetting"
+type = "float"
+default = 0.0
+tab = "Imager"
+section = "Imager"
+
+[[renderer.setting]]
+key = "saturation"
+label = "Saturation"
+type = "float"
+default = 1.0
+tab = "Imager"
+section = "Imager"
+
+[[renderer.setting]]
+key = "partialAlpha"
+label = "Disable Partial Alpha"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Imager"
+
+[[renderer.setting]]
+key = "dithering"
+label = "Dithering"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Imager"
+
+[[renderer.setting]]
+key = "minDisplay"
+label = "Min Display Samples"
+type = "int"
+default = 1
+min = 0
+max = 1000000
+tab = "Imager"
+section = "Imager"
+
+[[renderer.setting]]
+key = "aces"
+label = "ACES Tone Mapping"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Tone Mapping"
+
+[[renderer.setting]]
+key = "highlights"
+label = "Highlight Compression"
+type = "float"
+default = 0.0
+tab = "Imager"
+section = "Tone Mapping"
+
+[[renderer.setting]]
+key = "clipToWhite"
+label = "Clip to White"
+type = "float"
+default = 0.0
+tab = "Imager"
+section = "Tone Mapping"
+
+[[renderer.setting]]
+key = "neutral"
+label = "Neutral Response"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Tone Mapping"
+
+[[renderer.setting]]
+key = "gamma"
+label = "Gamma"
+type = "float"
+default = 1.0
+tab = "Imager"
+section = "Tone Mapping"
+
+[[renderer.setting]]
+key = "order"
+label = "Response, Gamma, LUT Order"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "Response, Gamma, LUT" }, { value = 1, label = "Gamma, Response, LUT" }, { value = 2, label = "LUT, Response, Gamma" }, { value = 3, label = "LUT, Gamma, Response" }, { value = 4, label = "Response, LUT, Gamma" }, { value = 5, label = "Gamma, LUT, Response" }]
+tab = "Imager"
+section = "Tone Mapping"
+
+[[renderer.setting]]
+key = "maxTonemapInterval"
+label = "Max Tone Map Interval"
+type = "int"
+default = 20
+min = 0
+max = 1000000
+tab = "Imager"
+section = "Tone Mapping"
+
+[[renderer.setting]]
+key = "denoise"
+label = "Denoiser"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "denoiserType"
+label = "Denoiser Type"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "Octane AI Denoiser" }, { value = 1, label = "Open Image Denoise" }]
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "denoiserQuality"
+label = "Quality (Open Image Denoise)"
+type = "int"
+default = 1
+choices = [{ value = 0, label = "Fast" }, { value = 1, label = "Balanced" }, { value = 2, label = "High" }]
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "denoiseVolume"
+label = "Denoise Volumes (Octane AI)"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "denoisePrefilter"
+label = "Prefilter (Open Image Denoise)"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "denoiseOnce"
+label = "Denoise on Completion"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "minDenoiser"
+label = "Min Denoiser Samples"
+type = "int"
+default = 10
+min = 0
+max = 1000000
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "maxDenoiserInterval"
+label = "Max Denoiser Interval"
+type = "int"
+default = 20
+min = 0
+max = 1000000
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "denoiserBlend"
+label = "Blend Original"
+type = "float"
+default = 0.0
+tab = "Imager"
+section = "Denoiser"
+
+[[renderer.setting]]
+key = "upsampler"
+label = "Upsampler"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "None" }, { value = 1, label = "Linear" }, { value = 2, label = "MetalFX" }]
+tab = "Imager"
+section = "Upsampler"
+
+[[renderer.setting]]
+key = "upsamplePercent"
+label = "Source Size"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "100%" }, { value = 1, label = "66%" }, { value = 2, label = "50%" }, { value = 3, label = "33%" }, { value = 4, label = "25%" }]
+tab = "Imager"
+section = "Upsampler"
+
+[[renderer.setting]]
+key = "post"
+label = "Post Processing"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "cutoff"
+label = "Cutoff"
+type = "float"
+default = 0.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "bloom"
+label = "Bloom Power"
+type = "float"
+default = 1.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "glare"
+label = "Glare Power"
+type = "float"
+default = 1.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "glareRays"
+label = "Glare Rays"
+type = "int"
+default = 3
+min = 0
+max = 1000000
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "glareAngle"
+label = "Glare Angle"
+type = "float"
+default = 15.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "glareBlur"
+label = "Glare Blur"
+type = "float"
+default = 0.001
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "spectralIntensity"
+label = "Spectral Intensity"
+type = "float"
+default = 0.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "spectralShift"
+label = "Spectral Shift"
+type = "float"
+default = 2.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "scaleWithFilm"
+label = "Scale with Film"
+type = "bool"
+default = false
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "chromatic"
+label = "Chromatic Aberration"
+type = "float"
+default = 0.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "lensFlare"
+label = "Lens Flare"
+type = "float"
+default = 0.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "lensFlareExtent"
+label = "Lens Flare Extent"
+type = "float"
+default = 1.0
+tab = "Imager"
+section = "Post Processing"
+
+[[renderer.setting]]
+key = "ocioConfig"
+label = "OCIO Config"
+type = "string"
+default = ""
+file = true
+extensions = ["ocio"]
+hint = "Octane takes it as its own preference, so its other projects use it too"
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "ocioView"
+label = "OCIO View"
+type = "string"
+default = ""
+choices = [{ value = "", label = "(none)" }]
+choices_change = true
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "ocioLook"
+label = "OCIO Look"
+type = "string"
+default = ""
+choices = [{ value = "", label = "(none)" }, { value = "(view look)", label = "(view look)" }]
+choices_change = true
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "lutFile"
+label = "LUT File"
+type = "string"
+default = ""
+file = true
+extensions = ["cube", "csp", "3dl", "spi1d", "spi3d", "lut"]
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "lutStrength"
+label = "LUT Strength"
+type = "float"
+default = 1.0
+min = 0.0
+max = 1.0
+unit = "percent"
+enabled_by = "lutFile"
+tab = "Imager"
+section = "Colour"
+
+[[renderer.setting]]
+key = "passDiffuse"
+label = "Diffuse"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passDiffuseDirect"
+label = "Diffuse Direct"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passDiffuseIndirect"
+label = "Diffuse Indirect"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passDiffuseFilter"
+label = "Diffuse Filter"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passReflection"
+label = "Reflection"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passReflectionDirect"
+label = "Reflection Direct"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passReflectionIndirect"
+label = "Reflection Indirect"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passReflectionFilter"
+label = "Reflection Filter"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passRefraction"
+label = "Refraction"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passRefractionFilter"
+label = "Refraction Filter"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passTransmission"
+label = "Transmission"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passTransmissionFilter"
+label = "Transmission Filter"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passEmitters"
+label = "Emission"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passEnvironment"
+label = "Environment"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passSSS"
+label = "Subsurface Scattering"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passVolume"
+label = "Volume"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passVolumeEmission"
+label = "Volume Emission"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passVolumeMask"
+label = "Volume Mask"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passShadow"
+label = "Shadow"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passIrradiance"
+label = "Irradiance"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passLightDirection"
+label = "Light Direction"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passNoise"
+label = "Noise"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passPostProcessing"
+label = "Post Processing"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Beauty Passes"
+
+[[renderer.setting]]
+key = "passSunLight"
+label = "Sunlight"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passAmbientLight"
+label = "Environment Light"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passLight1"
+label = "Light Pass 1"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passLight2"
+label = "Light Pass 2"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passLight3"
+label = "Light Pass 3"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passLight4"
+label = "Light Pass 4"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passLight5"
+label = "Light Pass 5"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passLight6"
+label = "Light Pass 6"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passLight7"
+label = "Light Pass 7"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passLight8"
+label = "Light Pass 8"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Light Passes"
+
+[[renderer.setting]]
+key = "passZDepth"
+label = "Z-Depth"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passGeometricNormal"
+label = "Geometric Normal"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passShadingNormal"
+label = "Shading Normal"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passVertexNormal"
+label = "Smooth Normal"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passTangentNormal"
+label = "Tangent Normal"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passPosition"
+label = "Position"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passUvCoordinates"
+label = "UV Coordinates"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passMotionVector"
+label = "Motion Vector"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passMaterialId"
+label = "Material ID"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passObjectId"
+label = "Object ID"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passLightPassId"
+label = "Light Pass ID"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passRenderLayerId"
+label = "Render Layer ID"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passRenderLayerMask"
+label = "Render Layer Mask"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passWireframe"
+label = "Wireframe"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passAmbientOcclusion"
+label = "Ambient Occlusion"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passOpacity"
+label = "Opacity"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passRoughness"
+label = "Roughness"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passIor"
+label = "IOR"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passMetalness"
+label = "Metalness"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passBakingGroupId"
+label = "Baking Group ID"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passObjectLayerColor"
+label = "Object Layer Color"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "passCryptomatteMaterialNodeName"
+label = "Material Node Name"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Cryptomatte"
+
+[[renderer.setting]]
+key = "passCryptomatteObjectNodeName"
+label = "Object Node Name"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Cryptomatte"
+
+[[renderer.setting]]
+key = "passCryptomatteInstance"
+label = "Instance"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Cryptomatte"
+
+[[renderer.setting]]
+key = "passLayerShadows"
+label = "Layer Shadows"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Render Layer Passes"
+
+[[renderer.setting]]
+key = "passLayerBlackShadows"
+label = "Layer Black Shadows"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Render Layer Passes"
+
+[[renderer.setting]]
+key = "passLayerReflections"
+label = "Layer Reflections"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Render Layer Passes"
+
+[[renderer.setting]]
+key = "layerOn"
+label = "Render Layer"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Render Layer"
+
+[[renderer.setting]]
+key = "layerId"
+label = "Active Layer ID"
+type = "int"
+default = 1
+min = 0
+max = 1000000
+tab = "Passes"
+section = "Render Layer"
+
+[[renderer.setting]]
+key = "layerInvert"
+label = "Invert"
+type = "bool"
+default = false
+tab = "Passes"
+section = "Render Layer"
+
+[[renderer.setting]]
+key = "layerMode"
+label = "Mode"
+type = "int"
+default = 0
+choices = [{ value = 0, label = "Normal" }, { value = 1, label = "Hide Inactive Layers" }, { value = 2, label = "Only Side Effects" }, { value = 3, label = "Hide From Camera" }]
+tab = "Passes"
+section = "Render Layer"
+
+[[renderer.setting]]
+key = "cryptoBins"
+label = "Cryptomatte Bins"
+type = "int"
+default = 6
+min = 0
+max = 1000000
+tab = "Passes"
+section = "Cryptomatte"
+
+[[renderer.setting]]
+key = "infoMaxSamples"
+label = "Info Pass Max Samples"
+type = "int"
+default = 128
+min = 0
+max = 1000000
+tab = "Passes"
+section = "Info Passes"
+
+[[renderer.setting]]
+key = "importance"
+label = "Importance Sampling"
+type = "bool"
+default = true
+tab = "Environment"
+section = "Environment"
+
+[[renderer.setting]]
+key = "castPhotons"
+label = "Cast Photons"
+type = "bool"
+default = true
+tab = "Environment"
+section = "Environment"
+
+[[renderer.setting]]
+key = "mediumRadius"
+label = "Medium Radius"
+type = "float"
+default = 1.0
+tab = "Environment"
+section = "Environment"
+
+[[renderer.setting]]
+key = "skyModel"
+label = "Sky Model"
+type = "int"
+default = 1
+choices = [{ value = 0, label = "Old" }, { value = 1, label = "New" }, { value = 2, label = "Nishita" }, { value = 3, label = "Hosek" }]
+tab = "Environment"
+section = "Daylight"
+
+[[renderer.setting]]
+key = "turbidity"
+label = "Turbidity"
+type = "float"
+default = 2.2
+tab = "Environment"
+section = "Daylight"
+
+[[renderer.setting]]
+key = "skyPower"
+label = "Power"
+type = "float"
+default = 1.0
+tab = "Environment"
+section = "Daylight"
+
+[[renderer.setting]]
+key = "sunIntensity"
+label = "Sun Intensity"
+type = "float"
+default = 1.0
+tab = "Environment"
+section = "Daylight"
+
+[[renderer.setting]]
+key = "sunSize"
+label = "Sun Size"
+type = "float"
+default = 1.0
+tab = "Environment"
+section = "Daylight"
+
+[[renderer.setting]]
+key = "northOffset"
+label = "North Offset"
+type = "float"
+default = 0.0
+tab = "Environment"
+section = "Daylight"
+
+[[renderer.button]]
+label = "Kernel Defaults"
+command = "octane_bridge.settings page:kernel action:reset"
+tab = "Kernel"
+hint = "Puts this tab's values back to Octane's own. The kernel and the clay mode stay"
+
+[[renderer.button]]
+label = "Imager Defaults"
+command = "octane_bridge.settings page:imager action:reset"
+tab = "Imager"
+hint = "Puts this tab's values back to Octane's own. OCIO and the LUT stay"
+
+[[renderer.button]]
+label = "Passes Defaults"
+command = "octane_bridge.settings page:passes action:reset"
+tab = "Passes"
+hint = "Puts this tab's values back to Octane's own"
+
+[[renderer.button]]
+label = "Environment Defaults"
+command = "octane_bridge.settings page:environment action:reset"
+tab = "Environment"
+hint = "Puts this tab's values back to Octane's own"
+
+# --- Octane renderer (end)
 
 # --- Octane materials (begin)
 # Octane materials in the Shader Tree (made by `python3 -m octane_bridge.materials`
@@ -3548,6 +5404,76 @@ output = "octane_bridge.texture"
   kind = "number"
   default = 2.2
 
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "linearSpaceInvert"
+  label = "Linear SRGB Invert"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "borderModeU"
+  label = "Border Mode (U)"
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
+  default = 0
+
+  [[material.field]]
+  key = "borderModeV"
+  label = "Border Mode (V)"
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
 [[material]]
 name = "rgbColor"
 label = "Octane RGB Color"
@@ -3627,6 +5553,6273 @@ output = "octane_bridge.texture"
   default = [0.0, 0.0, 0.0]
   port = "octane_bridge.texture"
 
+[[material]]
+name = "noiseTexture"
+label = "Octane Noise Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "noiseType"
+  label = "Noise Type"
+  kind = "choice"
+  choices = ["Perlin", "Turbulence", "Circular", "Chips", "Voronoi"]
+  default = 0
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "count"
+  max = 1000
+  default = 5
+
+  [[material.field]]
+  key = "omega"
+  label = "Omega"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "gamma"
+  label = "Gamma"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "contrast"
+  label = "Contrast"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fractalNoiseTexture"
+label = "Octane Fractal Noise"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "mode"
+  label = "Mode"
+  kind = "choice"
+  choices = ["Scalar", "Vector"]
+  default = 0
+
+  [[material.field]]
+  key = "texture1"
+  label = "Color 1"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Color 2"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "count"
+  max = 1000
+  default = 5
+
+  [[material.field]]
+  key = "distortion"
+  label = "Distortion"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "lacunarity"
+  label = "Lacunarity"
+  kind = "number"
+  default = 2.121
+
+  [[material.field]]
+  key = "gain"
+  label = "Gain"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "turbulent"
+  label = "Turbulent"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fbmNoiseTexture"
+label = "Octane FBM Noise"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "count"
+  max = 1000
+  default = 5
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fbmFlowNoiseTexture"
+label = "Octane FBM Flow Noise"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Color 1"
+  kind = "color"
+  default = [0.5, 0.5, 0.5]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Color 2"
+  kind = "color"
+  default = [0.45, 0.25, 0.14]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture3"
+  label = "Color 3"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture4"
+  label = "Color 4"
+  kind = "color"
+  default = [0.0, 0.1, 0.2]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "count"
+  max = 1000
+  default = 5
+
+  [[material.field]]
+  key = "look"
+  label = "Look"
+  kind = "number"
+  default = 0.2
+
+  [[material.field]]
+  key = "scale"
+  label = "Scale"
+  kind = "number"
+  default = 3.0
+
+  [[material.field]]
+  key = "warpScale"
+  label = "Warp Scale"
+  kind = "number"
+  default = 2.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fractalFlowNoiseTexture"
+label = "Octane Fractal Flow Noise"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Color 1"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Color 2"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "flow"
+  label = "Flow"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "lacunarity"
+  label = "Lacunarity"
+  kind = "number"
+  default = 2.0
+
+  [[material.field]]
+  key = "flowRate"
+  label = "Flow Rate"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gain"
+  label = "Gain"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "advection"
+  label = "Advection"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "count"
+  max = 1000
+  default = 5
+
+  [[material.field]]
+  key = "attenuation"
+  label = "Attenuation"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "stepNoise"
+  label = "Step Noise"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "turbulenceTexture"
+label = "Octane Turbulence Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "offset"
+  label = "Offset"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "count"
+  max = 1000
+  default = 5
+
+  [[material.field]]
+  key = "omega"
+  label = "Omega"
+  kind = "number"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "turbulence"
+  label = "Use Turbulence"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "gamma"
+  label = "Gamma"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "rgfractalTexture"
+label = "Octane Ridged Fractal Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "offset"
+  label = "Ridge Height"
+  kind = "number"
+  default = 0.8
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "count"
+  max = 1000
+  default = 5
+
+  [[material.field]]
+  key = "omega"
+  label = "Omega"
+  kind = "number"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "lacunarity"
+  label = "Lacunarity"
+  kind = "number"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "cellnoiseTexture"
+label = "Octane Cell Noise"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "rgbNoise"
+  label = "RGB Output"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "c4dNoiseTexture"
+label = "Octane Cinema 4D Noise"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "noiseType"
+  label = "Noise Type"
+  kind = "choice"
+  choices = ["Box", "Blistered Turbulence", "Buya", "Cell Noise", "Cranal", "Dents", "Displaced Turbulence", "FBM", "Hama", "Luka", "Mod Noise", "Naki", "Noise", "Nutous", "Ober", "Pezo", "Poxo", "Sema", "Stupl", "Turbulence", "VL Noise", "Wavy Turbulence", "Cell Voronoi", "Displaced Voronoi", "Voronoi 1", "Voronoi 2", "Voronoi 3", "Zada", "Fire", "Electric", "Gaseous", "Ridged Multi Fractal"]
+  default = 0
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "number"
+  default = 5.0
+
+  [[material.field]]
+  key = "lacunarity"
+  label = "Lacunarity"
+  kind = "number"
+  default = 2.1
+
+  [[material.field]]
+  key = "gain"
+  label = "Gain"
+  kind = "number"
+  default = 0.25
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "time"
+  label = "T"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "absolute"
+  label = "Absolute"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "use4d"
+  label = "Use 4D Noise"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "sampleRadius"
+  label = "Sample Radius"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "randomSeed"
+  label = "Random Seed"
+  kind = "count"
+  max = 1000000
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "voronoiSmoothContoursTexture"
+label = "Octane Smooth Voronoi Contours"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "frequency"
+  label = "Frequency"
+  kind = "number"
+  default = 12.0
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "glossy"
+  label = "Glossy"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "marbleTexture"
+label = "Octane Marble Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "offset"
+  label = "Offset"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "octaves"
+  label = "Octaves"
+  kind = "count"
+  max = 1000
+  default = 5
+
+  [[material.field]]
+  key = "omega"
+  label = "Omega"
+  kind = "number"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "variance"
+  label = "Variance"
+  kind = "number"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "woodgrainTexture"
+label = "Octane Woodgrain"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Light Wood"
+  kind = "color"
+  default = [0.5, 0.2, 0.067]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Dark Wood"
+  kind = "color"
+  default = [0.15, 0.077, 0.028]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "sharpness"
+  label = "Sharpness"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "ringIntensity"
+  label = "Ring Intensity"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "ringFrequency"
+  label = "Ring Frequency"
+  kind = "number"
+  default = 8.0
+
+  [[material.field]]
+  key = "ringUnevenness"
+  label = "Ring Unevenness"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "ringNoiseScale"
+  label = "Ring Noise"
+  kind = "number"
+  default = 0.02
+
+  [[material.field]]
+  key = "ringNoiseFrequency"
+  label = "Ring Noise Frequency"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "graininess"
+  label = "Graininess"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "grainFrequency"
+  label = "Grain Frequency"
+  kind = "number"
+  default = 25.0
+
+  [[material.field]]
+  key = "trunkNoiseScale"
+  label = "Trunk Wobble"
+  kind = "number"
+  default = 0.15
+
+  [[material.field]]
+  key = "trunkNoiseFrequency"
+  label = "Trunk Wobble Frequency"
+  kind = "number"
+  default = 0.025
+
+  [[material.field]]
+  key = "angularNoiseScale"
+  label = "Angular Wobble"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "angularNoiseFrequency"
+  label = "Angular Wobble Frequency"
+  kind = "number"
+  default = 1.5
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "volumeCloudTexture"
+label = "Octane Volume Cloud"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "sundir_x"
+  label = "Sun Direction X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "sundir_y"
+  label = "Sun Direction Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "sundir_z"
+  label = "Sun Direction Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "checksTexture"
+label = "Octane Checks Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "tilePatternsTexture"
+label = "Octane Tile Patterns"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "operationType"
+  label = "Type"
+  kind = "choice"
+  choices = ["Bricks", "Fancy tiles", "Hexagons", "Scales", "Triangles", "Voronoi"]
+  default = 0
+
+  [[material.field]]
+  key = "texture1"
+  label = "Tile Color 1"
+  kind = "color"
+  default = [0.8, 0.18, 0.1]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Tile Color 2"
+  kind = "color"
+  default = [0.3, 0.07, 0.04]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture3"
+  label = "Line Color"
+  kind = "color"
+  default = [0.9, 0.9, 0.9]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "lineWidth"
+  label = "Line Width"
+  kind = "number"
+  default = 0.02
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "stripesTexture"
+label = "Octane Stripes"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Base Color"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Stripe Color 1"
+  kind = "color"
+  default = [0.8, 0.2, 0.2]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture3"
+  label = "Stripe Color 2"
+  kind = "color"
+  default = [0.2, 0.2, 0.8]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "blur"
+  label = "Blur"
+  kind = "number"
+  default = 0.025
+
+  [[material.field]]
+  key = "lineWidth1"
+  label = "Thickness 1"
+  kind = "number"
+  default = 0.4
+
+  [[material.field]]
+  key = "lineWidth2"
+  label = "Thickness 2"
+  kind = "number"
+  default = 0.4
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "wavePatternTexture"
+label = "Octane Wave Pattern"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "axis"
+  label = "Axis"
+  kind = "choice"
+  choices = ["X", "Y", "Z"]
+  default = 0
+
+  [[material.field]]
+  key = "shape"
+  label = "Shape"
+  kind = "choice"
+  choices = ["Sine", "Square", "Saw"]
+  default = 0
+
+  [[material.field]]
+  key = "amplitude"
+  label = "Amplitude"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "amplitudeShift"
+  label = "Amplitude Shift"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "texture1"
+  label = "Color 1"
+  kind = "color"
+  default = [0.8, 0.2, 0.2]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Color 2"
+  kind = "color"
+  default = [0.2, 0.2, 0.8]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "sinewaveTexture"
+label = "Octane Sine Wave Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "offset"
+  label = "Offset"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "sawwaveTexture"
+label = "Octane Saw Wave Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "offset"
+  label = "Offset"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "trianglewaveTexture"
+label = "Octane Triangle Wave Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "offset"
+  label = "Offset"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "halftoneTexture"
+label = "Octane CMYK Halftone"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input"
+  label = "Input Texture"
+  kind = "color"
+  default = [0.5, 0.5, 0.5]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "baseColor"
+  label = "Base Color"
+  kind = "color"
+  default = [0.9, 0.9, 0.9]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Halftone Mask Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 2
+
+  [[material.field]]
+  key = "maskPitch"
+  label = "Mask Pitch"
+  kind = "number"
+  default = 0.001
+
+  [[material.field]]
+  key = "aspectRatio"
+  label = "Aspect Ratio"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "angle_x"
+  label = "Mask Angles X"
+  kind = "number"
+  default = 15.0
+
+  [[material.field]]
+  key = "angle_y"
+  label = "Mask Angles Y"
+  kind = "number"
+  default = 75.0
+
+  [[material.field]]
+  key = "angle_z"
+  label = "Mask Angles Z"
+  kind = "number"
+  default = 90.0
+
+  [[material.field]]
+  key = "angle_w"
+  label = "Mask Angles W"
+  kind = "number"
+  default = 45.0
+
+  [[material.field]]
+  key = "absorption"
+  label = "Ink Absorption"
+  kind = "number"
+  default = 0.97
+
+  [[material.field]]
+  key = "grayComponentRemoval"
+  label = "Gray Component Removal"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "underColorRemoval"
+  label = "Under Color Removal"
+  kind = "number"
+  default = 1.5
+
+  [[material.field]]
+  key = "richBlacks"
+  label = "Rich Blacks"
+  kind = "number"
+  default = 0.0
+
+[[material]]
+name = "scratchesTexture"
+label = "Octane Scratches"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "layerCount"
+  label = "Layer Count"
+  kind = "count"
+  max = 1000
+  default = 4
+
+  [[material.field]]
+  key = "curvature"
+  label = "Curl"
+  kind = "number"
+  default = 0.1
+
+  [[material.field]]
+  key = "rotation"
+  label = "Rotation"
+  kind = "number"
+  default = 60.0
+
+  [[material.field]]
+  key = "frequency_x"
+  label = "Frequency X"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "frequency_y"
+  label = "Frequency Y"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "steps_x"
+  label = "Steps X"
+  kind = "number"
+  default = 0.25
+
+  [[material.field]]
+  key = "steps_y"
+  label = "Steps Y"
+  kind = "number"
+  default = 0.25
+
+  [[material.field]]
+  key = "texture"
+  label = "Scratch Color"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "randomSeed"
+  label = "Random Seed"
+  kind = "count"
+  max = 1000000
+  default = 0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "flakesTexture"
+label = "Octane Flakes"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Base Color"
+  kind = "color"
+  default = [0.5, 0.5, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "size"
+  label = "Flake Size"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "variance"
+  label = "Flake Size Variance"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "blendFactor"
+  label = "Blend Factor"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "hagelslagTexture"
+label = "Octane Hagelslag"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "density"
+  label = "Density"
+  kind = "count"
+  max = 1000
+  default = 4
+
+  [[material.field]]
+  key = "randomSeed"
+  label = "Random Seed"
+  kind = "count"
+  max = 1000000
+  default = 42
+
+  [[material.field]]
+  key = "radius"
+  label = "Sprinkle Radius"
+  kind = "number"
+  default = 0.05
+
+  [[material.field]]
+  key = "size"
+  label = "Sprinkle Length"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "texture"
+  label = "Mask Texture"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "chainmailTexture"
+label = "Octane Chainmail"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "radius"
+  label = "Ring Radius"
+  kind = "number"
+  default = 0.47
+
+  [[material.field]]
+  key = "lineWidth"
+  label = "Ring Width"
+  kind = "number"
+  default = 0.08
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "colorSquaresTexture"
+label = "Octane Color Squares"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "circleSpiralTexture"
+label = "Octane Circle Spiral"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Color 1"
+  kind = "color"
+  default = [1.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Color 2"
+  kind = "color"
+  default = [0.0, 0.3, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "circleCount"
+  label = "Circle Count"
+  kind = "count"
+  max = 1000
+  default = 100
+
+  [[material.field]]
+  key = "radius1"
+  label = "Spiral Radius"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "radius2"
+  label = "Circle Radius"
+  kind = "number"
+  default = 0.01
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fanSpiralTexture"
+label = "Octane Fan Spiral"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "spin"
+  label = "Spin"
+  kind = "number"
+  default = 0.618
+
+  [[material.field]]
+  key = "spiralCount"
+  label = "Arc Count"
+  kind = "count"
+  max = 1000
+  default = 3
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "sineWaveFanTexture"
+label = "Octane Sine Wave Fan"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "intensity"
+  label = "Intensity"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "amplitude"
+  label = "Rayon"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "frequency"
+  label = "Rotation"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "time"
+  label = "Movement"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "stripeCount"
+  label = "Stripes"
+  kind = "count"
+  max = 1000
+  default = 35
+
+  [[material.field]]
+  key = "texture"
+  label = "Color"
+  kind = "color"
+  default = [1.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "glowingCircleTexture"
+label = "Octane Glowing Circle"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "radius"
+  label = "Radius"
+  kind = "number"
+  default = 0.2
+
+  [[material.field]]
+  key = "lineWidth"
+  label = "Line Width"
+  kind = "number"
+  default = 0.02
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "moireMosaicTexture"
+label = "Octane Moire Mosaic"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "shape"
+  label = "Shape"
+  kind = "choice"
+  choices = ["Rectangle", "Circle", "Ring", "Frame"]
+  default = 2
+
+  [[material.field]]
+  key = "size"
+  label = "Size"
+  kind = "number"
+  default = 0.75
+
+  [[material.field]]
+  key = "radius"
+  label = "Corner Radius"
+  kind = "number"
+  default = 0.1
+
+  [[material.field]]
+  key = "blur"
+  label = "Blur"
+  kind = "number"
+  default = 0.1
+
+  [[material.field]]
+  key = "shift"
+  label = "Shift"
+  kind = "number"
+  default = 0.75
+
+  [[material.field]]
+  key = "spacing_x"
+  label = "Ring Spacing X"
+  kind = "number"
+  default = 4.0
+
+  [[material.field]]
+  key = "spacing_y"
+  label = "Ring Spacing Y"
+  kind = "number"
+  default = 4.0
+
+  [[material.field]]
+  key = "iterationCount"
+  label = "Iteration Count"
+  kind = "count"
+  max = 1000
+  default = 4
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.25
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "pixelFlowTexture"
+label = "Octane Pixel Flow"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "frequency_x"
+  label = "Frequency X"
+  kind = "number"
+  default = 50.0
+
+  [[material.field]]
+  key = "frequency_y"
+  label = "Frequency Y"
+  kind = "number"
+  default = 100.0
+
+  [[material.field]]
+  key = "density"
+  label = "Density"
+  kind = "number"
+  default = 145.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fractalTexture"
+label = "Octane Fractal"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "rotFractalTexture"
+label = "Octane Rot Fractal"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "iterationCount"
+  label = "Iterations"
+  kind = "count"
+  max = 1000
+  default = 6
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "mandelbulbTexture"
+label = "Octane Mandelbulb"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "iterationCount"
+  label = "Iterations"
+  kind = "count"
+  max = 1000
+  default = 8
+
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 5.0
+
+  [[material.field]]
+  key = "threshold"
+  label = "Bailout"
+  kind = "number"
+  default = 20.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "tripperTexture"
+label = "Octane Tripper"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Primary Color"
+  kind = "color"
+  default = [1.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Secondary Color"
+  kind = "color"
+  default = [0.0, 1.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture3"
+  label = "Tertiary Color"
+  kind = "color"
+  default = [0.0, 0.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "proceduralEffectsTexture"
+label = "Octane Procedural Effects"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "operationType"
+  label = "Type"
+  kind = "choice"
+  choices = ["Blaschke product", "Candle flame", "Combustible Voronoi", "Fire emitter", "Fractal 1", "Fractal 2", "Fractal 3", "Kaleidoscope", "Mist", "Neon stripes", "Noise smoke flow", "Paint colors 1", "Particles", "Portal", "Skinner", "Star scroller", "Sun surface", "Tunnel", "Wavey colors", "Paint colors 2", "Spiral"]
+  default = 2
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "matrixTexture"
+label = "Octane Matrix Effect"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "texture"
+  label = "Text Color"
+  kind = "color"
+  default = [0.0, 1.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "digitsTexture"
+label = "Octane Digits"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "number"
+  label = "Number"
+  kind = "number"
+  default = 42.0
+
+  [[material.field]]
+  key = "digits"
+  label = "Digits"
+  kind = "count"
+  max = 1000
+  default = 1
+
+  [[material.field]]
+  key = "decimals"
+  label = "Decimals"
+  kind = "count"
+  max = 1000
+  default = 0
+
+  [[material.field]]
+  key = "texture"
+  label = "Background"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "enabledColor"
+  label = "On Color"
+  kind = "color"
+  default = [1.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "disabledColor"
+  label = "Off Color"
+  kind = "color"
+  default = [0.1, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "showDisabledComponents"
+  label = "Use Off Color"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "starFieldTexture"
+label = "Octane Star Field"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "density"
+  label = "Density"
+  kind = "number"
+  default = 0.001
+
+  [[material.field]]
+  key = "intensityFalloff"
+  label = "Falloff"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "intensity"
+  label = "Intensity"
+  kind = "number"
+  default = 10.0
+
+  [[material.field]]
+  key = "spectral"
+  label = "Spectral"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "temperatureMin"
+  label = "Temperature (min)"
+  kind = "number"
+  default = 2500.0
+
+  [[material.field]]
+  key = "temperatureMax"
+  label = "Temperature (max)"
+  kind = "number"
+  default = 10000.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "snowTexture"
+label = "Octane Snow Effect"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "radius"
+  label = "Radius"
+  kind = "number"
+  default = 0.012
+
+  [[material.field]]
+  key = "density"
+  label = "Flake Count"
+  kind = "count"
+  max = 1000
+  default = 200
+
+  [[material.field]]
+  key = "strength"
+  label = "Blizzardness"
+  kind = "number"
+  default = 0.1
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "rainBumpTexture"
+label = "Octane Rain Bump"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "time"
+  label = "Time"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "ringCount"
+  label = "Ring Count"
+  kind = "number"
+  default = 3.0
+
+  [[material.field]]
+  key = "ringSize"
+  label = "Ring Size"
+  kind = "number"
+  default = 4.0
+
+  [[material.field]]
+  key = "density"
+  label = "Density"
+  kind = "count"
+  max = 1000
+  default = 4
+
+  [[material.field]]
+  key = "strength"
+  label = "Strength"
+  kind = "number"
+  default = 0.3
+
+  [[material.field]]
+  key = "randomSeed"
+  label = "Random Seed"
+  kind = "count"
+  max = 1000000
+  default = 0
+
+  [[material.field]]
+  key = "sharpness"
+  label = "Sharpness"
+  kind = "number"
+  default = 6.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "iridescentTexture"
+label = "Octane Iridescent"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Base Color"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Primary Color"
+  kind = "color"
+  default = [1.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Secondary Color"
+  kind = "color"
+  default = [0.0, 1.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture3"
+  label = "Tertiary Color"
+  kind = "color"
+  default = [0.0, 0.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "thicknessMap"
+  label = "Thickness Map"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "thicknessScale"
+  label = "Thickness Scale"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "iridescenceExponent"
+  label = "Iridescence Exponent"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "frequency"
+  label = "Frequency"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "noiseFrequency"
+  label = "Noise Frequency"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "noiseScale"
+  label = "Noise Scale"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "offset"
+  label = "Period Offset"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "blendFactor"
+  label = "Iridescence Weight"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "gradientGeneratorTexture"
+label = "Octane Gradient Generator"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "gradientType"
+  label = "Gradient Type"
+  kind = "choice"
+  choices = ["Linear", "Radial", "Angular", "Polygonal", "Spiral"]
+  default = 0
+
+  [[material.field]]
+  key = "repetitions"
+  label = "Repetitions"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "polygonSides"
+  label = "Polygon Sides"
+  kind = "count"
+  max = 1000
+  default = 4
+
+  [[material.field]]
+  key = "gamma"
+  label = "Gamma"
+  kind = "number"
+  default = 2.2
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "borderMode"
+  label = "Repetition Mode"
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fieldPlanarTexture"
+label = "Octane Planar Field"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "distance"
+  label = "Falloff Distance"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fieldSphericalTexture"
+label = "Octane Spherical Field"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "radius1"
+  label = "Falloff Radius"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "radius2"
+  label = "Core Radius"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "fieldAngularTexture"
+label = "Octane Angular Field"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "angle1_x"
+  label = "Falloff Angles X"
+  kind = "number"
+  default = 45.0
+
+  [[material.field]]
+  key = "angle1_y"
+  label = "Falloff Angles Y"
+  kind = "number"
+  default = 45.0
+
+  [[material.field]]
+  key = "angle2"
+  label = "Core Angle"
+  kind = "number"
+  default = 45.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 1
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "distance"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "dirtTexture"
+label = "Octane Dirt Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "strength"
+  label = "Strength"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "details"
+  label = "Details"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "radius"
+  label = "Radius"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "dirtMap"
+  label = "Radius Map"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "tolerance"
+  label = "Tolerance"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "spread"
+  label = "Spread"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "distribution"
+  label = "Distribution"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "offset_x"
+  label = "Bias X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "offset_y"
+  label = "Bias Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "offset_z"
+  label = "Bias Z"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "dirtOffsetSpace"
+  label = "Bias Coordinate Space"
+  kind = "choice"
+  choices = ["World space", "Object space", "Normal space"]
+  default = 2
+
+  [[material.field]]
+  key = "objectIncludeMode"
+  label = "Include Object Mode"
+  kind = "choice"
+  choices = ["All", "Self", "Others"]
+  default = 0
+
+  [[material.field]]
+  key = "invert_normal"
+  label = "Invert Normal"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "curvatureTexture"
+label = "Octane Curvature Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "curvatureMode"
+  label = "Mode"
+  kind = "choice"
+  choices = ["All", "Concavity", "Convexity"]
+  default = 2
+
+  [[material.field]]
+  key = "strength"
+  label = "Strength"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "radius"
+  label = "Radius"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "dirtMap"
+  label = "Radius Map"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "offset"
+  label = "Offset"
+  kind = "number"
+  default = 0.005
+
+  [[material.field]]
+  key = "tolerance"
+  label = "Tolerance"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "spread"
+  label = "Spread"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "objectIncludeMode"
+  label = "Include Object Mode"
+  kind = "choice"
+  choices = ["All", "Self", "Others"]
+  default = 0
+
+  [[material.field]]
+  key = "invert_normal"
+  label = "Invert Normal"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "falloffTexture"
+label = "Octane Falloff Map"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "mode"
+  label = "Mode"
+  kind = "choice"
+  choices = ["Normal vs. eye ray", "Normal vs. vector 90deg", "Normal vs. vector 180deg"]
+  default = 0
+
+  [[material.field]]
+  key = "applyBump"
+  label = "Apply Bump/normal Map"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "normal"
+  label = "Minimum Value"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "grazing"
+  label = "Maximum Value"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "falloff_index"
+  label = "Falloff Skew Factor"
+  kind = "number"
+  default = 6.0
+
+  [[material.field]]
+  key = "direction_x"
+  label = "Falloff Direction X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "direction_y"
+  label = "Falloff Direction Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "direction_z"
+  label = "Falloff Direction Z"
+  kind = "number"
+  default = 0.0
+
+[[material]]
+name = "normalTexture"
+label = "Octane Normal"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "normalType"
+  label = "Normal Type"
+  kind = "choice"
+  choices = ["Geometric", "Smooth", "Shading"]
+  default = 0
+
+  [[material.field]]
+  key = "coordinateSystem"
+  label = "Coordinate System"
+  kind = "choice"
+  choices = ["World", "Camera", "Object", "Tangent"]
+  default = 0
+
+  [[material.field]]
+  key = "normalize"
+  label = "Normalize Result"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "positionTexture"
+label = "Octane Position"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "coordinateSystem"
+  label = "Coordinate System"
+  kind = "choice"
+  choices = ["World", "Camera", "Object"]
+  default = 0
+
+[[material]]
+name = "samplePositionTexture"
+label = "Octane Sample Position"
+output = "octane_bridge.texture"
+
+[[material]]
+name = "rayDirectionTexture"
+label = "Octane Ray Direction"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "viewDirection"
+  label = "View Direction"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "coordinateSystem"
+  label = "Coordinate System"
+  kind = "choice"
+  choices = ["World", "Camera", "Object", "Tangent"]
+  default = 0
+
+  [[material.field]]
+  key = "normalize"
+  label = "Normalize Result"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "relativeDistanceTexture"
+label = "Octane Relative Distance"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "distanceMode"
+  label = "Distance Mode"
+  kind = "choice"
+  choices = ["Distance", "X-axis offset", "Y-axis offset", "Z-axis offset"]
+  default = 0
+
+  [[material.field]]
+  key = "useFullTransform"
+  label = "Use Full Transform"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "normalize"
+  label = "Normalize Result"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "normalizationRange_x"
+  label = "Normalization Range X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "normalizationRange_y"
+  label = "Normalization Range Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "zDepthTexture"
+label = "Octane Z Depth"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "normalize"
+  label = "Normalize Result"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "normalizationRange_x"
+  label = "Normalization Range X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "normalizationRange_y"
+  label = "Normalization Range Y"
+  kind = "number"
+  default = 5.0
+
+[[material]]
+name = "sideTexture"
+label = "Octane Polygon Side"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "uvTexture"
+label = "Octane UV Coordinate"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "UV_max"
+  label = "UV Max"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "transformedUvTexture"
+label = "Octane UV Coordinate With Transform"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "wTexture"
+label = "Octane W Coordinate"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "translation"
+  label = "Translation"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "scale"
+  label = "Scale"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "borderModeWCoord"
+  label = "Border Mode"
+  kind = "choice"
+  choices = ["None", "Wrap around", "Mirror", "Clamp value"]
+  default = 0
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "dpduTexture"
+label = "Octane Surface Tangent DPdu"
+output = "octane_bridge.texture"
+
+[[material]]
+name = "dpdvTexture"
+label = "Octane Surface Tangent DPdv"
+output = "octane_bridge.texture"
+
+[[material]]
+name = "instanceRangeTexture"
+label = "Octane Instance Range"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "max"
+  label = "Maximum ID"
+  kind = "count"
+  max = 1000
+  default = 1
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "instanceHighlightTexture"
+label = "Octane Instance Highlight"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input1"
+  label = "Highlight Color"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input2"
+  label = "Regular Color"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "instanceId"
+  label = "Instance ID"
+  kind = "count"
+  max = 1000
+  default = 0
+
+  [[material.field]]
+  key = "swapInputs"
+  label = "Swap Colors"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "randomcolorTexture"
+label = "Octane Random Color Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "randomSeed"
+  label = "Random Seed"
+  kind = "count"
+  max = 1000000
+  default = 0
+
+[[material]]
+name = "objectLayerColorTexture"
+label = "Octane Object Layer Color"
+output = "octane_bridge.texture"
+
+[[material]]
+name = "colourVertexattributeTexture"
+label = "Octane Color Vertex Attribute"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "name"
+  label = "Name"
+  kind = "text"
+  default = ""
+
+[[material]]
+name = "floatVertexattributeTexture"
+label = "Octane Grayscale Vertex Attribute"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "name"
+  label = "Name"
+  kind = "text"
+  default = ""
+
+[[material]]
+name = "floatimageTexture"
+label = "Octane Grayscale Image"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "filename"
+  label = "Image"
+  kind = "text"
+  default = ""
+
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "gamma"
+  label = "Legacy Gamma"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "linearSpaceInvert"
+  label = "Linear SRGB Invert"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "borderModeU"
+  label = "Border Mode (U)"
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
+  default = 0
+
+  [[material.field]]
+  key = "borderModeV"
+  label = "Border Mode (V)"
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "alphaimageTexture"
+label = "Octane Alpha Image"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "filename"
+  label = "Image"
+  kind = "text"
+  default = ""
+
+  [[material.field]]
+  key = "power"
+  label = "Power"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "gamma"
+  label = "Legacy Gamma"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "linearSpaceInvert"
+  label = "Linear SRGB Invert"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "borderModeU"
+  label = "Border Mode (U)"
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
+  default = 0
+
+  [[material.field]]
+  key = "borderModeV"
+  label = "Border Mode (V)"
+  kind = "choice"
+  choices = ["Wrap around", "Mirror", "Clamp value", "Black color", "White color"]
+  default = 0
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "triplanarTexture"
+label = "Octane Triplanar Map"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "blendAngle"
+  label = "Blend Angle"
+  kind = "number"
+  default = 5.0
+
+  [[material.field]]
+  key = "positionType"
+  label = "Coordinate Space"
+  kind = "choice"
+  choices = ["World space", "Object space"]
+  default = 1
+
+  [[material.field]]
+  key = "useRestAttributes"
+  label = "Use Rest Attributes"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "texturePosX"
+  label = "Positive X Axis Texture"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "textureNegX"
+  label = "Negative X Axis Texture"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texturePosY"
+  label = "Positive Y Axis Texture"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "textureNegY"
+  label = "Negative Y Axis Texture"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texturePosZ"
+  label = "Positive Z Axis Texture"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "textureNegZ"
+  label = "Negative Z Axis Texture"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "chaosTexture"
+label = "Octane Chaos Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Texture"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "projection"
+  label = "Texture Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "tileScale"
+  label = "Grid Scale"
+  kind = "number"
+  default = 4.0
+
+  [[material.field]]
+  key = "enableGridDeformation"
+  label = "Enable Grid Deformation"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "gridDeformationTexture"
+  label = "Grid Deformation Texture"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "gridDeformationWeight"
+  label = "Grid Deformation Weight"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseWeight"
+  label = "Grid Noise Weight"
+  kind = "number"
+  default = 0.1
+
+  [[material.field]]
+  key = "gridNoiseSeed"
+  label = "Grid Noise Seed"
+  kind = "count"
+  max = 1000000
+  default = 0
+
+  [[material.field]]
+  key = "mappingSeed"
+  label = "Mapping Seed"
+  kind = "count"
+  max = 1000000
+  default = 0
+
+  [[material.field]]
+  key = "coverage"
+  label = "Coverage"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "rotationEnabled"
+  label = "Enable Random Rotation"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "randomSeed"
+  label = "Random Rotation Seed"
+  kind = "count"
+  max = 1000000
+  default = 0
+
+  [[material.field]]
+  key = "tileRotationMax"
+  label = "Random Rotation Range"
+  kind = "count"
+  max = 1000
+  default = 360
+
+  [[material.field]]
+  key = "tileRotationSteps"
+  label = "Random Rotation Steps"
+  kind = "count"
+  max = 1000
+  default = 0
+
+  [[material.field]]
+  key = "enableBlending"
+  label = "Enable Blending"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "blendExponent"
+  label = "Blending Exponent"
+  kind = "number"
+  default = 4.0
+
+  [[material.field]]
+  key = "histogramInvariant"
+  label = "Histogram Invariant Blending"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "resolution_x"
+  label = "Resolution X"
+  kind = "count"
+  max = 1000000
+  default = 4096
+
+  [[material.field]]
+  key = "resolution_y"
+  label = "Resolution Y"
+  kind = "count"
+  max = 1000000
+  default = 4096
+
+  [[material.field]]
+  key = "showStructure"
+  label = "Show Tile Structure"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "showHexagons"
+  label = "Show Hexagonal Tiling"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "uvTransform_positionX"
+  label = "Texture Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "uvTransform_positionY"
+  label = "Texture Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "uvTransform_rotationZ"
+  label = "Texture Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "uvTransform_scaleX"
+  label = "Texture Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "uvTransform_scaleY"
+  label = "Texture Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_positionX"
+  label = "Grid Noise Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_positionY"
+  label = "Grid Noise Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_positionZ"
+  label = "Grid Noise Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_rotationX"
+  label = "Grid Noise Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_rotationY"
+  label = "Grid Noise Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_rotationZ"
+  label = "Grid Noise Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_scaleX"
+  label = "Grid Noise Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_scaleY"
+  label = "Grid Noise Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gridNoiseTransform_scaleZ"
+  label = "Grid Noise Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "tileTransform_positionX"
+  label = "Tile Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "tileTransform_positionY"
+  label = "Tile Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "tileTransform_rotationZ"
+  label = "Tile Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "tileTransform_scaleX"
+  label = "Tile Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "tileTransform_scaleY"
+  label = "Tile Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "uvwTransformTexture"
+label = "Octane UVW Transform"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Input Texture"
+  kind = "color"
+  default = [0.5, 0.5, 0.5]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "transform_positionX"
+  label = "Position X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionY"
+  label = "Position Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_positionZ"
+  label = "Position Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationX"
+  label = "Rotation X"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationY"
+  label = "Rotation Y"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_rotationZ"
+  label = "Rotation Z"
+  kind = "angle"
+  default = 0.0
+
+  [[material.field]]
+  key = "transform_scaleX"
+  label = "Scale Factor X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleY"
+  label = "Scale Factor Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "transform_scaleZ"
+  label = "Scale Factor Z"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "gradientTexture"
+label = "Octane Gradient Map"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "gradientInterpolationType"
+  label = "Interpolation Type"
+  kind = "choice"
+  choices = ["Constant", "Linear", "Smooth step", "Hermite (cardinal)"]
+  default = 1
+
+  [[material.field]]
+  key = "gradientInterpolationColorSpace"
+  label = "Interpolation Color Space"
+  kind = "choice"
+  choices = ["Physical", "Perceptual"]
+  default = 0
+
+  [[material.field]]
+  key = "input"
+  label = "Input Texture"
+  kind = "color"
+  default = [0.5, 0.5, 0.5]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "min"
+  label = "Start Value"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "max"
+  label = "End Value"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "colorcorrectionTexture"
+label = "Octane Color Correction"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Input"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "brightness"
+  label = "Brightness"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "hue"
+  label = "Hue"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "saturation"
+  label = "Saturation"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gamma"
+  label = "Gamma"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "contrast"
+  label = "Contrast"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gain"
+  label = "Gain"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "exposure"
+  label = "Exposure"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "mask"
+  label = "Mask"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "jitteredColorCorrectionTexture"
+label = "Octane Jittered Color Correction"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Input"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "randomSeed"
+  label = "Seed"
+  kind = "count"
+  max = 1000000
+  default = 0
+
+  [[material.field]]
+  key = "brightnessRange_x"
+  label = "Brightness Range X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "brightnessRange_y"
+  label = "Brightness Range Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "hueRange_x"
+  label = "Hue Range X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "hueRange_y"
+  label = "Hue Range Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "saturationRange_x"
+  label = "Saturation Range X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "saturationRange_y"
+  label = "Saturation Range Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gammaRange_x"
+  label = "Gamma Range X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gammaRange_y"
+  label = "Gamma Range Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "contrastRange_x"
+  label = "Contrast Range X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "contrastRange_y"
+  label = "Contrast Range Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "gainRange_x"
+  label = "Gain Range X"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "gainRange_y"
+  label = "Gain Range Y"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "exposureRange_x"
+  label = "Exposure Range X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "exposureRange_y"
+  label = "Exposure Range Y"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "mask"
+  label = "Mask"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "imageAdjustmentTexture"
+label = "Octane Image Adjustment"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input"
+  label = "Input Image"
+  kind = "color"
+  default = [0.18, 0.18, 0.18]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "bypass"
+  label = "Bypass"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "strength"
+  label = "Strength"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "hueRangeEnabled"
+  label = "Hue Range"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "hueRangeCenter"
+  label = "Affect Hue"
+  kind = "color"
+  default = [1.0, 0.4, 0.3]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "hueRangeWidth"
+  label = "Hue Range Width"
+  kind = "number"
+  default = 10.0
+
+  [[material.field]]
+  key = "hueRangeSoftness"
+  label = "Hue Range Softness"
+  kind = "number"
+  default = 10.0
+
+  [[material.field]]
+  key = "channelMappingEnabled"
+  label = "Channel Mapping"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "channelMappingRed"
+  label = "Red Mapping"
+  kind = "choice"
+  choices = ["Red", "Green", "Blue", "Red (inverse)", "Green (inverse)", "Blue (inverse)", "Luminance", "Luminance (inverse)", "Zero", "One"]
+  default = 0
+
+  [[material.field]]
+  key = "channelMappingGreen"
+  label = "Green Mapping"
+  kind = "choice"
+  choices = ["Red", "Green", "Blue", "Red (inverse)", "Green (inverse)", "Blue (inverse)", "Luminance", "Luminance (inverse)", "Zero", "One"]
+  default = 1
+
+  [[material.field]]
+  key = "channelMappingBlue"
+  label = "Blue Mapping"
+  kind = "choice"
+  choices = ["Red", "Green", "Blue", "Red (inverse)", "Green (inverse)", "Blue (inverse)", "Luminance", "Luminance (inverse)", "Zero", "One"]
+  default = 2
+
+  [[material.field]]
+  key = "brightnessAdjustmentEnabled"
+  label = "Brightness Adjustment"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "brightness"
+  label = "Brightness"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "contrast"
+  label = "Contrast"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "lift"
+  label = "Lift"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "pivot"
+  label = "Pivot"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "inverseGamma"
+  label = "Inverse Gamma"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "gamma"
+  label = "Gamma"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "colorAdjustmentEnabled"
+  label = "Color Adjustment"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "hueShift"
+  label = "Hue Shift"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "saturation"
+  label = "Saturation"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "tintColor"
+  label = "Tint Color"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "tintStrength"
+  label = "Tint Strength"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "outputTintEnabled"
+  label = "Output Tint"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "shadows"
+  label = "Shadows"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "midtones"
+  label = "Midtones"
+  kind = "color"
+  default = [0.2, 0.2, 0.2]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "highlights"
+  label = "Highlights"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "midtoneLevel"
+  label = "Midtone Luminance"
+  kind = "number"
+  default = 0.2
+
+  [[material.field]]
+  key = "clamp"
+  label = "Clamp"
+  kind = "check"
+  default = true
+
+  [[material.field]]
+  key = "clampLow"
+  label = "Clamp Low"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "clampHigh"
+  label = "Clamp High"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "colorKeyTexture"
+label = "Octane Color Key"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input"
+  label = "Input Image"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "keyColor"
+  label = "Key Color"
+  kind = "color"
+  default = [0.0, 1.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "mask"
+  label = "Mask"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "fillColor"
+  label = "Fill Color"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "cutoffLow"
+  label = "Low Cutoff"
+  kind = "number"
+  default = 0.5
+
+  [[material.field]]
+  key = "cutoffHigh"
+  label = "High Cutoff"
+  kind = "number"
+  default = 0.7
+
+  [[material.field]]
+  key = "gamma"
+  label = "Computation Gamma"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "projection"
+  label = "Projection"
+  kind = "choice"
+  choices = ["Mesh UV", "XYZ to UVW", "Box", "Triplanar", "Spherical", "Cylindrical", "Perspective", "Instance Position"]
+  default = 0
+
+  [[material.field]]
+  key = "cutoffLowU"
+  label = "U Cutoff Low"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "cutoffHighU"
+  label = "U Cutoff High"
+  kind = "number"
+  default = 1.0
+
+  [[material.field]]
+  key = "cutoffLowV"
+  label = "V Cutoff Low"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "cutoffHighV"
+  label = "V Cutoff High"
+  kind = "number"
+  default = 1.0
+
+[[material]]
+name = "colorSpaceConversionTexture"
+label = "Octane Color Space Conversion"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Input"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "colorSpaceConversion"
+  label = "Conversion"
+  kind = "choice"
+  choices = ["No conversion", "RGB to HSL", "HSL to RGB", "RGB to HSV", "HSV to RGB", "Linear sRGB to sRGB", "sRGB to linear sRGB", "RGB to xyY", "xyY to RGB", "RGB to XYZ", "XYZ to RGB"]
+  default = 3
+
+[[material]]
+name = "channelInvertTexture"
+label = "Octane Channel Inverter"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Input"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "invert"
+  label = "Invert Red Channel"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "invert1"
+  label = "Invert Green Channel"
+  kind = "check"
+  default = false
+
+  [[material.field]]
+  key = "invert2"
+  label = "Invert Blue Channel"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "channelMapTexture"
+label = "Octane Channel Mapper"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Input"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "index"
+  label = "Red Channel Index"
+  kind = "count"
+  max = 1000
+  default = 0
+
+  [[material.field]]
+  key = "index2"
+  label = "Green Channel Index"
+  kind = "count"
+  max = 1000
+  default = 1
+
+  [[material.field]]
+  key = "index3"
+  label = "Blue Channel Index"
+  kind = "count"
+  max = 1000
+  default = 2
+
+[[material]]
+name = "channelMergeTexture"
+label = "Octane Channel Merger"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "First Channel"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Second Channel"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture3"
+  label = "Third Channel"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "colorSpaceConversion"
+  label = "Conversion"
+  kind = "choice"
+  choices = ["No conversion", "RGB to HSL", "HSL to RGB", "RGB to HSV", "HSV to RGB", "Linear sRGB to sRGB", "sRGB to linear sRGB", "RGB to xyY", "xyY to RGB", "RGB to XYZ", "XYZ to RGB"]
+  default = 0
+
+[[material]]
+name = "channelPickTexture"
+label = "Octane Channel Picker"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Input"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "colorSpaceConversion"
+  label = "Conversion"
+  kind = "choice"
+  choices = ["No conversion", "RGB to HSL", "HSL to RGB", "RGB to HSV", "HSV to RGB", "Linear sRGB to sRGB", "sRGB to linear sRGB", "RGB to xyY", "xyY to RGB", "RGB to XYZ", "XYZ to RGB"]
+  default = 0
+
+  [[material.field]]
+  key = "colorChannel"
+  label = "Channel"
+  kind = "choice"
+  choices = ["1", "2", "3"]
+  default = 0
+
+[[material]]
+name = "gaussianspectrumTexture"
+label = "Octane Gaussian Spectrum"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "wavelength"
+  label = "Wavelength"
+  kind = "number"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "width"
+  label = "Width"
+  kind = "number"
+  default = 0.1
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "power"
+  label = "Power/brightness"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "floatsToColorTexture"
+label = "Octane Floats To Color"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input1"
+  label = "R"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "input2"
+  label = "G"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "input3"
+  label = "B"
+  kind = "number"
+  default = 0.0
+
+[[material]]
+name = "addTexture"
+label = "Octane Add Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Texture 1"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Texture 2"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "subtractTexture"
+label = "Octane Subtract Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Texture 1"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Texture 2"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "cosinemixTexture"
+label = "Octane Cosine Mix Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "amount"
+  label = "Mix Amount"
+  kind = "number"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "First Texture"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Second Texture"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "clampTexture"
+label = "Octane Clamp Texture"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input"
+  label = "Input Texture"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "min"
+  label = "Minimum"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "max"
+  label = "Maximum"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "rangeTexture"
+label = "Octane Range"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input"
+  label = "Value"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "interpolationType"
+  label = "Interpolation"
+  kind = "choice"
+  choices = ["Linear", "Smoothstep", "Smootherstep", "Steps", "Posterize"]
+  default = 0
+
+  [[material.field]]
+  key = "inputMin"
+  label = "Input Minimum"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "inputMax"
+  label = "Input Maximum"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "outputMin"
+  label = "Output Minimum"
+  kind = "number"
+  default = 0.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "outputMax"
+  label = "Output Maximum"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "interpolationSteps"
+  label = "Levels"
+  kind = "count"
+  max = 1000
+  default = 8
+
+  [[material.field]]
+  key = "clamp"
+  label = "Clamp"
+  kind = "check"
+  default = true
+
+[[material]]
+name = "compareTexture"
+label = "Octane Comparison"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Input A"
+  kind = "color"
+  default = [0.5, 0.5, 0.5]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Input B"
+  kind = "number"
+  default = 0.5
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "operationType"
+  label = "Operation"
+  kind = "choice"
+  choices = ["Less (A < B)", "Greater (A > B)", "Equal (A == B)", "Not equal (A != B)", "Less or equal (A <= B)", "Greater or equal (A >= B)"]
+  default = 0
+
+  [[material.field]]
+  key = "texture3"
+  label = "If True"
+  kind = "color"
+  default = [1.0, 1.0, 1.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture4"
+  label = "If False"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "mathBinaryTexture"
+label = "Octane Binary Math Operation"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Argument A"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Argument B"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "operationType"
+  label = "Operation"
+  kind = "choice"
+  choices = ["Add", "Divide", "Exponential [a^b]", "Logarithm [log_b(a)]", "Multiply", "Remainder (always positive)", "Remainder (keeps sign of a)", "Subtract", "Maximum value", "Minimum value", "Arc tangent", "Cross product", "Dot product"]
+  default = 0
+
+[[material]]
+name = "mathUnaryTexture"
+label = "Octane Unary Math Operation"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Argument"
+  kind = "color"
+  default = [0.0, 0.0, 0.0]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "operationType"
+  label = "Operation"
+  kind = "choice"
+  choices = ["Absolute value", "Exponential [2^x]", "Exponential [e^x]", "Exponential [e^x - 1]", "Fraction", "Inverse square root [1/sqrt(x)]", "Invert [1-x]", "Logarithm base 10", "Logarithm base 2", "Logarithm base e", "Logarithm base radix", "Negate [-x]", "Reciprocal [1/x]", "Sign", "Square root [sqrt(x)]", "Degrees to radians", "Radians to degrees", "Round", "Round down", "Round up", "Truncate", "Arc cosine", "Arc sine", "Arc tangent", "Cosine", "Hyperbolic cosine", "Hyperbolic sine", "Hyperbolic tangent", "Sine", "Tangent", "Length", "Normalize"]
+  default = 0
+
+[[material]]
+name = "randomMapTexture"
+label = "Octane Random Map"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "input"
+  label = "Input Texture"
+  kind = "color"
+  default = [0.7, 0.7, 0.7]
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "inputScale"
+  label = "Input Scale"
+  kind = "count"
+  max = 1000
+  default = 1
+
+  [[material.field]]
+  key = "noiseType"
+  label = "Noise Function"
+  kind = "choice"
+  choices = ["Perlin", "Unsigned perlin", "Cell", "Hash"]
+  default = 0
+
+[[material]]
+name = "raySwitchTexture"
+label = "Octane Ray Switch"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture"
+  label = "Camera Ray"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture1"
+  label = "Shadow Ray"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture2"
+  label = "Diffuse Ray"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture3"
+  label = "Reflection Ray"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture4"
+  label = "Refraction Ray"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture5"
+  label = "AO Ray"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "texture6"
+  label = "Photon Ray"
+  kind = "number"
+  default = 1.0
+  port = "octane_bridge.texture"
+
+[[material]]
+name = "spotlightTexture"
+label = "Octane Spotlight"
+output = "octane_bridge.texture"
+
+  [[material.field]]
+  key = "orientation"
+  label = "Orientation"
+  kind = "choice"
+  choices = ["Surface normal", "Direction - world space", "Direction - object space", "Target point - world space", "Target point - object space"]
+  default = 2
+
+  [[material.field]]
+  key = "target_x"
+  label = "Direction Or Target X"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "target_y"
+  label = "Direction Or Target Y"
+  kind = "number"
+  default = -1.0
+
+  [[material.field]]
+  key = "target_z"
+  label = "Direction Or Target Z"
+  kind = "number"
+  default = 0.0
+
+  [[material.field]]
+  key = "coneAngle"
+  label = "Cone Angle"
+  kind = "number"
+  default = 60.0
+
+  [[material.field]]
+  key = "hardness"
+  label = "Hardness"
+  kind = "number"
+  default = 0.75
+
+  [[material.field]]
+  key = "normalize"
+  label = "Normalize Power"
+  kind = "check"
+  default = false
+
 [[menu]]
 path = "Octane/Add Material/Universal"
 separator_before = true
@@ -3680,4 +11873,388 @@ command = "operandi.shader.create octane_bridge.multiplyTexture"
 [[menu]]
 path = "Octane/Add Node/Invert Texture"
 command = "operandi.shader.create octane_bridge.invertTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Noise Texture"
+command = "operandi.shader.create octane_bridge.noiseTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Fractal Noise"
+command = "operandi.shader.create octane_bridge.fractalNoiseTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/FBM Noise"
+command = "operandi.shader.create octane_bridge.fbmNoiseTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/FBM Flow Noise"
+command = "operandi.shader.create octane_bridge.fbmFlowNoiseTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Fractal Flow Noise"
+command = "operandi.shader.create octane_bridge.fractalFlowNoiseTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Turbulence Texture"
+command = "operandi.shader.create octane_bridge.turbulenceTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Ridged Fractal Texture"
+command = "operandi.shader.create octane_bridge.rgfractalTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Cell Noise"
+command = "operandi.shader.create octane_bridge.cellnoiseTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Cinema 4D Noise"
+command = "operandi.shader.create octane_bridge.c4dNoiseTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Smooth Voronoi Contours"
+command = "operandi.shader.create octane_bridge.voronoiSmoothContoursTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Marble Texture"
+command = "operandi.shader.create octane_bridge.marbleTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Woodgrain"
+command = "operandi.shader.create octane_bridge.woodgrainTexture"
+
+[[menu]]
+path = "Octane/Add Node/Noise/Volume Cloud"
+command = "operandi.shader.create octane_bridge.volumeCloudTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Checks Texture"
+command = "operandi.shader.create octane_bridge.checksTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Tile Patterns"
+command = "operandi.shader.create octane_bridge.tilePatternsTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Stripes"
+command = "operandi.shader.create octane_bridge.stripesTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Wave Pattern"
+command = "operandi.shader.create octane_bridge.wavePatternTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Sine Wave Texture"
+command = "operandi.shader.create octane_bridge.sinewaveTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Saw Wave Texture"
+command = "operandi.shader.create octane_bridge.sawwaveTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Triangle Wave Texture"
+command = "operandi.shader.create octane_bridge.trianglewaveTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/CMYK Halftone"
+command = "operandi.shader.create octane_bridge.halftoneTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Scratches"
+command = "operandi.shader.create octane_bridge.scratchesTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Flakes"
+command = "operandi.shader.create octane_bridge.flakesTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Hagelslag"
+command = "operandi.shader.create octane_bridge.hagelslagTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Chainmail"
+command = "operandi.shader.create octane_bridge.chainmailTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Color Squares"
+command = "operandi.shader.create octane_bridge.colorSquaresTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Circle Spiral"
+command = "operandi.shader.create octane_bridge.circleSpiralTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Fan Spiral"
+command = "operandi.shader.create octane_bridge.fanSpiralTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Sine Wave Fan"
+command = "operandi.shader.create octane_bridge.sineWaveFanTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Glowing Circle"
+command = "operandi.shader.create octane_bridge.glowingCircleTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Moire Mosaic"
+command = "operandi.shader.create octane_bridge.moireMosaicTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Pixel Flow"
+command = "operandi.shader.create octane_bridge.pixelFlowTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Fractal"
+command = "operandi.shader.create octane_bridge.fractalTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Rot Fractal"
+command = "operandi.shader.create octane_bridge.rotFractalTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Mandelbulb"
+command = "operandi.shader.create octane_bridge.mandelbulbTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Tripper"
+command = "operandi.shader.create octane_bridge.tripperTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Procedural Effects"
+command = "operandi.shader.create octane_bridge.proceduralEffectsTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Matrix Effect"
+command = "operandi.shader.create octane_bridge.matrixTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Digits"
+command = "operandi.shader.create octane_bridge.digitsTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Star Field"
+command = "operandi.shader.create octane_bridge.starFieldTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Snow Effect"
+command = "operandi.shader.create octane_bridge.snowTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Rain Bump"
+command = "operandi.shader.create octane_bridge.rainBumpTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Iridescent"
+command = "operandi.shader.create octane_bridge.iridescentTexture"
+
+[[menu]]
+path = "Octane/Add Node/Pattern/Gradient Generator"
+command = "operandi.shader.create octane_bridge.gradientGeneratorTexture"
+
+[[menu]]
+path = "Octane/Add Node/Field/Planar Field"
+command = "operandi.shader.create octane_bridge.fieldPlanarTexture"
+
+[[menu]]
+path = "Octane/Add Node/Field/Spherical Field"
+command = "operandi.shader.create octane_bridge.fieldSphericalTexture"
+
+[[menu]]
+path = "Octane/Add Node/Field/Angular Field"
+command = "operandi.shader.create octane_bridge.fieldAngularTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Dirt Texture"
+command = "operandi.shader.create octane_bridge.dirtTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Curvature Texture"
+command = "operandi.shader.create octane_bridge.curvatureTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Falloff Map"
+command = "operandi.shader.create octane_bridge.falloffTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Normal"
+command = "operandi.shader.create octane_bridge.normalTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Position"
+command = "operandi.shader.create octane_bridge.positionTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Sample Position"
+command = "operandi.shader.create octane_bridge.samplePositionTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Ray Direction"
+command = "operandi.shader.create octane_bridge.rayDirectionTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Relative Distance"
+command = "operandi.shader.create octane_bridge.relativeDistanceTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Z Depth"
+command = "operandi.shader.create octane_bridge.zDepthTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Polygon Side"
+command = "operandi.shader.create octane_bridge.sideTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/UV Coordinate"
+command = "operandi.shader.create octane_bridge.uvTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/UV Coordinate With Transform"
+command = "operandi.shader.create octane_bridge.transformedUvTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/W Coordinate"
+command = "operandi.shader.create octane_bridge.wTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Surface Tangent DPdu"
+command = "operandi.shader.create octane_bridge.dpduTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Surface Tangent DPdv"
+command = "operandi.shader.create octane_bridge.dpdvTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Instance Range"
+command = "operandi.shader.create octane_bridge.instanceRangeTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Instance Highlight"
+command = "operandi.shader.create octane_bridge.instanceHighlightTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Random Color Texture"
+command = "operandi.shader.create octane_bridge.randomcolorTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Object Layer Color"
+command = "operandi.shader.create octane_bridge.objectLayerColorTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Color Vertex Attribute"
+command = "operandi.shader.create octane_bridge.colourVertexattributeTexture"
+
+[[menu]]
+path = "Octane/Add Node/Geometry/Grayscale Vertex Attribute"
+command = "operandi.shader.create octane_bridge.floatVertexattributeTexture"
+
+[[menu]]
+path = "Octane/Add Node/Image/Grayscale Image"
+command = "operandi.shader.create octane_bridge.floatimageTexture"
+
+[[menu]]
+path = "Octane/Add Node/Image/Alpha Image"
+command = "operandi.shader.create octane_bridge.alphaimageTexture"
+
+[[menu]]
+path = "Octane/Add Node/Mapping/Triplanar Map"
+command = "operandi.shader.create octane_bridge.triplanarTexture"
+
+[[menu]]
+path = "Octane/Add Node/Mapping/Chaos Texture"
+command = "operandi.shader.create octane_bridge.chaosTexture"
+
+[[menu]]
+path = "Octane/Add Node/Mapping/UVW Transform"
+command = "operandi.shader.create octane_bridge.uvwTransformTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Gradient Map"
+command = "operandi.shader.create octane_bridge.gradientTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Color Correction"
+command = "operandi.shader.create octane_bridge.colorcorrectionTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Jittered Color Correction"
+command = "operandi.shader.create octane_bridge.jitteredColorCorrectionTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Image Adjustment"
+command = "operandi.shader.create octane_bridge.imageAdjustmentTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Color Key"
+command = "operandi.shader.create octane_bridge.colorKeyTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Color Space Conversion"
+command = "operandi.shader.create octane_bridge.colorSpaceConversionTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Channel Inverter"
+command = "operandi.shader.create octane_bridge.channelInvertTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Channel Mapper"
+command = "operandi.shader.create octane_bridge.channelMapTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Channel Merger"
+command = "operandi.shader.create octane_bridge.channelMergeTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Channel Picker"
+command = "operandi.shader.create octane_bridge.channelPickTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Gaussian Spectrum"
+command = "operandi.shader.create octane_bridge.gaussianspectrumTexture"
+
+[[menu]]
+path = "Octane/Add Node/Colour/Floats To Color"
+command = "operandi.shader.create octane_bridge.floatsToColorTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Add Texture"
+command = "operandi.shader.create octane_bridge.addTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Subtract Texture"
+command = "operandi.shader.create octane_bridge.subtractTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Cosine Mix Texture"
+command = "operandi.shader.create octane_bridge.cosinemixTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Clamp Texture"
+command = "operandi.shader.create octane_bridge.clampTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Range"
+command = "operandi.shader.create octane_bridge.rangeTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Comparison"
+command = "operandi.shader.create octane_bridge.compareTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Binary Math Operation"
+command = "operandi.shader.create octane_bridge.mathBinaryTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Unary Math Operation"
+command = "operandi.shader.create octane_bridge.mathUnaryTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Random Map"
+command = "operandi.shader.create octane_bridge.randomMapTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Ray Switch"
+command = "operandi.shader.create octane_bridge.raySwitchTexture"
+
+[[menu]]
+path = "Octane/Add Node/Math/Spotlight"
+command = "operandi.shader.create octane_bridge.spotlightTexture"
 # --- Octane materials (end)

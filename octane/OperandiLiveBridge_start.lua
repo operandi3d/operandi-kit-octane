@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (c) 2026 Leonard Billeke
+-- Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 -- Starts (or restarts) the Operandi LiveBridge service in the current Octane project.
 -- Run it from Octane's Script menu once per session, or after opening another
 -- project. It places a scripted node graph named "Operandi LiveBridge Service" in the
