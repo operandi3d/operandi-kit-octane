@@ -438,7 +438,8 @@ def _element(layer, passes, missing, frame_size=None):
         e["uvMatrix"] = comp_image.uv_matrix(layer, frame_size or (1920, 1080), layer.get("size"))
     if layer["kind"] == "curve":
         from . import comp_looks
-        e["pins"], e["curve"] = comp_looks.split_curve(e["pins"])
+        e["pins"], e["curve"] = comp_looks.split_curve(
+            e["pins"], [k[len("pin_"):] for k in layer.get("keys") or () if k.startswith("pin_")])
     if layer["kind"] == "lut":
         e["file"] = layer.get("file", "")
         # without a file there is nothing to apply

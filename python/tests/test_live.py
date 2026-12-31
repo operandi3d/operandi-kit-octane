@@ -78,6 +78,21 @@ class LiveTests(unittest.TestCase):
         self.live.tick()
         self.assertEqual(self.scene.asked, [[7], [7], [7]])
 
+    def test_a_status_without_a_boot_is_no_other_octane(self):
+        # a second reset there takes the comps away again
+        self.beat()
+        with open(os.path.join(self.ex.out, "status.json"), "w") as f:
+            f.write('{"gen": 0, "boot": "b1"}')
+        self.live.tick()
+        self.ack()
+        self.live.resend()
+        self.assertEqual(self.live.boot, "b1")
+        sent, resets = len(self.scene.asked), self.live.sync.resets
+        with open(os.path.join(self.ex.out, "status.json"), "w") as f:
+            f.write('{"gen": %d, "boot": "b1"}' % self.ex.gen)
+        self.live.tick()
+        self.assertEqual((len(self.scene.asked), self.live.sync.resets), (sent, resets))
+
     def test_geometry_only_for_new_revisions(self):
         self.beat()
         self.assertIsNotNone(self.live.tick())

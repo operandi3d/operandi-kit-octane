@@ -273,7 +273,8 @@ operandi3d/operandi#1081 and its follow-up.
 **Building a look.** Curves, LUT and OCIO Look are effects and adjustment
 layers like the others. Curves moves five points of the curve for all
 channels and three each for red, green and blue, every one with a
-stopwatch; there is no curve to draw. Choose LUT File… in the LUT's menu
+stopwatch; there is no curve to draw. The points for red, green and blue
+need the Curve Mode "Each RGB channel". Choose LUT File… in the LUT's menu
 takes a .cube file. OCIO Look lists the looks of the scene's OCIO config.
 Looks > Keep This Comp as a Look writes the comp to Documents/Octane
 Renders/Looks, without keys, bars and pre-comps. Use on This Comp puts its
@@ -281,7 +282,8 @@ adjustment layers on top, in place of those of the look before; Open as New
 Comp brings all its layers. Copy Effects
 and Paste Effects are in a layer's right-click menu. Before / After, in the
 menus of a comp, takes effects and adjustments out of the live picture and
-puts them back; renders always have them. Curves and OCIO Look need the
+puts them back; F9 and animation renders always have them, Save Image saves
+what is on the screen. Curves and OCIO Look need the
 service 0.8.60.
 
 **Compositor over time.** A layer's opacity, amount and on/off can hold

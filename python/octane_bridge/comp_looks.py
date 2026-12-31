@@ -40,9 +40,12 @@ def curve_fields():
             for channel, group, points in CHANNELS for name, label, x in points]
 
 
-def split_curve(pins):
+def split_curve(pins, keyed=()):
     """(Octane's own pins, {channel: points}). A straight curve has no
-    points: Octane's own start, which changes nothing."""
+    points: Octane's own start, which changes nothing. A point left where
+    it is doesn't hold the curve, which would dip beside a raised one (the
+    shadows darker when only the midtones rise). One of the `keyed` pins
+    always counts, so the curve doesn't jump as it passes its place."""
     own = {k: v for k, v in pins.items() if not k.startswith(CURVE)}
     top = max(1.0, float(own.get("customCurveMaxValue", 1.0)))
     out = {}
@@ -51,6 +54,8 @@ def split_curve(pins):
         if all(abs(x - y) < 1e-6 for x, y in ys):
             out[channel] = []
             continue
+        fixed = [x for name, _, x in points if curve_pin(channel, name) in keyed]
+        ys = [(x, y) for x, y in ys if x in (0.0, 1.0) or x in fixed or abs(x - y) >= 1e-6]
         if channel != "primary":
             ys = [(0.0, 0.0)] + ys + [(1.0, 1.0)]
         out[channel] = [[x * top, max(0.0, min(1.0, y)) * top] for x, y in ys]
