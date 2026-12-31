@@ -412,7 +412,12 @@ def _tick_once():
         if _view is not None:
             _view.after()
         _follow_comp_undo()
-        if _comps and (comp_time.timed(_comps) or _following(_comps)):
+        resets = _live.sync.resets
+        if _comps and resets != _comp_resets[0]:
+            # a reset (a render job's end, another Octane) removed the comps
+            _comp_sent[0] = None
+        _comp_resets[0] = resets
+        if _comps and (_comp_sent[0] is None or comp_time.timed(_comps) or _following(_comps)):
             _send_comps(_live, quiet=True)
         if _comps is not None:
             _write_comp_stack()
@@ -2167,6 +2172,7 @@ def _send_comps(link, quiet=False):
     return op
 
 
+_comp_resets = [0]        # the resets sent when the comps last went over
 _comp_live = {}           # {(row id, key): value} of a number being dragged
 _comp_sent = [None]       # the comps op as last sent (json), so a tick sends only changes
 _comp_holder = [None]     # the render camera, which holds the comps' keys
@@ -2208,9 +2214,10 @@ def _comp_now():
 
 def _comps_by_frame(link, frames):
     """{frame: [comps op]} for an animation render, when the comps change
-    with time; {} otherwise."""
+    with time, or when Octane has them without their look (Before); {}
+    otherwise."""
     comps = _load_comps()
-    if not comps or not comp_time.timed(comps):
+    if not comps or not (comp_time.timed(comps) or _comp_view["before"]):
         return {}
     passes, _ = _passes(link)
     _, _, at = comp_time.read_query(_comp_query(frames), _comp_holder[0])

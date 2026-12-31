@@ -244,7 +244,7 @@ def farm_picture(link):
     try:
         out = []
         boot = (link.exchange.status() or {}).get("boot")
-        if boot != link.boot:
+        if boot is not None and boot != link.boot:
             sync.forget()           # another Octane: it has nothing yet
             link.boot = boot
         if link.baked is not None:

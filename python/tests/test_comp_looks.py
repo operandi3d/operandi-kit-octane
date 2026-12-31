@@ -37,13 +37,20 @@ class ColourTest(unittest.TestCase):
         comp_stack.set_value(c, l["id"], "pin_customCurveMode", "Each RGB channel")
         e = sent(c)[l["id"]]
         self.assertEqual(e["pins"], {"customCurveMode": 0})
-        self.assertEqual(e["curve"]["primary"], [[0.0, 0.0], [0.25, 0.2], [0.5, 0.5], [0.75, 0.75], [1.0, 1.0]])
-        self.assertEqual(e["curve"]["blue"][3], [0.75, 0.8])
+        self.assertEqual(e["curve"]["primary"], [[0.0, 0.0], [0.25, 0.2], [1.0, 1.0]])
+        self.assertEqual(e["curve"]["blue"], [[0.0, 0.0], [0.75, 0.8], [1.0, 1.0]])
         self.assertEqual(e["curve"]["red"], [])
         comp_stack.set_value(c, l["id"], "pin_customCurveMaxValue", "10")
         self.assertEqual(sent(c)[l["id"]]["curve"]["primary"][1], [2.5, 2.0])
         fields = [f["key"] for f in comp_menu.property_fields(l)]
         self.assertIn("pin_curve_midtones", fields)                 # a stopwatch each
+
+    def test_a_keyed_point_of_a_curve_always_counts(self):
+        c = comps()
+        l = add(c[0], "curve")
+        comp_stack.set_value(c, l["id"], "pin_curve_shadows", "0.2")
+        l["keys"] = ["pin_curve_midtones"]
+        self.assertEqual(sent(c)[l["id"]]["curve"]["primary"], [[0.0, 0.0], [0.25, 0.2], [0.5, 0.5], [1.0, 1.0]])
 
     def test_a_lut_needs_a_file(self):
         c = comps()

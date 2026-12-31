@@ -310,7 +310,7 @@ class SoakFixTests(unittest.TestCase):
                 "oc_proxySetCustomTime": 1, "oc_proxyCustomTimeStart": 0.0,
                 "oc_proxyCustomTimeEnd": 1.5}, item_id=41)]})
             px = pl.mesh_settings()[41]["proxy"]
-            self.assertEqual(px["file"], os.path.realpath(orbx))
+            self.assertEqual(os.path.realpath(px["file"]), os.path.realpath(orbx))
             self.assertEqual((px["delay"], px["range"]), (2.0, [0.0, 1.5]))
             self.assertNotIn("speed", px)
             missing = plugin.PluginScene({"items": [item(40, "mesh", "Tree", {

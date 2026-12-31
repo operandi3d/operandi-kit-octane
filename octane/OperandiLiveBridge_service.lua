@@ -854,6 +854,9 @@ local KEEP = { ["Render Target"] = true, Camera = true, Geometry = true, Film = 
                Imager = true, Postproc = true, RenderLayer = true, lut = true,
                VisibleEnvironment = true }
 function OPS.reset(op)
+  -- the comps go too and come again in a later batch: the one shown is
+  -- shown again then (COMP.showWanted)
+  if (S.displayPass or 0) >= 10000 then S.displayWanted = { id = S.displayPass, until_ = now() + 8000 } end
   -- the render target's own nodes are kept, each once (a second copy of one
   -- of them, from an older run, is removed)
   local rt = find(PFX .. "Render Target")
@@ -5484,6 +5487,15 @@ function COMP.curve(n, curve)
   if fresh then pcall(n.evaluate, n) end
 end
 
+-- Is it the whole name of something in the OCIO config's text? (Part of
+-- one would do for a plain find.)
+function COMP.ocioNamed(text, name)
+  for found in text:gmatch("name:%s*([^,}\r\n]+)") do
+    if found:gsub("%s+$", ""):gsub("^[\"'](.*)[\"']$", "%1") == name then return true end
+  end
+  return false
+end
+
 -- An OCIO look for a comp layer; false when Octane's config doesn't have it:
 -- Octane then stops at an error dialog (see OPS.ocio).
 function COMP.ocioLook(n, e, used)
@@ -5491,7 +5503,7 @@ function COMP.ocioLook(n, e, used)
   local okU, use = pcall(prefs.getAttribute, prefs, "ocioUseConfigOverride")
   local okF, file = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
   local text = okU and okF and use and type(file) == "string" and file ~= "" and readFile(file) or nil
-  if not text or not text:find(e.ocioLook, 1, true) then
+  if not text or not COMP.ocioNamed(text, e.ocioLook) then
     logError("comp layer " .. tostring(e.name) .. ": Octane's OCIO config has no look " .. e.ocioLook)
     return false
   end
@@ -6484,7 +6496,7 @@ local function saveFrame()
       width = st.size[1], height = st.size[2], t = t, errors = S.errors,
       paused = octane.render.isPaused(), active = S.started, target = S.activeTarget,
       offline = S.offline and S.offline.file or nil, realtime = S.realtime or false,
-      stats = renderStats(st),
+      boot = S.boot, stats = renderStats(st),
     })
   end
 end
@@ -6710,6 +6722,7 @@ function SVC.onInit(self, graph)
   octane.file.createDirectory(DIR .. "/meshes")
   if _G.__qkLiveBridgeTimer then pcall(octane.timer.stop, _G.__qkLiveBridgeTimer) end
   _G.__qkLiveBridgeInstance = INSTANCE
+  S.boot = INSTANCE
   S.initAt = now()
   _G.__qkLiveBridgeTimer = octane.timer.create(TICK, tick)
   SVC.timer = _G.__qkLiveBridgeTimer
