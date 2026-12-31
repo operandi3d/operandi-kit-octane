@@ -61,6 +61,7 @@ class Sync:
         self.shared_view = False
         # a render's frame: not held to the size the render view can show
         self.full_size = False
+        self.resets = 0         # resets sent: each takes the comps with it
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
         self.objects = None       # signature of the last object list
@@ -449,6 +450,7 @@ class Sync:
         if not self.started:
             out.append({"op": "reset"})
             self.started = True
+            self.resets += 1
         kit_layers = snap.get("kit_layers") or {}
         self._find_solo(kit_layers)
         render = snap.get("render", {})
@@ -762,13 +764,13 @@ class Sync:
         """After the service restarted (another Octane project): send all again."""
         keyed, kernel, values = self.keyed_vis, self.kernel, self.node_values
         pl, key, lights, links = self.plugin, self.plugin_key, self.light_values, self.link_masks
-        proxied, loose = self.proxies, self.loose_materials
+        proxied, loose, resets = self.proxies, self.loose_materials, self.resets
         shared, solo, shown, full = self.shared_view, self.solo, self.solo_shown, self.full_size
         self.__init__(self.exchange, self.scale, self.max_samples)
         self.shared_view, self.solo, self.solo_shown, self.full_size = shared, solo, shown, full
         self.keyed_vis, self.kernel, self.node_values = keyed, kernel, values
         self.plugin, self.plugin_key, self.light_values, self.link_masks = pl, key, lights, links
-        self.proxies, self.loose_materials = proxied, loose
+        self.proxies, self.loose_materials, self.resets = proxied, loose, resets
 
 
 def _object_id_passes(values):

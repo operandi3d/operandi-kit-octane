@@ -236,6 +236,8 @@ def set_value(comps, row_id, key, value):
             layer.pop("follow", None)
         else:
             layer["follow"] = lid
+    elif (key, target.get("kind")) in (("file", "lut"), ("ocio", "ociolook")):
+        comp_menu.set_look_field(target, key, value)
     elif key == "file" and child is None and layer["kind"] == "image":
         compositor.update_layer(layer, file=value)
     elif key in comp_time.BOX_KEYS and child is not None:

@@ -319,6 +319,20 @@ class CompKeysTest(CompCommandsTest):
         self.assertIn(("operandi.rig.userChannelRemove", {"item": 9, "name": "c1l1_opacity"}),
                       [(c, a) for c, a in self.lines])
 
+    def test_a_render_has_the_look_while_the_live_picture_is_without(self):
+        kit = self.kit
+        before = kit._comp_view["before"]
+        self.addCleanup(lambda: kit._comp_view.update(before=before))
+        kit.comp("new")
+        kit.compLayer("add", kind="contrast", amount="0.2")
+        kit._comp_view["before"] = False
+        self.assertEqual(kit._comps_by_frame(kit._live, [1]), {})       # Octane has them as they are
+        kit._comp_view["before"] = True
+        kit._send_comps(kit._live, quiet=True)
+        live = [o for o in self.sent() if o["op"] == "comps"][-1]
+        self.assertFalse(live["comps"][0]["layers"][1]["on"])
+        self.assertTrue(kit._comps_by_frame(kit._live, [1])[1][0]["comps"][0]["layers"][1]["on"])
+
     def test_a_layer_range_and_the_pass_drop_down(self):
         kit = self.kit
         kit._sync_comp_panel(PASSES)

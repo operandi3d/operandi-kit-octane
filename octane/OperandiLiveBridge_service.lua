@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.59"
+SVC.VERSION = "0.8.60"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -854,6 +854,9 @@ local KEEP = { ["Render Target"] = true, Camera = true, Geometry = true, Film = 
                Imager = true, Postproc = true, RenderLayer = true, lut = true,
                VisibleEnvironment = true }
 function OPS.reset(op)
+  -- the comps go too and come again in a later batch: the one shown is
+  -- shown again then (COMP.showWanted)
+  if (S.displayPass or 0) >= 10000 then S.displayWanted = { id = S.displayPass, until_ = now() + 8000 } end
   -- the render target's own nodes are kept, each once (a second copy of one
   -- of them, from an older run, is removed)
   local rt = find(PFX .. "Render Target")
@@ -5461,6 +5464,62 @@ function COMP.blendMode(name)
   return nil
 end
 
+-- The points of a Curves layer (kit comp_looks.py), channel by channel.
+COMP.CURVES = { primary = "A_CUSTOM_CURVE_POINTS_PRIMARY", red = "A_CUSTOM_CURVE_POINTS_SECONDARY_RED",
+                green = "A_CUSTOM_CURVE_POINTS_SECONDARY_GREEN", blue = "A_CUSTOM_CURVE_POINTS_SECONDARY_BLUE" }
+
+function COMP.curve(n, curve)
+  local fresh = false
+  for channel, attr in pairs(COMP.CURVES) do
+    local id, points = octane[attr], curve[channel] or {}
+    if id then
+      local ok, cur = pcall(n.getAttribute, n, id)
+      local same = ok and type(cur) == "table" and #cur == #points
+      for i = 1, same and #points or 0 do
+        if math.abs(cur[i][1] - points[i][1]) > 1e-5 or math.abs(cur[i][2] - points[i][2]) > 1e-5 then same = false end
+      end
+      if not same then
+        if not pcall(n.setAttribute, n, id, points, false) then logError("comp curve: its " .. channel .. " points weren't taken") end
+        fresh = true
+      end
+    end
+  end
+  if fresh then pcall(n.evaluate, n) end
+end
+
+-- Is it the whole name of a look in the OCIO config's text? Part of one, or
+-- a colour space's, ends in Octane's error dialog.
+function COMP.ocioNamed(text, name)
+  local section
+  for line in text:gmatch("[^\r\n]+") do
+    section = line:match("^([%w_]+):") or section
+    local found = section == "looks" and line:match("name:%s*([^,}]+)")
+    if found and found:gsub("%s+$", ""):gsub("^[\"'](.*)[\"']$", "%1") == name then return true end
+  end
+  return false
+end
+
+-- An OCIO look for a comp layer; false when Octane's config doesn't have it:
+-- Octane then stops at an error dialog (see OPS.ocio).
+function COMP.ocioLook(n, e, used)
+  local prefs = octane.project.getPreferences()
+  local okU, use = pcall(prefs.getAttribute, prefs, "ocioUseConfigOverride")
+  local okF, file = pcall(prefs.getAttribute, prefs, "ocioConfigOverrideFilename")
+  local text = okU and okF and use and type(file) == "string" and file ~= "" and readFile(file) or nil
+  if not text or not COMP.ocioNamed(text, e.ocioLook) then
+    logError("comp layer " .. tostring(e.name) .. ": Octane's OCIO config has no look " .. e.ocioLook)
+    return false
+  end
+  local lname = PFX .. "cocio " .. e.id
+  local l = ensure(octane.NT_OCIO_LOOK, lname)
+  used[lname] = true
+  pcall(l.setAttribute, l, "ocioUseViewLook", false, false)
+  pcall(l.setAttribute, l, "ocioLookName", e.ocioLook, false)
+  pcall(l.evaluate, l)
+  COMP.link(n, "ocioLook", l)
+  return true
+end
+
 function COMP.node(e, used)
   local name = PFX .. "cl " .. e.id
   if type(octane[e.nt or ""]) ~= "number" then
@@ -5480,6 +5539,8 @@ function COMP.node(e, used)
     local okA, cur = pcall(n.getAttribute, n, octane.A_FILENAME)
     if okA and (cur or "") ~= f then n:setAttribute(octane.A_FILENAME, f); n:evaluate() end
   end
+  if e.curve then COMP.curve(n, e.curve) end
+  if e.ocioLook and e.ocioLook ~= "" and not COMP.ocioLook(n, e, used) then pcall(setPin, n, "enabled", false) end
   if e.layerName ~= nil then
     -- a layer of a multi-layer EXR (offline compositing)
     local okL, cur = pcall(n.getAttribute, n, octane.A_IMAGE_CHOSEN_LAYER_NAME)
@@ -5601,7 +5662,7 @@ function COMP.apply()
     end
     COMP.link(rt, "compositeAovs", g)
   end
-  for _, prefix in ipairs({ PFX .. "cl ", PFX .. "cb ", PFX .. "cfx ", PFX .. "ctex ", PFX .. "comp ", PFX .. "comps" }) do
+  for _, prefix in ipairs({ PFX .. "cl ", PFX .. "cb ", PFX .. "cfx ", PFX .. "ctex ", PFX .. "cocio ", PFX .. "comp ", PFX .. "comps" }) do
     for _, n in ipairs(ownedWithPrefix(prefix)) do
       local k = INAME(n)
       if not used[k] then S.known[k] = nil; n:destroy() end
@@ -6438,7 +6499,7 @@ local function saveFrame()
       width = st.size[1], height = st.size[2], t = t, errors = S.errors,
       paused = octane.render.isPaused(), active = S.started, target = S.activeTarget,
       offline = S.offline and S.offline.file or nil, realtime = S.realtime or false,
-      stats = renderStats(st),
+      boot = S.boot, stats = renderStats(st),
     })
   end
 end
@@ -6664,6 +6725,7 @@ function SVC.onInit(self, graph)
   octane.file.createDirectory(DIR .. "/meshes")
   if _G.__qkLiveBridgeTimer then pcall(octane.timer.stop, _G.__qkLiveBridgeTimer) end
   _G.__qkLiveBridgeInstance = INSTANCE
+  S.boot = INSTANCE
   S.initAt = now()
   _G.__qkLiveBridgeTimer = octane.timer.create(TICK, tick)
   SVC.timer = _G.__qkLiveBridgeTimer

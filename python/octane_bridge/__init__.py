@@ -412,7 +412,12 @@ def _tick_once():
         if _view is not None:
             _view.after()
         _follow_comp_undo()
-        if _comps and (comp_time.timed(_comps) or _following(_comps)):
+        resets = _live.sync.resets
+        if _comps and resets != _comp_resets[0]:
+            # a reset (a render job's end, another Octane) removed the comps
+            _comp_sent[0] = None
+        _comp_resets[0] = resets
+        if _comps and (_comp_sent[0] is None or comp_time.timed(_comps) or _following(_comps)):
             _send_comps(_live, quiet=True)
         if _comps is not None:
             _write_comp_stack()
@@ -2153,6 +2158,9 @@ def _send_comps(link, quiet=False):
             continue
         comp_time.put(found[2] if found[2] is not None else found[1], key, v)
     comps = _followed(comps, link)
+    if _comp_view["before"]:
+        from . import comp_looks
+        comps = comp_looks.before(comps)
     op, missing = compositor.comps_op(comps, passes, *_mask_target())
     import json
     text = json.dumps(op, sort_keys=True)
@@ -2164,6 +2172,7 @@ def _send_comps(link, quiet=False):
     return op
 
 
+_comp_resets = [0]        # the resets sent when the comps last went over
 _comp_live = {}           # {(row id, key): value} of a number being dragged
 _comp_sent = [None]       # the comps op as last sent (json), so a tick sends only changes
 _comp_holder = [None]     # the Octane Compositor item's id, once found
@@ -2224,9 +2233,10 @@ def _comp_now():
 
 def _comps_by_frame(link, frames):
     """{frame: [comps op]} for an animation render, when the comps change
-    with time; {} otherwise."""
+    with time, or when Octane has them without their look (Before); {}
+    otherwise."""
     comps = _load_comps()
-    if not comps or not comp_time.timed(comps):
+    if not comps or not (comp_time.timed(comps) or _comp_view["before"]):
         return {}
     passes, _ = _passes(link)
     _, _, at = comp_time.read_query(_comp_query(frames), _comp_holder[0])
@@ -2256,7 +2266,7 @@ def _load_layer_types():
         pass
 
 
-_comp_view = {"selected": None, "closed": set(), "opened": set(), "hidden": set()}
+_comp_view = {"selected": None, "closed": set(), "opened": set(), "hidden": set(), "before": False}
 
 
 def _write_comp_stack():
@@ -2271,6 +2281,7 @@ def _write_comp_stack():
         info = (link.scene.snapshot() or {}).get("time") or {}
     except Exception:
         info = {}
+    comp_menu.LOOKS[:] = _config_looks()
     comps = _comps or []
     key_frames, channel_frames = {}, {}
     if comp_time.keyed(comps):
@@ -2392,6 +2403,16 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
     if action == "reveal":
         _comp_reveal(comps)
         return False
+    if action == "lutpanel":
+        _open_panel("compLut")
+        return False
+    if action == "before":
+        # only what is seen live: a render always has the look
+        _comp_view["before"] = not _comp_view["before"]
+        _send_comps(_need_live(), quiet=True)
+        return False
+    if action in ("keeplook", "uselook", "looktocomp", "deletelook"):
+        return _comp_look(comps, action, tab, value)
     if not id:
         # a view button (Duplicate, Delete): the chosen row
         id = _comp_view["selected"]
@@ -2433,6 +2454,14 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
     elif action == "effect":
         compositor.add_effect(found[1], value)
         _comp_view["closed"].discard(found[1]["id"])
+    elif action == "copyfx":
+        from . import comp_looks
+        comp_looks.copy_effects(found[1], found[2])
+        return False
+    elif action == "pastefx":
+        from . import comp_looks
+        comp_looks.paste_effects(found[1])
+        _comp_view["closed"].discard(found[1]["id"])
     elif action == "newmatte":
         matte = comp_stack.new_matte(comps, found[1]["id"])
         _comp_view["selected"] = matte["id"]
@@ -2469,6 +2498,35 @@ def _comp_stack_action(comps, action, id, key, value, to, place, start, end, res
         raise ValueError("compStack action: tab, select, open, set, animate, move, range, key, "
                          "drop, add, pass, effect, mask, duplicate, delete, newcomp, deletecomp, showcomp or "
                          "grapheditor")
+    return True
+
+
+def _comp_look(comps, action, tab, name):
+    """A look kept or used (comp_looks.py); returns whether the comps
+    changed. tab: the comp whose tab's menu it came from, else None."""
+    global _comp_index
+    from . import comp_looks
+    if tab is not None:
+        _comp_index = tab
+    if action == "deletelook":
+        comp_looks.delete(name)
+        return False
+    if action == "looktocomp":
+        _comp_index = comp_looks.as_comp(comps, name)
+        return True
+    if not comps:
+        raise ValueError("no comp yet")
+    c = comps[_comp_index]
+    if action == "keeplook":
+        now = comp_time.at_time(comps, None, comp_time.read_query(_comp_query(), _comp_holder[0])[1]) \
+            if comp_time.keyed(comps) else comps
+        print("Octane: kept the look %s" % comp_looks.path_of(comp_looks.save(now[_comp_index])))
+        return False
+    _, gone = comp_looks.apply(c, name)
+    for layer in gone:
+        _comp_unkey_all(layer)
+    if any(_comp_view["selected"] and str(_comp_view["selected"]).startswith(l["id"]) for l in gone):
+        _comp_view["selected"] = None
     return True
 
 
@@ -2546,6 +2604,56 @@ def compImage(file=None):
     _changed()
     _write_comp_stack()
     print("Octane: image layer %s" % os.path.basename(path))
+
+
+def compLut(file=None):
+    """A LUT file for the chosen LUT, else as a new effect of the chosen
+    layer, or as an adjustment over the whole comp when none is chosen: the
+    Choose LUT File… panel's button, or a script."""
+    import operandi
+    from . import comp_stack
+    comps = _load_comps()
+    try:
+        found = comp_stack.find(comps, _comp_view["selected"] or "")
+        layer, child = (found[1], found[2]) if found is not None else (None, None)
+        target = next((t for t in (child, layer) if t is not None and t.get("kind") == "lut"), None)
+        if target is None:
+            # checked before anything is made
+            comp_menu.set_look_field({}, "file", file)
+            if not str(file or "").strip():
+                raise ValueError("Choose a LUT file (.cube) first")
+            if layer is not None and layer["kind"] in compositor.SOURCES:
+                target = compositor.add_effect(layer, "lut")
+                _comp_view["closed"].discard(layer["id"])
+            else:
+                _comp_add(comps, "kind:lut", layer["id"] if layer is not None else None, "above")
+                target = comp_stack.find(comps, _comp_view["selected"])[1]
+        comp_menu.set_look_field(target, "file", file)
+    except ValueError as e:
+        raise operandi.CommandError(str(e))
+    _changed()
+    _write_comp_stack()
+    print("Octane: LUT %s" % (target["file"] or "(none)"))
+
+
+def _config_looks():
+    """The looks of the OCIO config the scene or the panel names."""
+    import os
+    import operandi
+    from . import renderer_settings as rs
+    config = ""
+    try:
+        config = operandi.query(rs.SETTING, renderer=rs.RENDERER, key=rs.OCIO_CONFIG) or ""
+    except Exception:
+        pass
+    config = os.path.expanduser(str(config or _panel_text("ocioConfig") or "").strip())
+    if config != _config_looks_read[0]:
+        info = ocio.read(config) if config else {}
+        _config_looks_read[:] = [config, [n for n in ocio.look_choices(info) if n not in (ocio.NONE, ocio.VIEW_LOOK)]]
+    return _config_looks_read[1]
+
+
+_config_looks_read = [None, []]
 
 
 def _comp_named(comps, text):

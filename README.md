@@ -270,6 +270,22 @@ it showed when the kit is reloaded. Needs the stack view of Operandi's
 kit API (PR #1030); the icons under the layers and the striped rows need
 operandi3d/operandi#1081 and its follow-up.
 
+**Building a look.** Curves, LUT and OCIO Look are effects and adjustment
+layers like the others. Curves moves five points of the curve for all
+channels and three each for red, green and blue, every one with a
+stopwatch; there is no curve to draw. The points for red, green and blue
+need the Curve Mode "Each RGB channel". Choose LUT File… in the LUT's menu
+takes a .cube file. OCIO Look lists the looks of the scene's OCIO config.
+Looks > Keep This Comp as a Look writes the comp to Documents/Octane
+Renders/Looks, without keys, bars and pre-comps. Use on This Comp puts its
+adjustment layers on top, in place of those of the look before; Open as New
+Comp brings all its layers. Copy Effects
+and Paste Effects are in a layer's right-click menu. Before / After, in the
+menus of a comp, takes effects and adjustments out of the live picture and
+puts them back; F9 and animation renders always have them, Save Image saves
+what is on the screen. Curves and OCIO Look need the
+service 0.8.60.
+
 **Compositor over time.** A layer's opacity, amount and on/off can hold
 keys: pick the value in the panel's Timeline section and press Key Value
 Now. The keys are ordinary Operandi keys on user channels of an "Octane
@@ -664,7 +680,7 @@ picker had no imager to work on).
 | `python/octane_bridge/comp_schema.py` | each layer kind's Octane pins (labels, defaults, ranges) and the AOVs a pass layer reads, from qkLiveBridge's comp schema |
 | `icons/*.svg` | the toolbar and panel icons, from qkLiveBridge's icons.py (realtime.svg and matte.svg are the kit's own) |
 | `python/octane_bridge/live.py` | the live tick: snapshot, geometry for changed meshes, one batch at a time |
-| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped, 0.8.52 a selector per pass group and smaller mesh files in the ORBX, 0.8.53 shots as render targets in one ORBX, 0.8.55 glass and the index of refraction on Operandi's own materials, 0.8.56 spots as sphere lights, IES files that turn with the light and light through glass, 0.8.57 a constant environment after a gradient or an image, 0.8.58 glowing materials, 0.8.59 inputs of ORBX proxies, and proxies on copies) |
+| `octane/OperandiLiveBridge_service.lua` | the Octane side: reads batches, keeps the "Operandi ..." nodes in step, saves frames, exports ORBX (qkLiveBridge's, 0.8.11 adds the colour environment and the daylight's sun direction, 0.8.12 OSL textures, 0.8.13 the compositor's layer checks, 0.8.14 the white balance picker, 0.8.15 the kernel type, 0.8.16 the camera imager and the settings pages, 0.8.17 nodes named "Operandi ..." instead of "qkLB ...", 0.8.18 the name Operandi LiveBridge: files, service graph and the bridge folder `OperandiLiveBridge`, 0.8.19 bit-mask pins, the render layer node and render AOV and geometry node types by name, 0.8.20 a reset keeps the render target's settings nodes (imager, post processing, render layer, LUT), 0.8.21 a reset no longer destroys the service's own graph, 0.8.22 the visible environment survives a reset, 0.8.40 points-only updates of deforming meshes, 0.8.41 image layers that move, 0.8.42 the first frame of an animation render waits for its own image, 0.8.43 and 0.8.44 the shutter alignment takes on a new node, 0.8.45 files replaced on Windows too: heartbeat, status and frames, 0.8.46 the live frame as a BMP straight from Octane's render buffer instead of a PNG, 0.8.47 the node catalog for the Schematic, 0.8.48 Octane's constants and enum pin details in it, 0.8.50 moves paced by finished frames, and no BMP while the view shows the shared frame, 0.8.51 a waiting save can be taken early or dropped, 0.8.52 a selector per pass group and smaller mesh files in the ORBX, 0.8.53 shots as render targets in one ORBX, 0.8.55 glass and the index of refraction on Operandi's own materials, 0.8.56 spots as sphere lights, IES files that turn with the light and light through glass, 0.8.57 a constant environment after a gradient or an image, 0.8.58 glowing materials, 0.8.59 inputs of ORBX proxies, and proxies on copies, 0.8.60 curves and OCIO looks in comps) |
 | `octane/OperandiLiveBridge_start.lua` | starts the service in the open Octane project |
 | `octane/OperandiBatch.lua` | the batch Octane: a second Octane without a window that renders the queued jobs one after another |
 | `python/octane_bridge/pass_export.py` | the render passes as one ORBX: the frames, switching the scene through them and back |

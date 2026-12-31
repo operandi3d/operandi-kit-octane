@@ -429,7 +429,7 @@ class Live:
         self.baked = None
         self.bakes = 0
         if self.exchange.service_alive():
-            self.boot = (self.exchange.status() or {}).get("boot")
+            self.boot = (self.exchange.status() or {}).get("boot") or self.boot
         return self.sync.push(self.full_snapshot())
 
     def send(self, op):
