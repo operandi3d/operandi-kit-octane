@@ -5,12 +5,14 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from octane_bridge import comp_time, compositor  # noqa: E402
 
 PASSES = [{"id": 0, "name": "Beauty"}, {"id": 3, "name": "Diffuse"}, {"id": 7, "name": "Reflection"}]
+CAMERA = 5      # the render camera's id
 
 
 class CompositorTest(unittest.TestCase):
@@ -255,22 +257,23 @@ class CompTimeTest(unittest.TestCase):
 
 
 class CompKeysTest(CompCommandsTest):
-    """Keys on a layer's values: user channels on the Octane Compositor
-    item, read back at the current time."""
+    """Keys on a layer's values: user channels on the render
+    camera, read back at the current time."""
 
     def setUp(self):
         super().setUp()
         fake = sys.modules["operandi"]
         self.lines = []
-        self.items = [{"id": 1, "name": "Camera", "selected": False}]
+        self.items = [{"id": CAMERA, "name": "Camera", "selected": False}]
+        p = mock.patch.object(self.kit, "_render_camera", lambda: CAMERA)
+        p.start()
+        self.addCleanup(p.stop)
         self.tags = {}
         self.now = {}
         self.frame = 0
 
         def run(command, check=True, **args):
             self.lines.append((command, args))
-            if command == "item.create":
-                self.items.append({"id": 9, "name": "Octane Compositor", "selected": True})
             return True
 
         def items(tag=None, value=None):
@@ -296,9 +299,9 @@ class CompKeysTest(CompCommandsTest):
         kit.comp("new")
         kit.compLayer("key", layer="1", value="0")
         added = [a for c, a in self.lines if c == "operandi.rig.userChannelAdd"]
-        self.assertEqual(added, [{"item": 9, "name": "c1l1_opacity", "type": "float",
+        self.assertEqual(added, [{"item": CAMERA, "name": "c1l1_opacity", "type": "float",
                                   "default": 1.0, "min": 0.0, "max": 1.0}])
-        self.assertIn(("key", {"item": 9, "names": ("c1l1_opacity",)}), self.lines)
+        self.assertIn(("key", {"item": CAMERA, "names": ("c1l1_opacity",)}), self.lines)
         self.assertEqual(kit._comps[0]["layers"][0]["keys"], ["opacity"])
         # time moves: the tick sends the comps with the value now
         self.now = {"c1l1_opacity": 0.3}
@@ -310,14 +313,29 @@ class CompKeysTest(CompCommandsTest):
         self.assertEqual(len(self.sent()), count)
         # a change in the panel keys it at the current time
         kit.compLayer("update", layer="1", opacity="80")
-        self.assertIn(("operandi.rig.userChannelSet", {"item": 9, "name": "c1l1_opacity", "value": 0.8}),
+        self.assertIn(("operandi.rig.userChannelSet", {"item": CAMERA, "name": "c1l1_opacity", "value": 0.8}),
                       self.lines)
         # removing the keys keeps the value now
         kit.compLayer("unkey", layer="1", value="opacity")
         self.assertNotIn("keys", kit._comps[0]["layers"][0])
         self.assertEqual(kit._comps[0]["layers"][0]["opacity"], 0.3)
-        self.assertIn(("operandi.rig.userChannelRemove", {"item": 9, "name": "c1l1_opacity"}),
+        self.assertIn(("operandi.rig.userChannelRemove", {"item": CAMERA, "name": "c1l1_opacity"}),
                       [(c, a) for c, a in self.lines])
+
+    def test_no_item_is_added_and_a_deleted_comp_takes_its_channels_along(self):
+        kit = self.kit
+        kit.comp("new")
+        kit.compLayer("key", layer="1", value="0")
+        kit.comp("delete")
+        self.assertIn(("operandi.rig.userChannelRemove", {"item": CAMERA, "name": "c1l1_opacity"}), self.lines)
+        self.assertNotIn("item.create", [c for c, _ in self.lines])
+
+    def test_keys_need_a_render_camera(self):
+        kit = self.kit
+        with mock.patch.object(kit, "_render_camera", lambda: None):
+            with self.assertRaises(sys.modules["operandi"].CommandError):
+                kit._comp_holder_id(create=True)
+            self.assertIsNone(kit._comp_holder_id())
 
     def test_a_render_has_the_look_while_the_live_picture_is_without(self):
         kit = self.kit
@@ -345,7 +363,7 @@ class CompKeysTest(CompCommandsTest):
         last = [o for o in self.sent() if o["op"] == "comps"][-1]
         self.assertFalse(last["comps"][0]["layers"][1]["on"])
         kit.comp("timeline")
-        self.assertIn(("select.item", {"item": 9}), self.lines)
+        self.assertIn(("select.item", {"item": CAMERA}), self.lines)
         self.assertIn(("operandi.panel.popover", {"panel": "graphEditor"}), self.lines)
 
 

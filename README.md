@@ -288,11 +288,12 @@ service 0.8.60.
 
 **Compositor over time.** A layer's opacity, amount and on/off can hold
 keys: pick the value in the panel's Timeline section and press Key Value
-Now. The keys are ordinary Operandi keys on user channels of an "Octane
-Compositor" item the kit adds to the scene (`c1l2_opacity` is comp 1,
-layer 2), so Operandi's timeline, dope sheet and graph editor show, move
-and undo them and they save with the scene; Show Keys selects that item
-and opens the graph editor. Changing a keyed value in the panel keys it
+Now. The keys are ordinary Operandi keys on user channels of the render
+camera, where the comps are kept too (`c1l2_opacity` is comp 1, layer 2),
+so Operandi's timeline, dope sheet and graph editor show, move and undo
+them and they save with the scene; Show Keys selects the camera and opens
+the graph editor. Keys on the "Octane Compositor" item of a kit before
+0.8.6 aren't read. Changing a keyed value in the panel keys it
 at the current time; Remove Value's Keys drops them and keeps the value
 of the moment. From Frame / To Frame (Set Layer Range) give a layer its
 bar: outside it the layer is off. The live link sends the comps again as

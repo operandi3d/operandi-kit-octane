@@ -5,7 +5,7 @@
 layer is on.
 
 Keys are ordinary Operandi keys. A layer value that is animated gets a
-user channel on the scene's "Octane Compositor" item (`<layer id>_<value>`,
+user channel on the render camera, where the comps are (`<layer id>_<value>`,
 e.g. c1l2_opacity), so Operandi's timeline, dope sheet and graph editor
 show the keys, move them, undo them and save them with the scene, as
 qkLiveBridge keeps its compositor keys as Modo keys on the layer groups.
@@ -32,10 +32,6 @@ PIN = "pin_"
 # left), so a rectangle or ellipse can move and grow over time (Leo,
 # 2026-12-15: animatable paths).
 BOX_KEYS = ("boxLeft", "boxTop", "boxRight", "boxBottom")
-
-# The tag that marks the item holding the channels.
-HOLDER_TAG = "octaneCompositor"
-HOLDER_KIND = "octane_bridge.compositor"
 
 
 def channel(layer_id, key):

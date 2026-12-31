@@ -2068,7 +2068,7 @@ def _load_comps():
     without a camera, an undo), else the ones in memory."""
     global _comps, _comp_index
     store = _store()
-    camera = _render_camera()
+    camera = _comp_holder_id()
     kept = (camera, store.text(camera))
     if _comps is None or kept != _comps_kept[0]:
         _comps = store.load(camera)
@@ -2175,37 +2175,18 @@ def _send_comps(link, quiet=False):
 _comp_resets = [0]        # the resets sent when the comps last went over
 _comp_live = {}           # {(row id, key): value} of a number being dragged
 _comp_sent = [None]       # the comps op as last sent (json), so a tick sends only changes
-_comp_holder = [None]     # the Octane Compositor item's id, once found
-HOLDER_NAME = "Octane Compositor"
+_comp_holder = [None]     # the render camera, which holds the comps' keys
 
 
 def _comp_holder_id(create=False):
     """The item whose user channels hold the comps' keys (comp_time.py):
-    the item tagged octaneCompositor; with create, a new "Octane
-    Compositor" kit item when there is none."""
-    import operandi
-    found = [i["id"] for i in operandi.items(tag=comp_time.HOLDER_TAG)]
-    if found:
-        _comp_holder[0] = found[0]
-        return found[0]
-    _comp_holder[0] = None
-    if not create:
-        return None
-    before = {i["id"] for i in operandi.items()}
-    answer = operandi.run("item.create", type=comp_time.HOLDER_KIND)
-    after = operandi.items()
-    new = [i["id"] for i in after if i["id"] not in before]
-    if not new:
-        # item.create selects the new item alone
-        new = [i["id"] for i in after if i.get("selected") and i.get("kind") == "kit"
-               and i.get("name") == HOLDER_NAME and not i.get("tags")]
-    if not new:
-        _log("holder: item.create answered %r; items before %s, after %s"
-             % (answer, sorted(before), [(i["id"], i.get("name")) for i in after]))
-        raise operandi.CommandError("Couldn't add the Octane Compositor item")
-    operandi.set_tag(new[0], comp_time.HOLDER_TAG, "comps")
-    _comp_holder[0] = new[0]
-    return new[0]
+    the render camera, which has the comps too. With create it's an error
+    when the scene has none."""
+    _comp_holder[0] = _render_camera()
+    if _comp_holder[0] is None and create:
+        import operandi
+        raise operandi.CommandError("The comps' keys are kept on the render camera: add a camera first")
+    return _comp_holder[0]
 
 
 def _comp_query(frames=None):
@@ -2811,7 +2792,8 @@ def comp(action="show", name=None, comp=None, path=None, start=None, end=None, s
     _comp_index = _index(comp, len(comps), _comp_index)
     c = comps[_comp_index]
     if action == "delete":
-        comps.pop(_comp_index)
+        for layer in comps.pop(_comp_index)["layers"]:
+            _comp_unkey_all(layer)
         _comp_index = max(0, _comp_index - 1)
         _changed()
     elif action in ("on", "off"):
@@ -2826,12 +2808,12 @@ def comp(action="show", name=None, comp=None, path=None, start=None, end=None, s
         _comp_status()
         print("\n".join(compositor.describe(comps, _comp_index)))
     elif action == "timeline":
-        # the keys live on the Octane Compositor item: select it, show them
+        # the keys live on the render camera: select it, show them
         holder = _comp_holder_id(create=True)
         operandi.run("select.item", item=holder)
         if operandi.run("operandi.panel.popover", check=False, panel="graphEditor") is False:
             operandi.run("layout.window", hash="graphEditor")
-        print("Octane: the comps' keys are on the Octane Compositor item (timeline, graph editor)")
+        print("Octane: the comps' keys are on the render camera (timeline, graph editor)")
     else:
         raise operandi.CommandError("comp action: new, delete, show, on, off, list or timeline")
 
