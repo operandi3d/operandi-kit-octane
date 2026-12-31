@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Leonard Billeke
 # Additional permission (GPL section 7): see LICENSE-EXCEPTION.
 import os
+import re
 import sys
 import tempfile
 import types
@@ -51,6 +52,22 @@ class ColourTest(unittest.TestCase):
         comp_stack.set_value(c, l["id"], "pin_curve_shadows", "0.2")
         l["keys"] = ["pin_curve_midtones"]
         self.assertEqual(sent(c)[l["id"]]["curve"]["primary"], [[0.0, 0.0], [0.25, 0.2], [0.5, 0.5], [1.0, 1.0]])
+
+    def test_the_service_only_takes_whole_names_of_looks(self):
+        try:
+            from lupa import lua54
+        except ImportError:
+            self.skipTest("lupa not installed")
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "octane", "OperandiLiveBridge_service.lua")
+        with open(path, encoding="utf-8") as f:
+            code = re.search(r"function COMP.ocioNamed.*?\nend\n", f.read(), re.S).group(0)
+        named = lua54.LuaRuntime().execute("local COMP = {}\n" + code + "\nreturn COMP.ocioNamed")
+        config = ("colorspaces:\n  - !<ColorSpace>\n    name: linear\nlooks:\n  - !<Look>\n    name: warm film\n"
+                  "  - !<Look> {name: soft, process_space: linear}\n")
+        self.assertTrue(named(config, "warm film"))
+        self.assertTrue(named(config, "soft"))
+        for wrong in ("warm", "Warm film", "linear", "nothing"):
+            self.assertFalse(named(config, wrong), wrong)
 
     def test_a_lut_needs_a_file(self):
         c = comps()

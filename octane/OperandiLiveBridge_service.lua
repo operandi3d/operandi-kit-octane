@@ -5487,11 +5487,14 @@ function COMP.curve(n, curve)
   if fresh then pcall(n.evaluate, n) end
 end
 
--- Is it the whole name of something in the OCIO config's text? (Part of
--- one would do for a plain find.)
+-- Is it the whole name of a look in the OCIO config's text? Part of one, or
+-- a colour space's, ends in Octane's error dialog.
 function COMP.ocioNamed(text, name)
-  for found in text:gmatch("name:%s*([^,}\r\n]+)") do
-    if found:gsub("%s+$", ""):gsub("^[\"'](.*)[\"']$", "%1") == name then return true end
+  local section
+  for line in text:gmatch("[^\r\n]+") do
+    section = line:match("^([%w_]+):") or section
+    local found = section == "looks" and line:match("name:%s*([^,}]+)")
+    if found and found:gsub("%s+$", ""):gsub("^[\"'](.*)[\"']$", "%1") == name then return true end
   end
   return false
 end
