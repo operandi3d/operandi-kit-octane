@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.63"
+SVC.VERSION = "0.8.64"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -678,7 +678,10 @@ local function rebuildGroup()
       top[#top + 1] = treeNode("obj", id)
     end
   end
-  for id, _ in pairs(S.lights or {}) do top[#top + 1] = treeNode("light", id) end
+  for id, _ in pairs(S.lights or {}) do
+    -- (a mesh light has no node here: its glowing meshes are objects)
+    if find(PFX .. "light " .. id) then top[#top + 1] = treeNode("light", id) end
+  end
   for id, _ in pairs(S.scatters or {}) do top[#top + 1] = PFX .. "scatter " .. id end
   local groups = {}
   for key, _ in pairs(children) do groups[key] = find(key) or ensure(octane.NT_GEO_GROUP, key) end
@@ -3605,7 +3608,10 @@ local function buildMeshLight(l)
       if m then WIRE_EMITTER(m, mat) end
     end
   end
-  dropNode(PFX .. "light " .. id)          -- a light node from another kind
+  if find(PFX .. "light " .. id) then      -- a light node from another kind
+    dropNode(PFX .. "light " .. id)
+    S.groupSig = nil
+  end
   for _, what in ipairs(LIGHT_PARTS) do
     if not used[what] then dropNode(PFX .. what .. " " .. id) end
   end
@@ -4014,10 +4020,11 @@ local function applyAnimation(tmp, anim, report, live)
     -- toon lights carry their power themselves; a toon directional light has a sun direction, no transform
     local em = firstNamed(tmp, PFX .. "lightem " .. id) or firstNamed(tmp, PFX .. "lightnode " .. id)
     if not em and light and pinIndex(light, "power") then em = light end
-    local ok = light ~= nil
-    if ok and l.matrix and pinIndex(light, "transform") then
+    -- a mesh light has no light node, only its emission
+    local ok = light ~= nil or firstNamed(tmp, PFX .. "lightmat " .. id) ~= nil
+    if light and l.matrix and pinIndex(light, "transform") then
       ok = animate(inputNode(light, "transform"), octane.A_TRANSFORM, xtimes, l.matrix)
-    elseif ok and l.matrix and pinIndex(light, "sundir") then
+    elseif light and l.matrix and pinIndex(light, "sundir") then
       local dirs = {}
       for i, m in ipairs(l.matrix) do
         local x, y, z = m[1][1], m[2][1], m[3][1]

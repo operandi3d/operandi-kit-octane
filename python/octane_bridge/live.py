@@ -90,6 +90,10 @@ class ScatterRows:
         return snap
 
 
+# What a light has in a full snapshot only (Operandi's scene_snapshot_lights.rs).
+FULL_LIGHT_KEYS = ("user_channels", "mesh", "use_mesh_transform", "radiance", "links")
+
+
 def merge_transforms(full, moves):
     """`full` with the camera, lights and mesh matrices of a transforms
     snapshot (operandi.scene_snapshot(transforms=True))."""
@@ -97,11 +101,11 @@ def merge_transforms(full, moves):
     if moves.get("camera"):
         snap["camera"] = moves["camera"]
     if "lights" in moves and "lights" in full:
-        # a transforms snapshot leaves the lights' channels out: they stay
-        # as the full one had them until the next
-        held = {l.get("id"): l["user_channels"] for l in full["lights"] if l.get("user_channels")}
-        snap["lights"] = [dict(l, user_channels=held[l.get("id")])
-                          if l.get("id") in held and "user_channels" not in l else l
+        # a transforms snapshot leaves out what only the full one says of a
+        # light (its channels, a mesh light's mesh, a dome's radiance): that
+        # stays as the full one had it until the next
+        held = {l.get("id"): l for l in full["lights"]}
+        snap["lights"] = [dict({k: v for k, v in held.get(l.get("id"), {}).items() if k in FULL_LIGHT_KEYS}, **l)
                           for l in moves["lights"]]
     if "locators" in moves:
         snap["locators"] = moves["locators"]
