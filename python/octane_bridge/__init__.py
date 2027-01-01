@@ -128,6 +128,8 @@ def _status_text():
             text += "; " + missing
         if _live.sync.proxy_note:
             text += "; " + _live.sync.proxy_note
+        if _live.sync.link_note:
+            text += "; " + _live.sync.link_note
     return text
 
 

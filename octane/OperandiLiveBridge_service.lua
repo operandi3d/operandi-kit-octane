@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.63"
+SVC.VERSION = "0.8.64"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -717,6 +717,7 @@ function labelFor(internal)
   if kind == "lightdist" then return lid(id) .. " distribution" end
   if kind == "lightgeo" then return lid(id) .. " portal" end
   if kind == "lighttree" then return lid(id) .. " · " .. (more:gsub("^%S+ %d+ ", "")) end
+  if id == "scatter" and (kind == "ol" or kind == "olmap") then id = more end
   if kind == "lightlayer" or kind == "ol" then return lid(id) .. " object layer" end
   if kind == "olmap" then return lid(id) .. " layer map" end
   if kind == "ctex" then
@@ -1406,6 +1407,7 @@ local function objectLayer(id, geo, layer)
   end
   return m
 end
+SVC.objectLayer = objectLayer      -- (the scatters' too; no local more)
 
 -- What decides an object's nodes (not its matrix): unchanged, the object is
 -- left as it is. Modo sends the whole list whenever one object changes, and
@@ -2972,12 +2974,14 @@ function OPS.scatters(op)
       if not ok then logError("scatter blur " .. sct.id .. ": " .. tostring(err)) end
     end
     node:evaluate()
-    node:connectTo("geometry", mesh)
+    -- an object layer for all copies (0.8.64): which lights light them
+    node:connectTo("geometry", SVC.objectLayer("scatter " .. sct.id, mesh, sct.layer))
     S.scatters[sct.id] = proxy or sct.key
   end
   for id, _ in pairs(S.scatters) do
     if not keep[id] then
       local n = find(PFX .. "scatter " .. id); if n then n:destroy() end
+      SVC.objectLayer("scatter " .. id, nil, nil)
       S.scatters[id] = nil
     end
   end
