@@ -71,6 +71,33 @@ def frame_key(t, fps):
     return int(round(float(t) * float(fps or 24.0)))
 
 
+# Where a light's values sit on its nodes in Octane ("light", its emission
+# "em", its object layer "layer"), by their place in a `lights` entry.
+_LIGHT_VALUES = ((None, "spread", "light", "analyticLightSpreadAngle"),
+                 (None, "hardness", "light", "analyticLightSpreadCutoffHardness"),
+                 ("spot", None, "light", None), ("pins", None, "light", None),
+                 ("emission", None, "em", None), ("layer", None, "layer", None))
+
+
+def _light_pins(series):
+    """The settings of one light that change over the `series` of its
+    entries, as {node: {pin: values}}; a switch is 0 or 1. Its power goes
+    the older way. A light that becomes another kind of light in between
+    keeps its first settings: Octane has no key for that."""
+    if len({e.get("kind") for e in series}) != 1:
+        return {}
+    out = {}
+    for group, key, node, pin in _LIGHT_VALUES:
+        held = [(e.get(group) or {}) if group else e for e in series]
+        for name in [key] if key else sorted(held[0]):
+            values = [h.get(name) for h in held]
+            if (group, name) == ("emission", "power") or not all(isinstance(v, (bool, int, float)) for v in values):
+                continue
+            if _varies(values):
+                out.setdefault(node, {})[pin or name] = [float(v) for v in values]
+    return out
+
+
 def sample(scene, times, exchange, camera="varying", progress=None, lights=None):
     """Samples `scene` at `times`. camera: "varying" keys only the camera
     values that change, "always" keys all of them (an export whose live
@@ -120,7 +147,7 @@ def sample(scene, times, exchange, camera="varying", progress=None, lights=None)
         if keyed:
             anim["camera"] = keyed
 
-    # lights that move or change their power
+    # lights that move or change their power or their Octane settings
     items = lights or (lambda s: ops.lights_op(s.get("lights"), skip=ops.sun_light(snaps[0])))
     entries = [{e["id"]: e for e in items(s)["items"]} if s.get("lights") else {} for s in snaps]
     lights = {}
@@ -139,6 +166,9 @@ def sample(scene, times, exchange, camera="varying", progress=None, lights=None)
             entry["power"] = powers
         if _varies(colours):
             entry["color"] = colours
+        pins = _light_pins([of_frame.get(lid) or first[lid] for of_frame in entries])
+        if pins:
+            entry["pins"] = pins
         if entry:
             lights[lid] = entry
     if lights:

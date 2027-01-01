@@ -13,7 +13,8 @@ IMPORTS = 0
 
 local PT = { "MATERIAL", "TEXTURE", "FLOAT", "INT", "BOOL", "GEOMETRY", "TRANSFORM", "CAMERA", "FILM_SETTINGS",
              "KERNEL", "ENVIRONMENT", "IMAGER", "POSTPROCESSING", "RENDER_PASSES", "RENDER_LAYER",
-             "ANIMATION_SETTINGS", "RENDERTARGET", "OUTPUT_AOV_GROUP", "PROJECTION", "MEDIUM", "EMISSION" }
+             "ANIMATION_SETTINGS", "RENDERTARGET", "OUTPUT_AOV_GROUP", "PROJECTION", "MEDIUM", "EMISSION",
+             "OBJECTLAYER" }
 octane = { GT_STANDARD = "graph", GT_GEOMETRYARCHIVE = "archive", A_VALUE = "value", A_FILENAME = "file",
            A_PIN_COUNT = "count", A_TRANSFORMS = "transforms", A_TRANSFORM = "matrix", A_USER_INSTANCE_IDS = "ids",
            P_TRANSFORM = "transform", P_GEOMETRY = "geometry" }
@@ -33,7 +34,14 @@ local TYPES = {
   NT_PROJ_UVW = { "PROJECTION", {} }, NT_PROJ_BOX = { "PROJECTION", { { "transform", "TRANSFORM" } } },
   NT_MEDIUM = { "MEDIUM", {} },
   NT_EMIS_TEXTURE = { "EMISSION", { { "surfaceBrightness", "BOOL" }, { "doubleSided", "BOOL" }, { "power", "FLOAT" },
+                                    { "samplingRate", "FLOAT" }, { "lightPassId", "INT" }, { "castShadows", "BOOL" },
                                     { "efficiency or texture", "TEXTURE" } } },
+  NT_LIGHT_ANALYTIC = { "GEOMETRY", { { "transform", "TRANSFORM" }, { "emission", "EMISSION" }, { "objectLayer", "OBJECTLAYER" },
+                                      { "analyticLightType", "INT" }, { "quadAnalyticLightSize", "FLOAT" },
+                                      { "analyticLightSpreadAngle", "FLOAT" }, { "analyticLightSpreadCutoffHardness", "FLOAT" },
+                                      { "analyticLightFalloffRadius", "FLOAT" }, { "normalize", "BOOL" } } },
+  NT_OBJECTLAYER = { "OBJECTLAYER", { { "general_visibility", "FLOAT" }, { "camera_visibility", "BOOL" },
+                                      { "shadow_visibility", "BOOL" } } },
   NT_TRANSFORM_VALUE = { "TRANSFORM", {} },
   NT_TRANSFORM_3D = { "TRANSFORM", { { "translation", "FLOAT" }, { "rotation", "FLOAT" }, { "scale", "FLOAT" } } },
   NT_OUT_GEOMETRY = { "GEOMETRY", { { "input", "GEOMETRY" } }, linker = "out" },

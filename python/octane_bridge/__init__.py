@@ -1248,7 +1248,7 @@ def stopRender():
     _show_status()
 
 
-PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "light", "linking",
+PANELS = ("live", "kernel", "imager", "passes", "environment", "animation", "batch", "comp", "linking",
           "compare")
 
 
@@ -1572,7 +1572,7 @@ def _write_view():
             _panels_due[0] = time.time() + PANELS_EVERY
             for sync_panel in (lambda: _sync_pass_panel(passes), _sync_ocio_panel,
                                _sync_kernel_panel, _sync_batch_panel,
-                               lambda: _sync_comp_panel(passes), _sync_light_panel,
+                               lambda: _sync_comp_panel(passes),
                                _sync_link_panel):
                 try:
                     sync_panel()
@@ -3046,24 +3046,9 @@ def _sync_comp_panel(passes):
         _comp_panel["names"] = names
 
 
-# -- Octane's settings of Operandi's lights (light_settings.py; panel "light") ---
+# -- Octane's settings of Operandi's lights (light_settings.py; Properties > Octane) ---
 
-_light_panel = {"id": None}      # the light the panel shows
-
-
-def _light_ids():
-    full = _live.full if _live is not None else None
-    return {str(l.get("id")): l for l in (full or {}).get("lights") or []}
-
-
-def _selected_light():
-    """(id, name) of the first selected light, or (None, None)."""
-    import operandi
-    lights = _light_ids()
-    for item in operandi.items():
-        if item.get("selected") and str(item.get("id")) in lights:
-            return str(item["id"]), item.get("name", "")
-    return None, None
+_tags_moved = set()      # (light id, tag) turned into channels in this session
 
 
 def _light_tag(item):
@@ -3075,13 +3060,50 @@ def _light_tag(item):
 
 
 def _load_light_values(link):
-    """Every light's kept values (their octaneLight tags) for the sync."""
+    """Every light's values from an older kit (their octaneLight tags) for
+    the sync."""
     import operandi
     try:
         tagged = operandi.items(tag=light_settings.TAG)
     except Exception:
         return
     link.sync.light_values = {str(i["id"]): v for i in tagged for v in [_light_tag(i["id"])] if v}
+
+
+def _light_channels(item):
+    """The names of the kit's channels a light has."""
+    import operandi
+    names = [light_settings.PREFIX + k for k in light_settings.KEYS]
+    states = operandi.query("operandi.channel.state", channels=",".join("%s:%s" % (item, n) for n in names))
+    return {s["channel"].split(":", 1)[1] for s in states if s.get("value") is not None}
+
+
+def _move_light_tags(link):
+    """An older kit's values become channels of their lights, in one undo
+    step. Once for each: after an undo the tag counts as it did."""
+    import operandi
+    moving = {}
+    for item, kept in link.sync.light_values.items():
+        mark = (item, light_settings.encode(kept))
+        if mark not in _tags_moved and any(k not in light_settings.OWN for k in kept):
+            _tags_moved.add(mark)
+            moving[item] = kept
+    if not moving:
+        return
+    try:
+        with _one_undo("Octane Light Values to Channels"):
+            for item, kept in moving.items():
+                # a channel set since is newer than the tag
+                there = _light_channels(item)
+                old = {k: v for k, v in kept.items() if light_settings.PREFIX + k not in there}
+                for name, args in light_settings.channel_lines(item, old, there):
+                    operandi.run(name, **args)
+                rest = {k: v for k, v in kept.items() if k in light_settings.OWN}
+                operandi.set_tag(int(item), light_settings.TAG, light_settings.encode(rest))
+    except Exception as e:      # the tags still count
+        _log("light values stay in their tags: %s" % e)
+    _load_light_values(link)
+    link.refresh()
 
 
 ITEM_TAGS_EVERY = 0.5
@@ -3102,73 +3124,44 @@ def _follow_item_tags(link, now=None):
     _load_light_values(link)
     _load_link_masks(link)
     if before != (link.sync.light_values, link.sync.link_masks):
-        _light_panel["id"] = None
         _link_panel["ids"] = None
         link.refresh()
-
-
-def _sync_light_panel():
-    """The Octane Light panel follows the selection: the selected light's
-    values (its own where set, else the defaults)."""
-    import operandi
-    if getattr(operandi, "panel_set", None) is None:
-        return
-    light, name = _selected_light()
-    kept = _light_tag(light) if light is not None else {}
-    vals = light_settings.defaults(_light_ids().get(light), kept)
-    # the light's own camera switch counts too: Apply sends every field, so
-    # an old value in the panel would undo it
-    shown = (light, sorted(vals.items()))
-    if shown == _light_panel["id"]:
-        return
-    _light_panel["id"] = shown
-    panel = "octane_bridge.light"
-    if light is None:
-        operandi.panel_set(panel, "status", "Select a light to see its Octane settings.")
-        return
-    vals.update(kept)
-    hide = getattr(operandi, "panel_hide", None)
-    if hide is not None:
-        # only what the light's kind has (an Operandi without panel_hide shows all)
-        hide(panel, light_settings.hidden((_light_ids().get(light) or {}).get("kind")))
-    for key, value in vals.items():
-        operandi.panel_set(panel, key, value)
-    operandi.panel_set(panel, "status", "%s: %s" % (name or "Light", light_settings.describe(kept)))
+    _move_light_tags(link)
 
 
 def light(action="apply", **values):
-    """Octane's settings of the selected Operandi light: action:apply keeps
-    the panel's values in the light (tag octaneLight) and sends them,
-    reset goes back to Operandi's own, open shows the panel."""
+    """Octane's settings of the selected lights: action:apply sets the
+    given ones in the lights' channels (the rows in Properties > Octane),
+    reset removes them all, which goes back to Operandi's own."""
     import operandi
-    if action == "open":
-        _open_panel("light")
-        _light_panel["id"] = None
-        _sync_light_panel()
-        return
-    link = _need_live()
-    item, name = _selected_light()
-    if item is None:
-        raise operandi.CommandError("Select a light first (the live link must have seen it)")
-    if action == "reset":
-        kept = {}
-    elif action == "apply":
-        try:
-            vals = light_settings.parse(values)
-        except ValueError as e:
-            raise operandi.CommandError("%s: a number (or true/false)" % e)
-        kept = light_settings.keep(_light_tag(item), vals, _light_ids().get(item))
-    else:
-        raise operandi.CommandError("action: apply, reset or open")
-    operandi.set_tag(int(item), light_settings.TAG, light_settings.encode(kept))
-    if kept:
-        link.sync.light_values[item] = kept
-    else:
-        link.sync.light_values.pop(item, None)
-    link.refresh()
-    _light_panel["id"] = None
-    _sync_light_panel()
-    print("Octane light %s: %s" % (name or item, light_settings.describe(kept)))
+    lights = [i for i in operandi.items() if i.get("selected") and i.get("kind") == "light"]
+    if not lights:
+        raise operandi.CommandError("Select a light first")
+    if action not in ("apply", "reset"):
+        raise operandi.CommandError("action: apply or reset")
+    try:
+        vals = light_settings.parse(values)
+    except ValueError as e:
+        raise operandi.CommandError("%s: a number (or true/false)" % e)
+    own = [k for k in vals if k in light_settings.OWN]
+    if own:
+        raise operandi.CommandError("%s: set it on the light itself" % ", ".join(own))
+    with _one_undo("Octane Light"):
+        for item in lights:
+            there = _light_channels(item["id"])
+            if action == "apply":
+                for name, args in light_settings.channel_lines(item["id"], vals, there):
+                    operandi.run(name, **args)
+                continue
+            for name in sorted(there):
+                operandi.run("operandi.rig.userChannelRemove", item=int(item["id"]), name=name)
+            if _light_tag(item["id"]):
+                operandi.set_tag(int(item["id"]), light_settings.TAG, "")
+    if _live is not None:
+        _load_light_values(_live)
+        _live.refresh()
+    print("Octane light %s: %s" % (", ".join(i.get("name") or str(i["id"]) for i in lights),
+                                   light_settings.describe(vals) if action == "apply" else "Operandi's values"))
 
 
 # -- light linking (light_link.py; panel "linking") --------------------------
@@ -3366,6 +3359,7 @@ def _loose_materials(link):
     snapshot leaves those out, so their plain values come from the Shader
     Tree (its images and layers only from a shown mesh)."""
     import operandi
+    from . import materials
     shown = set((link.full or {}).get("materials") or {})
     names = link.sync.proxy_tags(link.full) - shown
     if not names:
@@ -3379,12 +3373,15 @@ def _loose_materials(link):
         for l in layers:
             if l.get("parent") not in groups or not l.get("enable", True):
                 continue
-            if str(l["layer"]) in {str(k) for k in kit_layers}:
+            kit = kit_layers.get(str(l["layer"]))
+            if kit and not materials.model_of(kit):
                 out[tag] = {"kit_layer": l["layer"]}
                 break
             if l.get("type") == "Material":
                 states = operandi.query("operandi.channel.state", layer=l["layer"])
                 out[tag] = proxies.layer_values({s["channel"].rsplit(":", 1)[1]: s.get("value") for s in states})
+                if kit:     # its Shading Model
+                    out[tag]["shader"] = {k: kit[k] for k in ("kind", "version", "values")}
                 break
     link.sync.loose_materials = out
 
@@ -4061,12 +4058,16 @@ def _follow_settings(link):
     else:
         _heard[0] = False
     before = _settings or {}
+    kernel = link.sync.kernel
     values = _scene_settings(link)
     if values is None or not _take_settings(link, values):
         return
     link.sync.node_values = _settings
     out = []
-    link.sync._node_ops(out)
+    # Another kernel type makes a new node, with the scene below: its values
+    # must follow it, not go to the old node first
+    if link.sync.kernel == kernel:
+        link.sync._node_ops(out)
     if out:
         link.exchange.send(out)
     link.refresh()              # the kernel type and the passes go with the scene

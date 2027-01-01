@@ -70,6 +70,33 @@ class SampleTests(unittest.TestCase):
         anim, _ = animation.sample(scene, [0.0, 0.5], self.ex, camera="always")
         self.assertEqual(anim["camera"]["fov"], [40.0, 40.0])
 
+    def test_a_lights_keyed_settings_go_to_their_nodes(self):
+        from octane_bridge import Sync
+
+        class Lit(TimeScene):
+            toon = False
+
+            def snapshot(self, geometry=None, time=None):
+                s = super().snapshot(geometry, time)
+                held = {"octane.spreadAngle": 1.0 + time, "octane.doubleSided": float(time > 0.2),
+                        "octane.lightPassId": 2, "octane.generalVisibility": time,
+                        "octane.analyticLight": 0.0 if self.toon and time else 1.0}
+                s["lights"] = [{"id": 7, "kind": "area", "world": at(0), "width": 1.0, "height": 1.0,
+                                "user_channels": held}]
+                return s
+        items = Sync(self.ex).light_items
+        anim, _ = animation.sample(Lit(), [0.0, 0.5], self.ex, lights=items)
+        pins = anim["lights"]["7"]["pins"]
+        self.assertEqual(list(anim["lights"]["7"]), ["pins"])
+        self.assertEqual({n: sorted(p) for n, p in pins.items()},
+                         {"light": ["analyticLightSpreadAngle"], "em": ["doubleSided"], "layer": ["general_visibility"]})
+        self.assertEqual(pins["em"]["doubleSided"], [0.0, 1.0])
+        self.assertAlmostEqual(pins["light"]["analyticLightSpreadAngle"][0], 57.29578, 4)
+        # it becomes another light in between: nothing Octane could key
+        Lit.toon = True
+        anim, _ = animation.sample(Lit(), [0.0, 0.5], self.ex, lights=items)
+        self.assertNotIn("pins", (anim.get("lights") or {}).get("7", {}))
+
     def test_a_bending_mesh_gets_a_file_per_sample(self):
         anim, _ = animation.sample(TimeScene(bend=True), [0.0, 0.25, 0.5], self.ex)
         files = anim["meshes"]["3"]["files"]

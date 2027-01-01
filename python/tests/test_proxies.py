@@ -438,6 +438,15 @@ class CommandTest(unittest.TestCase):
         kit._follow_proxies(live)
         self.assertEqual(live.sync.loose_materials["Milk"]["roughness"], 0.4)
         self.assertEqual(self.ops, ["scene"])
+        # with an Octane Shading Model
+        live.full["kit_layers"] = {"2": {"kit": "octane_bridge", "kind": "octane_bridge.glossyModel",
+                                         "version": 1, "values": {"filmwidth": 0.2}}}
+        kit._proxy_due[0] = 0.0
+        kit._follow_proxies(live)
+        milk = live.sync.loose_materials["Milk"]
+        self.assertEqual(milk["roughness"], 0.4)
+        self.assertEqual(milk["shader"]["kind"], "octane_bridge.glossyModel")
+        self.assertNotIn("kit_layer", milk)
 
     def test_a_file_with_other_values(self):
         self.kit._take_inputs(9, self.file, REPORT)

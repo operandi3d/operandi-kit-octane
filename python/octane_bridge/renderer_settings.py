@@ -212,6 +212,7 @@ def manifest_tables(panels):
              "# `python3 -m octane_bridge.renderer_settings` from the panels above; edit there).", "",
              "[[renderer]]", "name = %s" % _toml(NAME), 'label = "Octane"', 'command = "renderFrame"',
              'live_command = "drawLive"', 'snapshot = "none"', 'ignores = ["samples"]',
+             'uses = ["transparent_background"]',
              "cancel_grace_seconds = 30", ""]
     rows = [_setting(f) for f in OWN]
     for page in pages.PAGES:
