@@ -632,7 +632,9 @@ Octane restarted once for the service 0.8.53.
   that view and follows the camera, edits and settings. Octane draws one
   picture, so the newest view has it and an older one says so; the kit's
   own render view shows the same picture meanwhile. Live Preview Size
-  sets the share of the view's pixels Octane renders.
+  sets the share of the view's pixels Octane renders. With Live Renderer
+  Progress on (Preferences > Display > 3D Information Overlays) a 3D view
+  says how many samples it has.
 - **Without a window** `operandi-mcp --kits` renders with Octane too.
 - **The live link rests** during a render and catches up two seconds
   after the last frame.

@@ -73,6 +73,7 @@ class LiveView:
         self.sent = []                      # what the batches carried, oldest first
         self._asked_scene = self._read_scene = 0
         self._told_pause = False
+        self._told = None                   # the status text Operandi has
         self._now = None
         self._gen = None
         self._shown = None                  # (Sent, frame mark, finished) as last shown
@@ -106,15 +107,32 @@ class LiveView:
         if ex.service_alive():
             self.seen = now
         elif self._shown is None and now - self.began < START_WAIT:
-            self.session.status("Waiting for Octane")
+            self._tell("Waiting for Octane")
             return
         elif now - self.seen > GONE:
             self.why = "Octane stopped answering" if self._shown else "Octane didn't start"
             return
-        self._show(ex)
-
-    def _show(self, ex):
         status = ex.status() or {}
+        self._show(ex, status)
+        if self._shown is not None:
+            self._tell(self._progress(ex, status))
+
+    def _tell(self, text):
+        if text != self._told:
+            self._told = text
+            self.session.status(text)
+
+    def _progress(self, ex, status):
+        """How far Octane is, for Operandi's Live Renderer Progress line.
+        Empty while Octane's numbers are of an older view or scene: the line
+        then says "Drawing"."""
+        shown, done, most = self._shown[0], int(status.get("spp") or 0), int(status.get("maxSpp") or 0)
+        if not most or status.get("gen", 0) < ex.gen or shown.gen != ex.gen:
+            return ""
+        text = "%d of %d samples" % (min(done, most), most)
+        return "Paused at " + text if status.get("paused") and done < most else text
+
+    def _show(self, ex, status):
         done = status.get("gen", 0)
         entry = next((s for s in reversed(self.sent) if s.gen <= done), None)
         if entry is None or entry.view is None:
