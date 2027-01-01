@@ -32,6 +32,10 @@ Already running Octane yourself? Quit it and let the kit start it, or see
 [Octane setup](#octane-setup) to start the bridge from Octane's Script
 menu. The panel's Self Test checks the whole chain.
 
+**Updates:** Operandi's Preferences > Rendering > Renderer Kit Updates
+finds newer releases of the kit. For that a release needs one package per
+platform and their checksums: `./package.sh --release` writes them.
+
 From the source instead: `./package.sh` writes the `.opkit` to `dist/`,
 or install this folder with System > Install Kit... Tests:
 `cd python && python3 -m unittest discover -s tests`. Licence: GNU

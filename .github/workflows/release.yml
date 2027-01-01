@@ -19,8 +19,8 @@ jobs:
           v=$(sed -n 's/^version *= *"\(.*\)"/\1/p' kit.toml | head -n 1)
           test "v$v" = "$GITHUB_REF_NAME" || { echo "kit.toml says $v, the tag $GITHUB_REF_NAME" >&2; exit 1; }
       - name: Package
-        run: ./package.sh dist
+        run: ./package.sh --release dist
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.opkit --title "Octane Live Bridge $GITHUB_REF_NAME" --notes "Download the .opkit and double-click it (or drop it on Operandi's window). See the README's Getting started."
+        run: gh release create "$GITHUB_REF_NAME" dist/*.opkit dist/SHA256SUMS.txt --title "Octane Live Bridge $GITHUB_REF_NAME" --notes "Download the .opkit and double-click it (or drop it on Operandi's window). See the README's Getting started."

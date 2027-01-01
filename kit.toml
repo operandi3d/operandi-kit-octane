@@ -7,6 +7,8 @@ licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
 description = "Renders the Operandi scene live in Octane Standalone through Octane's own script service (see README.md)."
 homepage = "https://github.com/operandi3d/operandi-kit-octane"
+# Preferences > Rendering > Renderer Kit Updates looks for releases here
+update_repo = "operandi3d/operandi-kit-octane"
 
 [python]
 path = "python"
