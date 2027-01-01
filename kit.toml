@@ -1,7 +1,7 @@
 [kit]
 id = "octane_bridge"
 name = "Octane Live Bridge"
-version = "0.8.6"
+version = "0.8.11"
 api_version = 3
 licence = "GPL-3.0-or-later"
 authors = ["Leonard Billeke"]
@@ -236,14 +236,14 @@ args = ["action", "name", "comp", "path", "start", "end", "step"]
 [[python.command]]
 name = "panel"
 label = "Octane Panel"
-description = "Opens one of the kit's panels as a floating popover near the pointer (pin it with the circle; a pinned one stays when another opens): name live, kernel, imager, passes, environment, animation, batch, comp, light or linking. Again closes it."
+description = "Opens one of the kit's panels as a floating popover near the pointer (pin it with the circle; a pinned one stays when another opens): name live, kernel, imager, passes, environment, animation, batch, comp or linking. Again closes it."
 args = ["name"]
 
 [[python.command]]
 name = "light"
 label = "Octane Light"
-description = "Octane's settings of the selected Operandi light (analytic or Octane quad / sphere light, toon light, visibility, emission, analytic spread, spot barn doors): action:apply keeps the panel's values in the light and sends them, reset goes back to Operandi's own, open shows the panel."
-args = ["action", "analyticLight", "toonLight", "cameraVisible", "shadowVisible", "generalVisibility", "visibleOnSpecular", "visibleOnScattering", "transparentEmission", "useInPostVolume", "surfaceBrightness", "castShadows", "doubleSided", "keepInstancePower", "lightPassId", "samplingRate", "spreadAngle", "spreadHardness", "normalize", "falloffRadius", "throwDistance", "barnDoors", "barnDoorsSize"]
+description = "Octane's settings of the selected lights (analytic or Octane quad / sphere light, toon light, visibility, emission, analytic spread, spot barn doors), the rows in Properties > Octane: action:apply sets the given ones, reset goes back to Operandi's own."
+args = ["action", "analyticLight", "toonLight", "shadowVisible", "generalVisibility", "visibleOnSpecular", "visibleOnScattering", "transparentEmission", "useInPostVolume", "surfaceBrightness", "doubleSided", "keepInstancePower", "lightPassId", "samplingRate", "spreadAngle", "spreadHardness", "normalize", "falloffRadius", "throwDistance", "barnDoors", "barnDoorsSize"]
 
 [[python.command]]
 name = "proxy"
@@ -419,10 +419,6 @@ separator_before = true
 [[menu]]
 path = "Octane/Compositor"
 command = "octane_bridge.panel name:comp"
-
-[[menu]]
-path = "Octane/Octane Light"
-command = "octane_bridge.light action:open"
 
 [[menu]]
 path = "Octane/Light Linking"
@@ -671,177 +667,224 @@ label = "Remove ORBX"
 command = "octane_bridge.proxy action:remove"
 hint = "Octane renders the mesh itself again. The input channels are deleted."
 
-[[panel]]
-id = "light"
-label = "Octane Light"
-status = "Select a light to see its Octane settings."
+[[properties]]
+target = "item:light"
+tab = "Octane"
+label = "Type"
 
-[[panel.field]]
-key = "analyticLight"
-label = "Analytic Light (off: Octane Quad / Sphere Light)"
+[[properties.field]]
+channel = "octane.analyticLight"
+create = true
+label = "Analytic Light"
 kind = "check"
 default = true
-section = "Type"
+light_kinds = ["area", "point", "photometric"]
+hint = "Off: Octane renders its Quad Light in place of an area light, its Sphere Light in place of a point light."
 
-[[panel.field]]
-key = "toonLight"
-label = "Toon Light (point, directional)"
+[[properties.field]]
+channel = "octane.toonLight"
+create = true
+label = "Toon Light"
 kind = "check"
 default = false
-section = "Type"
+light_kinds = ["point", "photometric", "directional"]
+hint = "Octane's toon light, for toon materials."
 
-[[panel.field]]
-key = "cameraVisible"
-label = "Visible to Camera"
-kind = "check"
-default = false
-section = "Visibility"
+[[properties]]
+target = "item:light"
+tab = "Octane"
+label = "Visibility"
 
-[[panel.field]]
-key = "shadowVisible"
+[[properties.field]]
+channel = "octane.shadowVisible"
+create = true
 label = "Visible in Shadows"
 kind = "check"
 default = false
-section = "Visibility"
+hint = "The light's own shape throws a shadow."
 
-[[panel.field]]
-key = "generalVisibility"
+[[properties.field]]
+channel = "octane.generalVisibility"
+create = true
 label = "General Visibility"
-kind = "number"
+kind = "percent"
 default = 1.0
-section = "Visibility"
+min = 0.0
+max = 1.0
+hint = "How much of the light's shape everything but the camera sees. A point, photometric or spot light that the camera doesn't see has 0 until you set this."
 
-[[panel.field]]
-key = "visibleOnSpecular"
+[[properties.field]]
+channel = "octane.visibleOnSpecular"
+create = true
 label = "Visible on Specular"
 kind = "check"
 default = true
-section = "Visibility"
+hint = "The light shows in reflections and glass."
 
-[[panel.field]]
-key = "visibleOnScattering"
+[[properties.field]]
+channel = "octane.visibleOnScattering"
+create = true
 label = "Visible on Scattering Volumes"
 kind = "check"
 default = true
-section = "Visibility"
+hint = "The light lights fog and other volumes."
 
-[[panel.field]]
-key = "transparentEmission"
+[[properties.field]]
+channel = "octane.transparentEmission"
+create = true
 label = "Transparent Emission"
 kind = "check"
 default = true
-section = "Visibility"
+hint = "The light shines where its material is transparent."
 
-[[panel.field]]
-key = "useInPostVolume"
+[[properties.field]]
+channel = "octane.useInPostVolume"
+create = true
 label = "Use in Post Volume"
 kind = "check"
-default = true
-section = "Visibility"
+default = false
+light_kinds = ["area", "point", "photometric", "cylinder", "directional"]
+hint = "The light counts in Octane's post volume effects."
 
-[[panel.field]]
-key = "surfaceBrightness"
+[[properties]]
+target = "item:light"
+tab = "Octane"
+label = "Emission"
+
+[[properties.field]]
+channel = "octane.surfaceBrightness"
+create = true
 label = "Surface Brightness"
 kind = "check"
 default = false
-section = "Emission"
+light_kinds = ["area", "point", "photometric", "cylinder"]
+hint = "The intensity is the surface's brightness: a bigger light is a stronger one."
 
-[[panel.field]]
-key = "castShadows"
-label = "Cast Shadows"
-kind = "check"
-default = true
-section = "Emission"
-
-[[panel.field]]
-key = "doubleSided"
+[[properties.field]]
+channel = "octane.doubleSided"
+create = true
 label = "Double Sided"
 kind = "check"
 default = false
-section = "Emission"
+light_kinds = ["area"]
+hint = "The light shines from both sides."
 
-[[panel.field]]
-key = "keepInstancePower"
+[[properties.field]]
+channel = "octane.keepInstancePower"
+create = true
 label = "Keep Instance Power"
 kind = "check"
 default = false
-section = "Emission"
+hint = "A scaled copy of the light keeps its power."
 
-[[panel.field]]
-key = "lightPassId"
+[[properties.field]]
+channel = "octane.lightPassId"
+create = true
 label = "Light Pass ID"
 kind = "count"
 default = 1
-section = "Emission"
+min = 1.0
+max = 20.0
+hint = "The light pass (1 to 20) this light is in, for the passes and for light linking."
 
-[[panel.field]]
-key = "samplingRate"
+[[properties.field]]
+channel = "octane.samplingRate"
+create = true
 label = "Sampling Rate"
 kind = "number"
 default = 1.0
-section = "Emission"
+min = 0.0
+hint = "How often Octane samples this light against the others. 0 samples it not at all."
 
-[[panel.field]]
-key = "spreadAngle"
+[[properties]]
+target = "item:light"
+tab = "Octane"
+label = "Analytic"
+
+[[properties.field]]
+channel = "octane.spreadAngle"
+create = true
 label = "Spread Angle"
-kind = "number"
-default = 180.0
-section = "Analytic"
+kind = "angle"
+default = 3.141592653589793
+min = 0.0
+max = 3.141592653589793
+light_kinds = ["area"]
+hint = "How wide the light leaves the surface."
 
-[[panel.field]]
-key = "spreadHardness"
+[[properties.field]]
+channel = "octane.spreadHardness"
+create = true
 label = "Spread Hardness"
-kind = "number"
+kind = "percent"
 default = 1.0
-section = "Analytic"
+min = 0.0
+max = 1.0
+light_kinds = ["area"]
+hint = "How sharp the edge of the spread is."
 
-[[panel.field]]
-key = "normalize"
+[[properties.field]]
+channel = "octane.normalize"
+create = true
 label = "Normalize Power"
 kind = "check"
 default = false
-section = "Analytic"
+light_kinds = ["area", "point", "photometric", "cylinder"]
+hint = "The power stays the same when the light's size changes."
 
-[[panel.field]]
-key = "falloffRadius"
+[[properties.field]]
+channel = "octane.falloffRadius"
+create = true
 label = "Falloff Radius"
-kind = "number"
-default = 0.0
-section = "Analytic"
+kind = "distance"
+default = 100000.0
+min = 0.0
+light_kinds = ["area", "point", "photometric", "cylinder"]
+hint = "The light ends at this distance and fades towards it. 0 leaves no light."
 
-[[panel.field]]
-key = "throwDistance"
+[[properties]]
+target = "item:light"
+tab = "Octane"
+label = "Spot"
+
+[[properties.field]]
+channel = "octane.throwDistance"
+create = true
 label = "Throw Distance"
-kind = "number"
+kind = "distance"
 default = 1.0
-section = "Spot"
+min = 0.0
+light_kinds = ["spot"]
+hint = "How far the spot's cone reaches. Any of these three makes it Octane's volumetric spotlight."
 
-[[panel.field]]
-key = "barnDoors"
+[[properties.field]]
+channel = "octane.barnDoors"
+create = true
 label = "Barn Doors"
 kind = "check"
 default = false
-section = "Spot"
+light_kinds = ["spot"]
+hint = "Octane's barn doors on the spotlight."
 
-[[panel.field]]
-key = "barnDoorsSize"
+[[properties.field]]
+channel = "octane.barnDoorsSize"
+create = true
 label = "Barn Doors Size"
 kind = "number"
 default = 1.0
-section = "Spot"
+min = 0.0
+light_kinds = ["spot"]
+hint = "The barn doors' size."
 
-[[panel.button]]
-label = "Apply"
-command = "octane_bridge.light action:apply"
-auto = true
-icon = "icons/sync.svg"
-section = "Light"
+[[properties]]
+target = "item:light"
+tab = "Octane"
+label = "Light"
 
-[[panel.button]]
+[[properties.button]]
 label = "Operandi's Values"
 command = "octane_bridge.light action:reset"
-icon = "icons/plug_off.svg"
-section = "Light"
+hint = "Takes all of Octane's settings off the selected lights, with their keys."
 
 [[panel]]
 id = "linking"
@@ -3085,11 +3128,6 @@ command = "octane_bridge.settings page:environment action:open"
 icon = "icons/environment.svg"
 
 [[view.button]]
-label = "Octane settings of the selected light"
-command = "octane_bridge.light action:open"
-icon = "icons/light.svg"
-
-[[view.button]]
 label = "Light linking of the selected objects"
 command = "octane_bridge.lightLink action:open"
 icon = "icons/light_link.svg"
@@ -3162,6 +3200,7 @@ command = "renderFrame"
 live_command = "drawLive"
 snapshot = "none"
 ignores = ["samples"]
+uses = ["transparent_background"]
 cancel_grace_seconds = 30
 
 [[renderer.setting]]
@@ -5445,6 +5484,400 @@ color = [0.6, 0.6, 0.6]
   kind = "text"
   default = ""
   hint = "The Octane node graph as JSON, format 1 or 2 (node_graph.py; from a converted Modo scene, or Copy Node Tree)."
+
+[[material]]
+name = "universalModel"
+label = "Octane Universal"
+color = [0.7, 0.7, 0.7]
+renderer = "octane_bridge.octane"
+unused = ["Diffuse Roughness", "Anisotropy", "Clearcoat Amount", "Clearcoat Roughness", "Clearcoat Bump", "Coat Color", "Coat IOR", "Coat Darkening", "Coat Anisotropy", "Sheen", "Sheen Tint", "Sheen Color", "Sheen Roughness", "Flatness", "Thin Film", "Thin Film Thickness", "Thin Film IOR", "Absorption Distance", "Transmission Scatter", "Scatter Anisotropy", "Thin Walled", "Dispersion", "Abbe Number", "Subsurface Color", "Subsurface Amount", "Subsurface Distance", "Albedo from Diffuse", "Subsurface Albedo"]
+
+  [[material.field]]
+  key = "brdf"
+  label = "BRDF Model"
+  kind = "choice"
+  choices = ["Octane", "Beckmann", "GGX", "GGX (energy preserving)", "STD"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "diffuseBrdf"
+  label = "Diffuse BRDF"
+  kind = "choice"
+  choices = ["Octane", "Lambertian", "Oren-Nayar", "Oren-Nayar (energy preserving)"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "edgeTint"
+  label = "Edge Tint"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "metallicMode"
+  label = "Metallic Reflection"
+  kind = "choice"
+  choices = ["Artistic", "IOR", "RGB IOR", "Artist-friendly fresnel"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "transmissionType"
+  label = "Transmission Type"
+  kind = "choice"
+  choices = ["Specular", "Diffuse", "Thin wall", "Thin wall diffuse"]
+  default = 0
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "dispersion_coefficient_B"
+  label = "Dispersion"
+  kind = "number"
+  default = 0.0
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "dispersionMode"
+  label = "Dispersion Mode"
+  kind = "choice"
+  choices = ["Abbe number", "Cauchy formula"]
+  default = 0
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "coating"
+  label = "Coating"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "coatingRoughness"
+  label = "Coating Roughness"
+  kind = "percent"
+  default = 0.0632
+  after = "Roughness"
+
+  [[material.field]]
+  key = "coatingIor"
+  label = "Coating IOR"
+  kind = "number"
+  default = 1.5
+  after = "Roughness"
+
+  [[material.field]]
+  key = "filmwidth"
+  label = "Film Width"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "filmIor"
+  label = "Film IOR"
+  kind = "number"
+  default = 1.45
+  after = "Roughness"
+
+  [[material.field]]
+  key = "octane_sheen"
+  label = "Sheen"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "sheenRoughness"
+  label = "Sheen Roughness"
+  kind = "percent"
+  default = 0.2
+  after = "Roughness"
+
+  [[material.field]]
+  key = "sheenBrdf"
+  label = "Sheen BRDF"
+  kind = "choice"
+  choices = ["Sheen", "Fuzz"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "fake_shadows"
+  label = "Fake Shadows"
+  kind = "check"
+  default = false
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "hasCaustics"
+  label = "Allow Caustics"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "diffuseModel"
+label = "Octane Diffuse"
+color = [0.7, 0.7, 0.7]
+renderer = "octane_bridge.octane"
+unused = ["Diffuse Roughness", "Anisotropy", "Clearcoat Amount", "Clearcoat Roughness", "Clearcoat Bump", "Coat Color", "Coat IOR", "Coat Darkening", "Coat Anisotropy", "Sheen", "Sheen Tint", "Sheen Color", "Sheen Roughness", "Flatness", "Thin Film", "Thin Film Thickness", "Thin Film IOR", "Absorption Distance", "Transmission Scatter", "Scatter Anisotropy", "Thin Walled", "Dispersion", "Abbe Number", "Subsurface Color", "Subsurface Amount", "Subsurface Distance", "Albedo from Diffuse", "Subsurface Albedo", "Transparent Color", "Transparent Amount", "Refraction Roughness", "Metallic", "Specular Amount", "Refractive Index"]
+
+  [[material.field]]
+  key = "diffuseBrdf"
+  label = "Diffuse BRDF"
+  kind = "choice"
+  choices = ["Octane", "Lambertian", "Oren-Nayar", "Oren-Nayar (energy preserving)"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "shadowCatcher"
+  label = "Shadow Catcher"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "glossyModel"
+label = "Octane Glossy"
+color = [0.7, 0.7, 0.7]
+renderer = "octane_bridge.octane"
+unused = ["Diffuse Roughness", "Anisotropy", "Clearcoat Amount", "Clearcoat Roughness", "Clearcoat Bump", "Coat Color", "Coat IOR", "Coat Darkening", "Coat Anisotropy", "Sheen", "Sheen Tint", "Sheen Color", "Sheen Roughness", "Flatness", "Thin Film", "Thin Film Thickness", "Thin Film IOR", "Absorption Distance", "Transmission Scatter", "Scatter Anisotropy", "Thin Walled", "Dispersion", "Abbe Number", "Subsurface Color", "Subsurface Amount", "Subsurface Distance", "Albedo from Diffuse", "Subsurface Albedo", "Transparent Color", "Transparent Amount", "Refraction Roughness", "Luminous Color", "Luminous Intensity", "Metallic"]
+
+  [[material.field]]
+  key = "brdf"
+  label = "BRDF Model"
+  kind = "choice"
+  choices = ["Octane", "Beckmann", "GGX", "Ward", "GGX (energy preserving)", "STD"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "diffuseBrdf"
+  label = "Diffuse BRDF"
+  kind = "choice"
+  choices = ["Octane", "Lambertian", "Oren-Nayar", "Oren-Nayar (energy preserving)"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "filmwidth"
+  label = "Film Width"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "filmIor"
+  label = "Film IOR"
+  kind = "number"
+  default = 1.45
+  after = "Roughness"
+
+  [[material.field]]
+  key = "octane_sheen"
+  label = "Sheen"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "sheenRoughness"
+  label = "Sheen Roughness"
+  kind = "percent"
+  default = 0.2
+  after = "Roughness"
+
+  [[material.field]]
+  key = "sheenBrdf"
+  label = "Sheen BRDF"
+  kind = "choice"
+  choices = ["Sheen", "Fuzz"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "hasCaustics"
+  label = "Allow Caustics"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "specularModel"
+label = "Octane Specular"
+color = [1.0, 1.0, 1.0]
+renderer = "octane_bridge.octane"
+unused = ["Diffuse Roughness", "Anisotropy", "Clearcoat Amount", "Clearcoat Roughness", "Clearcoat Bump", "Coat Color", "Coat IOR", "Coat Darkening", "Coat Anisotropy", "Sheen", "Sheen Tint", "Sheen Color", "Sheen Roughness", "Flatness", "Thin Film", "Thin Film Thickness", "Thin Film IOR", "Absorption Distance", "Transmission Scatter", "Scatter Anisotropy", "Thin Walled", "Dispersion", "Abbe Number", "Subsurface Color", "Subsurface Amount", "Subsurface Distance", "Albedo from Diffuse", "Subsurface Albedo", "Transparent Color", "Transparent Amount", "Refraction Roughness", "Luminous Color", "Luminous Intensity", "Metallic", "Specular Amount"]
+
+  [[material.field]]
+  key = "reflection"
+  label = "Reflection"
+  kind = "percent"
+  default = 1.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "brdf"
+  label = "BRDF Model"
+  kind = "choice"
+  choices = ["Octane", "Beckmann", "GGX", "GGX (energy preserving)", "STD"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "dispersion_coefficient_B"
+  label = "Dispersion"
+  kind = "number"
+  default = 0.0
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "dispersionMode"
+  label = "Dispersion Mode"
+  kind = "choice"
+  choices = ["Abbe number", "Cauchy formula"]
+  default = 0
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "filmwidth"
+  label = "Film Width"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "filmIor"
+  label = "Film IOR"
+  kind = "number"
+  default = 1.45
+  after = "Roughness"
+
+  [[material.field]]
+  key = "fake_shadows"
+  label = "Fake Shadows"
+  kind = "check"
+  default = false
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "thinWall"
+  label = "Thin Wall"
+  kind = "check"
+  default = false
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "refractionAlpha"
+  label = "Affect Alpha"
+  kind = "check"
+  default = false
+  after = "Refractive Index"
+
+  [[material.field]]
+  key = "hasCaustics"
+  label = "Allow Caustics"
+  kind = "check"
+  default = true
+
+[[material]]
+name = "metallicModel"
+label = "Octane Metallic"
+color = [0.7, 0.7, 0.7]
+renderer = "octane_bridge.octane"
+unused = ["Diffuse Roughness", "Anisotropy", "Clearcoat Amount", "Clearcoat Roughness", "Clearcoat Bump", "Coat Color", "Coat IOR", "Coat Darkening", "Coat Anisotropy", "Sheen", "Sheen Tint", "Sheen Color", "Sheen Roughness", "Flatness", "Thin Film", "Thin Film Thickness", "Thin Film IOR", "Absorption Distance", "Transmission Scatter", "Scatter Anisotropy", "Thin Walled", "Dispersion", "Abbe Number", "Subsurface Color", "Subsurface Amount", "Subsurface Distance", "Albedo from Diffuse", "Subsurface Albedo", "Transparent Color", "Transparent Amount", "Refraction Roughness", "Luminous Color", "Luminous Intensity", "Metallic", "Specular Amount", "Refractive Index"]
+
+  [[material.field]]
+  key = "brdf"
+  label = "BRDF Model"
+  kind = "choice"
+  choices = ["Octane", "Beckmann", "GGX", "Ward", "GGX (energy preserving)", "STD"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "edgeTint"
+  label = "Edge Tint"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "metallicMode"
+  label = "Metallic Reflection"
+  kind = "choice"
+  choices = ["Artistic", "IOR", "RGB IOR", "Artist-friendly fresnel"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "ior"
+  label = "IOR"
+  kind = "number"
+  default = 1.1
+  after = "Roughness"
+
+  [[material.field]]
+  key = "filmwidth"
+  label = "Film Width"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "filmIor"
+  label = "Film IOR"
+  kind = "number"
+  default = 1.45
+  after = "Roughness"
+
+  [[material.field]]
+  key = "octane_sheen"
+  label = "Sheen"
+  kind = "percent"
+  default = 0.0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "sheenRoughness"
+  label = "Sheen Roughness"
+  kind = "percent"
+  default = 0.2
+  after = "Roughness"
+
+  [[material.field]]
+  key = "sheenBrdf"
+  label = "Sheen BRDF"
+  kind = "choice"
+  choices = ["Sheen", "Fuzz"]
+  default = 0
+  after = "Roughness"
+
+  [[material.field]]
+  key = "hasCaustics"
+  label = "Allow Caustics"
+  kind = "check"
+  default = false
+
+[[material]]
+name = "toonModel"
+label = "Octane Toon"
+color = [0.7, 0.7, 0.7]
+renderer = "octane_bridge.octane"
+unused = ["Diffuse Roughness", "Anisotropy", "Clearcoat Amount", "Clearcoat Roughness", "Clearcoat Bump", "Coat Color", "Coat IOR", "Coat Darkening", "Coat Anisotropy", "Sheen", "Sheen Tint", "Sheen Color", "Sheen Roughness", "Flatness", "Thin Film", "Thin Film Thickness", "Thin Film IOR", "Absorption Distance", "Transmission Scatter", "Scatter Anisotropy", "Thin Walled", "Dispersion", "Abbe Number", "Subsurface Color", "Subsurface Amount", "Subsurface Distance", "Albedo from Diffuse", "Subsurface Albedo", "Transparent Color", "Transparent Amount", "Refraction Roughness", "Luminous Color", "Luminous Intensity", "Metallic", "Refractive Index"]
+
+  [[material.field]]
+  key = "toonLightMode"
+  label = "Toon Light Mode"
+  kind = "choice"
+  choices = ["Toon lights", "Camera light"]
+  default = 1
+
+  [[material.field]]
+  key = "width"
+  label = "Outline Width"
+  kind = "number"
+  default = 0.3
 
 [[material]]
 name = "imageTexture"

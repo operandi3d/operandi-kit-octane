@@ -50,7 +50,7 @@ and send the newest state afterwards.
 | `scatters` | `items`: [{`id`, `key`, `file`, `subd`, `matrices`, `proxy`}] | the **full** list of scatters: one mesh, a 3x4 matrix per copy (Replicators); scatters not listed are removed |
 | `xform` | `items`: [{`id`, `matrix`}] | moves placed objects |
 | `visibility` | `items`: [{`kind`: `obj`, `id`, `on`}] | flips the switch of items sent with `vis` |
-| `animate` | `file` (an animation file in the bridge folder), `t`; none: clears the animators | Octane's animators from the samples (format in the service, "animation"): moving objects, camera pins, lights, bending meshes (an OBJ per sample), Replicator copies, material values (`materials` {tag: {`@root`: {pin: {`type`, `values`}}}}), light colours, visibility (`visibility` {`obj`: {id: [shown per sample]}}) |
+| `animate` | `file` (an animation file in the bridge folder), `t`; none: clears the animators | Octane's animators from the samples (format in the service, "animation"): moving objects, camera pins, lights, bending meshes (an OBJ per sample), Replicator copies, material values (`materials` {tag: {`@root`: {pin: {`type`, `values`}}}}), light colours and settings (`lights` {id: {`pins`: {`light`, `em` or `layer`: {pin: [values]}}}}, switches as 0 and 1), visibility (`visibility` {`obj`: {id: [shown per sample]}}) |
 | `time` | `t` (seconds) | Octane's time: with the animators, the frame shown |
 | `motionblur` | `shutter` (frames, 0 = off), `alignment` (1 before, 2 centred, 3 after), `fps` | Octane's animation settings on the render target |
 | `aovs` | `on`, `values` {`renderPass<Name>`: true, `Z_depth_max`, `aodist`} | Octane render AOVs (`renderPassZDepth` is `NT_AOV_Z_DEPTH`, and so on); the service lists them in `out/aovs.json` |

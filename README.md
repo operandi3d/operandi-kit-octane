@@ -475,31 +475,44 @@ nodes" when the time changes, the shape is right all the same.
 | `octane_bridge.compare on:true\|false\|toggle value:<snapshot>\|Newest` | the snapshot over Octane's picture up to a line |
 | `octane_bridge.compareLine x: y:` | moves the line (0..1 from the top left) |
 | `octane_bridge.deleteSnapshot name:` | deletes a snapshot (the one chosen in Compare With when no name) |
-| `octane_bridge.light action:apply\|reset\|open <setting>:<value>` | Octane's settings of the selected light (see Octane Light) |
+| `octane_bridge.light action:apply\|reset <setting>:<value>` | Octane's settings of the selected lights (see Octane Light) |
 | `octane_bridge.lightLink action:apply\|reset\|open sun: environment: pass1..pass20:` | light linking of the selected objects (see Light Linking) |
 | `octane_bridge.selftest` | checks in Octane that what the live link sent arrived; the answer comes as lines and in the status |
 | `octane_bridge.status` | service, link state, picture path |
-| `octane_bridge.panel name:<panel>` | opens a kit panel (live, light, linking, kernel, imager, passes, environment, animation, batch, comp, compare) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
+| `octane_bridge.panel name:<panel>` | opens a kit panel (live, linking, kernel, imager, passes, environment, animation, batch, comp, compare) as a floating popover near the pointer; the circle in its title strip pins it, and pinned ones stay when another opens (needs an Operandi whose popovers take kit panels; an older one says "no panel" in the status line) |
 
 ## Octane Light
 
-Octane > Octane Light (or the light button in the view) opens a panel for
-the selected light, only what its kind has (needs an Operandi with
-`operandi.panel_hide`): Analytic Light (on by default; off, an area light
-becomes Octane's Quad Light and a point light its Sphere Light), Toon
-Light (point, directional), the visibility switches (camera, shadow, general, specular,
-scattering, transparent emission, post volume), surface brightness, cast
-shadows, double sided, light pass ID, sampling rate, the analytic spread,
-normalize and falloff, and the spot's throw distance and barn doors.
-Apply keeps the values in the light (tag `octaneLight`, saved with the
-scene) and sends them; only what differs from Octane's default is kept,
-so the rest follows Operandi's own light. "Operandi's Values" takes them
-off again.
+Select a light and open the Octane tab in Properties. It has what the
+light's kind has in Octane: Analytic Light (on by default; off, an area
+light becomes Octane's Quad Light and a point light its Sphere Light),
+Toon Light (point, directional), the visibility switches (shadow,
+general, specular, scattering, transparent emission, post volume),
+surface brightness, double sided, light pass ID, sampling rate, the
+analytic spread, normalize and falloff, and the spot's throw distance and
+barn doors. Whether the camera sees the light and whether it casts
+shadows are the light's own settings in Operandi.
+
+Each row is a channel of the light (`octane.lightPassId` and so on),
+which the first change adds. It is saved with the scene, and takes keys
+and links like the light's other channels. A light without the channel
+keeps Operandi's own or Octane's default. "Operandi's Values" takes all of
+them off the selected lights.
+
+Keyed values go into animations and the ORBX as keys on Octane's nodes.
+Analytic Light and Toon Light can't: they make it another light, so an
+animation keeps the first frame's. A single frame, and the live link while
+you scrub, always have the value of their time.
+
+Up to kit 0.8.6 a panel kept these in a tag of the light (`octaneLight`).
+When the live link starts, or the scene is opened with it on, they move to
+channels in one undo step. Visible to Camera and Cast Shadows set there
+stay in the tag and still count, until "Operandi's Values" removes them.
 
 ## Light Linking
 
-Octane links lights by their light pass ID. Give a light its ID in the
-Octane Light panel (Light Pass ID, 1-20), then select objects and open
+Octane links lights by their light pass ID. Give a light its ID in
+Properties > Octane (Light Pass ID, 1-20), then select objects and open
 Octane > Light Linking (or the linking button in the view): its switches
 say which lights light them (Sunlight, Environment, Light Pass 1-20).
 "Apply to Selected" keeps the mask in each object (tag `octaneLightLink`,
@@ -753,6 +766,35 @@ several pins and the graph keeps its layout. Format 1 (the nested tree the
 plug-in converter writes) is still read and sent as before; format 2 is
 checked (missing nodes, two wires on a pin, loops, and with a catalog
 unknown pins and wrong types) and sent as format 1.
+
+## Octane's materials as Shading Models
+
+With an Operandi that has renderer Shading Models (operandi3d/operandi#3138)
+and Octane as the renderer, a Material's **Shading Model** also lists Octane
+Universal, Diffuse, Glossy, Specular, Metallic and Toon. The Material keeps
+its rows, textures and masks; what Octane has beyond them (BRDF Model,
+Coating, Film Width ...) appears as more rows, and rows Octane has no use
+for are hidden. Transparent Amount makes glass of Octane Universal only;
+Octane Specular is glass already, in the Diffuse Color. Octane Toon starts with
+Toon Light Mode at Camera light; at Toon lights it is black unless the scene
+has a Toon Light. Luminous Intensity
+reaches Universal and Diffuse, the two with an emission pin. The fields of a
+model take no textures or node wires; the layers under Add Layer > Octane do.
+
+Where two Materials are blended, Octane gets Operandi's own material for the
+blend. It needs an Operandi whose scene snapshot has `shader` per material;
+without it the models show as Octane Universal with the Material's values.
+
+Other renderers draw such a Material as Principled. `materials.py`
+(`MODELS`) makes them from the same list as the layers.
+
+## Transparent Background
+
+**Transparent Background** in Operandi's render settings turns on the
+kernel's Alpha Channel, in the preview and in renders. Off, the kernel's own
+Alpha Channel setting counts. It needs an Operandi whose scene snapshot has
+`render.transparent_film`; with an older one the checkbox does nothing and
+the kernel's setting still works.
 
 ## Octane nodes on the material board
 

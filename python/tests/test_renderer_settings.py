@@ -162,6 +162,20 @@ class SceneTest(unittest.TestCase):
         self.link.kit_items = self.op.snapshot()["kit_items"]
         self.kit._follow_settings(self.link)
 
+    def test_another_kernel_type_takes_the_kernels_values_along(self):
+        self.op.values.update(diffuseDepth=3)
+        self.follow()
+        sent = []
+        self.link.exchange.send = sent.extend
+        self.op.values.update(kernelType=1)
+        self.follow()
+        self.assertFalse([o for o in sent if o.get("node") == "Kernel"], "not to the old kernel's node")
+        out = self.link.sync.collect({"render": {}, "materials": {}, "meshes": []})
+        names = [(o["op"], o.get("node")) for o in out]
+        kernel = [o for o in out if o.get("node") == "Kernel"]
+        self.assertEqual(kernel[-1]["pins"]["maxDiffuseDepth|diffusedepth"], 3)
+        self.assertLess(names.index(("settings", None)), names.index(("nodepins", "Kernel")))
+
     def test_a_row_changes_octane_and_the_panel(self):
         self.follow()
         self.op.values.update(diffuseDepth=3, kernelType=1, clayMode=1, passZDepth=True, previewSize=1)

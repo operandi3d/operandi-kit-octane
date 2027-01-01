@@ -124,6 +124,37 @@ class ProxyServiceTest(unittest.TestCase):
             del self.lua.globals().SERVICE.S.errors[k]
         return [e if isinstance(e, str) else json.dumps(e) for e in (errors.values() if isinstance(errors, dict) else errors)]
 
+    def pin(self, node, pin, value=None):
+        """A pin's value on the node of that name; sets it when given."""
+        return self.plain(self.lua.eval("""function(name, pin, v)
+          for _, x in ipairs(octane.project.getSceneGraph().items) do
+            if x.name == name then
+              if v ~= nil then x:setPinValue(pin, v) end
+              return x:getPinValue(pin)
+            end
+          end
+          return "no " .. name
+        end""")(node, pin, value))
+
+    def test_a_light_setting_taken_away_goes_back_to_octanes(self):
+        def light(emission, pins):
+            return {"op": "lights", "items": [{
+                "id": "7", "kind": "QUAD", "matrix": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], "size": [1, 1],
+                "color": [1, 1, 1], "emission": dict({"power": 5.0}, **emission), "pins": pins}]}
+        self.assertEqual(self.send(light({}, {})), [])
+        em, node = "Operandi lightem 7", "Operandi light 7"
+        # what Octane's new nodes hold (the stand-in has no defaults)
+        self.pin(em, "lightPassId", 1)
+        self.pin(node, "analyticLightFalloffRadius", 100000.0)
+        for _ in range(2):      # undone and set again
+            self.send(light({"lightPassId": 7}, {"analyticLightFalloffRadius": 3.0}))
+            self.send(light({"lightPassId": 9}, {"analyticLightFalloffRadius": 3.0}))
+            self.assertEqual((self.pin(em, "lightPassId"), self.pin(node, "analyticLightFalloffRadius")), (9, 3.0))
+            self.send(light({}, {}))
+            self.assertEqual((self.pin(em, "lightPassId"), self.pin(node, "analyticLightFalloffRadius")),
+                             (1, 100000.0))
+            self.assertEqual(self.pin(em, "power"), 5.0)
+
     def objects(self, *items):
         return {"op": "objects", "items": [
             {"id": i, "key": "k", "file": "k.obj", "matrix": [[1, 0, 0, 0]], "proxy": p} for i, p in items]}
@@ -147,6 +178,26 @@ class ProxyServiceTest(unittest.TestCase):
         self.assertEqual(self.send({"op": "proxyinfo", "gen": 5, "file": path}), [])
         with open(os.path.join(self.out, "proxy_inputs.json"), encoding="utf-8") as f:
             return json.load(f)
+
+    def test_a_lights_settings_take_keys_on_their_nodes(self):
+        self.assertEqual(self.send({"op": "lights", "items": [
+            {"id": "7", "kind": "QUAD", "matrix": [[1, 0, 0, 0]], "size": [1, 1], "spread": 90.0,
+             "emission": {"power": 1.0, "doubleSided": False}, "layer": {"general_visibility": 1.0}}]}), [])
+        with open(os.path.join(self.tmp.name, "OperandiLiveBridge", "anim.json"), "w", encoding="utf-8") as f:
+            json.dump({"times": [0.0, 0.5], "fps": 24.0, "lights": {"7": {"pins": {
+                "light": {"analyticLightSpreadAngle": [90.0, 20.0]}, "em": {"doubleSided": [0.0, 1.0]},
+                "layer": {"general_visibility": [1.0, 0.0]}}}}}, f)
+        self.assertEqual(self.send({"op": "animate", "file": "anim.json"}), [])
+        self.assertEqual(self.plain(self.lua.eval("SERVICE.S.liveAnim.failed")), {})
+        keyed = self.plain(self.lua.eval("""function()
+          local out = {}
+          for _, n in ipairs(octane.project.getSceneGraph().items) do
+            for i, v in pairs(n.links) do if v.anim then out[n.pins[i][1]] = v.anim.values end end
+          end
+          return out
+        end""")())
+        self.assertEqual(keyed, {"analyticLightSpreadAngle": [90.0, 20.0], "doubleSided": [0.0, 1.0],
+                                 "general_visibility": [1.0, 0.0]})
 
     def test_the_inputs_of_a_file_are_listed(self):
         doc = self.info("/lamp.orbx")

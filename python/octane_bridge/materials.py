@@ -176,7 +176,7 @@ KINDS = {
         ] + _common(),
     },
     "metallic": {
-        "label": "Octane Metallic", "nt": "NT_MAT_METAL", "pin": "diffuse",
+        "label": "Octane Metallic", "nt": "NT_MAT_METAL", "pin": "specular",
         "color": [0.7, 0.7, 0.7],
         "fields": _colour("Diffuse", [0.7, 0.7, 0.7]) + [
             _f("roughness", "Roughness", "percent", ROUGH),
@@ -207,6 +207,67 @@ KINDS = {
         ],
     },
 }
+
+
+# -- Shading Models -----------------------------------------------------------
+#
+# The same Octane materials as choices of an ordinary Material's Shading
+# Model (`[[material]]` with `renderer`, operandi #3138). The Material keeps
+# its rows, textures and masks; what Octane has beyond them are fields of
+# the model, and Material rows that don't reach Octane are hidden.
+
+RENDERER = KIT + ".octane"
+# Values of a kind that come from the Material itself.
+FROM_MATERIAL = ("color", "metallic", "specular", "roughness", "ior", "transmission", "opacity",
+                 "bumpHeight", "smooth")
+# Octane pins whose name is a Material channel: the field needs another key.
+RENAMED = {"sheen": "octane_sheen"}
+# The Material row a field sits under; the others follow Shading Model.
+_UNDER = {"Refractive Index": ("transmissionType", "dispersion_coefficient_B", "dispersionMode",
+                               "fake_shadows", "thinWall", "refractionAlpha"),
+          "Roughness": ("brdf", "diffuseBrdf", "edgeTint", "metallicMode", "ior", "coating",
+                        "coatingRoughness", "coatingIor", "filmwidth", "filmIor", "sheen",
+                        "sheenRoughness", "sheenBrdf", "reflection")}
+_NEVER_SENT = (
+    "Diffuse Roughness", "Anisotropy", "Clearcoat Amount", "Clearcoat Roughness", "Clearcoat Bump",
+    "Coat Color", "Coat IOR", "Coat Darkening", "Coat Anisotropy", "Sheen", "Sheen Tint",
+    "Sheen Color", "Sheen Roughness", "Flatness", "Thin Film", "Thin Film Thickness",
+    "Thin Film IOR", "Absorption Distance", "Transmission Scatter", "Scatter Anisotropy",
+    "Thin Walled", "Dispersion", "Abbe Number", "Subsurface Color", "Subsurface Amount",
+    "Subsurface Distance", "Albedo from Diffuse", "Subsurface Albedo")
+_GLASS = ("Transparent Color", "Transparent Amount", "Refraction Roughness")
+_GLOW = ("Luminous Color", "Luminous Intensity")
+# {kind: the other Material rows its Octane material has no use for}
+_UNUSED = {
+    "universal": (),
+    "diffuse": _GLASS + ("Metallic", "Specular Amount", "Refractive Index"),
+    "glossy": _GLASS + _GLOW + ("Metallic",),
+    "specular": _GLASS + _GLOW + ("Metallic", "Specular Amount"),
+    "metallic": _GLASS + _GLOW + ("Metallic", "Specular Amount", "Refractive Index"),
+    "toon": _GLASS + _GLOW + ("Metallic", "Refractive Index"),
+}
+OWN_IOR = ("metallic",)     # its index isn't the one of glass
+GLOWS = ("universal", "diffuse")
+
+
+def _model(name):
+    spec = KINDS[name]
+    fields = []
+    for f in spec["fields"]:
+        if f["key"] in FROM_MATERIAL and not (f["key"] == "ior" and name in OWN_IOR):
+            continue
+        under = next((row for row, keys in _UNDER.items() if f["key"] in keys), None)
+        if under in _UNUSED[name]:
+            under = "Roughness"
+        if f["key"] == "toonLightMode":
+            f = dict(f, default=1)      # Octane's own start is black without a toon light
+        fields.append(dict(f, key=RENAMED.get(f["key"], f["key"]), pin=f["key"], port=None, after=under))
+    return {"label": spec["label"], "nt": spec["nt"], "pin": spec["pin"], "color": spec["color"],
+            "kind": name, "fields": fields, "unused": _NEVER_SENT + _UNUSED[name]}
+
+
+# {"universalModel": ...}: the names of KINDS are taken by the layers.
+MODELS = {name + "Model": _model(name) for name in _UNUSED}
 
 
 # Octane texture nodes as Shader Tree items (kit node kinds). Pin names are
@@ -265,6 +326,26 @@ def kind_of(layer):
     """'universal' ... for one of this kit's material layers, else None."""
     name = _name_of(layer)
     return name if name in KINDS else None
+
+
+def model_of(layer):
+    """'universalModel' ... for a Material with one of this kit's Shading
+    Models, else None."""
+    name = _name_of(layer)
+    return name if name in MODELS else None
+
+
+def surface_layer(mat, layer):
+    """What shades a tag: a Shading Model is the one the surface ends up
+    with (the snapshot's `shader`), a kit's layer the topmost one (`layer`,
+    from `kit_layer`, which also finds Materials with a Shading Model that
+    others cover). None for Operandi's own, also where two Materials mix."""
+    if layer and not model_of(layer):
+        return layer
+    shader = mat.get("shader") or {}
+    if shader.get("mixed") or not str(shader.get("kind", "")).startswith(KIT + "."):
+        return None
+    return dict(shader, kit=KIT)
 
 
 def node_kind_of(layer):
@@ -330,7 +411,7 @@ def _wired_tree(name, spec, op, layer, layers):
         sub = node_tree(src, layers)
         if sub is None:
             continue
-        pin = spec["pin"] if key == "color" else key
+        pin = spec["pin"] if key == "color" else PIN_NAMES.get((spec["nt"], key), key)
         tree["values"].pop(pin, None)
         tree["links"][pin] = sub
     return tree if tree["links"] else None
@@ -358,6 +439,46 @@ def _differs(a, b, eps=1e-4):
         return False
 
 
+# Values whose Octane pin has another name than their key, by node type.
+PIN_NAMES = {("NT_MAT_DIFFUSE", "shadowCatcher"): "matte", ("NT_MAT_METAL", "ior"): "index"}
+
+
+def _to_pins(spec, op):
+    """The op's values by Octane's pin names. A metal's colour sits on the
+    pin `specular`: nothing else may be sent there."""
+    op["values"] = {PIN_NAMES.get((spec["nt"], k), k): v for k, v in op["values"].items()}
+    if spec["pin"] == "specular":
+        for k in ("specular", "specularTex", "specularOsl"):
+            op.pop(k, None)
+    return op
+
+
+def _model_op(tag, mat, layer, finder):
+    """The op of a Material with an Octane Shading Model: the Material's own
+    values and textures as for Operandi's Principled, on the model's Octane
+    material, with the model's fields."""
+    from . import ops
+    spec = MODELS[model_of(layer)]
+    kind = spec["kind"]
+    if kind != "universal":
+        mat = {k: v for k, v in mat.items() if not k.startswith("transmission")}
+    op = ops.material_op(tag, mat, finder)
+    given = dict(layer.get("values") or {})
+    values = {f["pin"]: _value(f, given.get(f["key"], f["default"])) for f in spec["fields"]}
+    # always sent: the node keeps what an earlier op set
+    ior = op.pop("ior", ops.DEFAULT_IOR)
+    if "Refractive Index" not in spec["unused"]:
+        values["ior"] = ior
+    if kind == "universal":
+        values["fake_shadows"] = bool(op.pop("fakeShadows", False) or values["fake_shadows"])
+        if not any(k in op for k in ("transmission", "transmissionTex", "transmissionOsl")):
+            op["transmission"] = [0.0, 0.0, 0.0]
+    if kind not in GLOWS:
+        op.pop("emission", None)
+    op.update(nt=spec["nt"], colorPin=spec["pin"], values=values)
+    return _to_pins(spec, op)
+
+
 def material_op(tag, mat, layer, finder=None, layers=None):
     """The service's material op for a material tag shaded by one of this
     kit's materials (`layer`: its `kit_layers` entry; `mat`: the tag's
@@ -366,6 +487,8 @@ def material_op(tag, mat, layer, finder=None, layers=None):
     holds no usable node tree."""
     import json as _json
     from . import ops, textures, plugin
+    if model_of(layer):
+        return _model_op(tag, mat, layer, finder)
     name = kind_of(layer)
     if name is None:
         return None
@@ -404,11 +527,12 @@ def material_op(tag, mat, layer, finder=None, layers=None):
             op[theirs] = found
     for ours, theirs in ops._OSL:
         if mat.get(ours):
-            op[theirs] = mat[ours]
+            op[theirs] = ops.octane_osl(mat[ours], ours == "albedo_osl")
     # a texture stack on a pin wins over the layer's own value for it
     for pin in ("roughness", "metallic", "specular", "opacity"):
         if op.get(pin + "Tex") or op.get(pin + "Osl"):
             out.pop(pin, None)
+    _to_pins(spec, op)
     # kit nodes wired into its pins on the material board: sent as a tree
     if layers and layer.get("links"):
         tree = _wired_tree(name, spec, op, layer, layers)
@@ -437,13 +561,15 @@ def manifest_tables():
     """The `[[material]]` and `[[menu]]` tables for kit.toml."""
     lines = ["# Octane materials in the Shader Tree (made by `python3 -m octane_bridge.materials`",
              "# from python/octane_bridge/materials.py; edit there).", ""]
-    for name, spec in list(KINDS.items()) + list(NODE_KINDS.items()):
+    for name, spec in list(KINDS.items()) + list(MODELS.items()) + list(NODE_KINDS.items()):
         lines += ["[[material]]", "name = %s" % _toml_value(name),
                   "label = %s" % _toml_value(spec["label"])]
         if name in NODE_KINDS:
             lines.append("output = %s" % _toml_value(TEXTURE))
         else:
             lines.append("color = %s" % _toml_value([float(c) for c in spec["color"]]))
+        if name in MODELS:
+            lines += ["renderer = %s" % _toml_value(RENDERER), "unused = %s" % _toml_value(spec["unused"])]
         lines.append("")
         for f in spec["fields"]:
             lines += ["  [[material.field]]", "  key = %s" % _toml_value(f["key"]),
@@ -456,6 +582,8 @@ def manifest_tables():
             lines.append("  default = %s" % _toml_value(f["default"]))
             if f.get("hint"):
                 lines.append("  hint = %s" % _toml_value(f["hint"]))
+            if f.get("after"):
+                lines.append("  after = %s" % _toml_value(f["after"]))
             if f["port"]:
                 lines.append("  port = %s" % _toml_value(f["port"]))
             lines.append("")

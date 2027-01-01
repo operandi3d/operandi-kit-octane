@@ -44,7 +44,7 @@ class Sync:
         self.solo_tree = None     # its texture, None while there is nothing to show
         self.node_values = {}     # the settings pages' values (pages.py), page -> {key: value}
         self.sparse_seen = set()  # SPARSE fields sent once (pages.node_ops)
-        self.light_values = {}    # the Octane Light panel's values by light id (light_settings.py)
+        self.light_values = {}    # what an older kit kept in the lights' tags, by light id (light_settings.py)
         self.link_masks = {}      # the Light Linking panel's masks by mesh id (light_link.py)
         # ORBX proxies (proxies.py): {mesh id: {"file", "inputs", "moving"}},
         # and where they were placed last: [(object id, mesh id, proxy)]
@@ -61,6 +61,7 @@ class Sync:
         self.shared_view = False
         # a render's frame: not held to the size the render view can show
         self.full_size = False
+        self.transparent = False
         self.resets = 0         # resets sent: each takes the comps with it
         self.started = False
         self.sent = {}            # "camera" / "settings" / "environment" / "mat <tag>" -> signature
@@ -367,10 +368,13 @@ class Sync:
         """The settings pages (pages.py) as "nodepins" ops. The kernel's
         and the environment's are sent again whenever their node may have
         been made anew (another kernel type, another environment op)."""
-        changed = pages.changed_nodes(self.node_values)
-        for page, vals in self.node_values.items():
+        values = self.node_values
+        if self.transparent:
+            values = dict(values, kernel=dict(values.get("kernel") or {}, alphaChannel=True))
+        changed = pages.changed_nodes(values)
+        for page, vals in values.items():
             self.sparse_seen.update(k for k in vals if k in pages.SPARSE)
-        for node, op in sorted(pages.node_ops(self.node_values, self.sparse_seen).items()):
+        for node, op in sorted(pages.node_ops(values, self.sparse_seen).items()):
             if node not in changed and "nodepins " + node not in self.sent:
                 continue
             after = {"Kernel": self._kernel_now(), "Environment": self.sent.get("environment"),
@@ -396,8 +400,8 @@ class Sync:
             out.append(op)
 
     def light_items(self, snap):
-        """The `lights` op for a snapshot, with the plug-in's and the
-        panel's light settings (an animation's frames ask it too)."""
+        """The `lights` op for a snapshot, with the plug-in's light
+        settings and those in the lights' channels (an animation's frames ask it too)."""
         pl = self.plugin
         sun = plugin.sun_light_id(pl, snap["lights"]) if pl is not None else None
         kept = pl.lights_by_item() if pl is not None else {}
@@ -408,14 +412,12 @@ class Sync:
             op["items"] = [e for e in op["items"]
                            if e["id"] not in {str(k) for k in kept}
                            or plugin.apply_light(pl, e, kept[int(e["id"])])]
-        if self.light_values:
-            lights = {str(l.get("id")): l for l in snap["lights"]}
-            for e in op["items"]:
-                vals = self.light_values.get(e["id"])
-                if vals:
-                    light = lights.get(e["id"]) or {}
-                    light_settings.apply(e, light.get("kind"), vals,
-                                         None if e["id"] in raw else light)
+        lights = {str(l.get("id")): l for l in snap["lights"]}
+        for e in op["items"]:
+            light = lights.get(e["id"]) or {}
+            vals = light_settings.values_of(light, self.light_values.get(e["id"]))
+            if vals:
+                light_settings.apply(e, light.get("kind"), vals, None if e["id"] in raw else light)
         return op
 
     def _lights_op(self, snap, out):
@@ -454,6 +456,8 @@ class Sync:
         kit_layers = snap.get("kit_layers") or {}
         self._find_solo(kit_layers)
         render = snap.get("render", {})
+        # the Render item's Transparent Background: Octane's Alpha Channel
+        self.transparent = bool(render.get("transparent_film"))
         op = ops.settings_op(render, self.scale, self.max_samples, self._kernel_now(), self.shared_view,
                              self.full_size)
         if self._changed("settings", op):
@@ -485,6 +489,7 @@ class Sync:
             # then the plug-in's records, then Operandi's own material
             kid = mat.get("kit_layer")
             layer = (kit_layers.get(str(kid)) or kit_layers.get(kid)) if kid is not None else None
+            layer = materials.surface_layer(mat, layer)
             op = materials.solo_op(tag, self.solo_tree) if self._shows_solo(tag, kid, kit_layers) else None
             if op is None and layer:
                 op = materials.material_op(tag, mat, layer, self.textures, kit_layers)

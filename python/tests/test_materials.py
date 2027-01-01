@@ -31,8 +31,9 @@ class KitMaterialTests(unittest.TestCase):
             doc = tomllib.load(f)
         self.assertEqual(doc["kit"]["api_version"], 3)
         by = {m["name"]: m for m in doc["material"]}
-        self.assertEqual(set(by), set(materials.KINDS) | set(materials.NODE_KINDS))
-        for name, spec in list(materials.KINDS.items()) + list(materials.NODE_KINDS.items()):
+        made = {**materials.KINDS, **materials.MODELS, **materials.NODE_KINDS}
+        self.assertEqual(set(by), set(made))
+        for name, spec in made.items():
             self.assertEqual([f["key"] for f in by[name].get("field", [])],
                              [f["key"] for f in spec["fields"]], name)
         with open(os.path.join(ROOT, "kit.toml")) as f:
@@ -78,6 +79,19 @@ class KitMaterialTests(unittest.TestCase):
         for pin in ("metallic", "specular", "opacity"):
             self.assertNotIn(pin, op["values"], pin)
 
+    def test_images_in_a_stack_stand_upright(self):
+        """Octane's texture() counts from the picture's bottom, and colours
+        of 8-bit files need decoding: as for Operandi's own materials."""
+        code = ('shader OperandiTexture(string img0 = "/a.png", output color c = 0) {\n'
+                '  color t1 = texture(img0, t0[0], 1.0 - t0[1], "wrap", "periodic");\n  c = t1;\n}')
+        for kind in ("glossy", "metallic"):
+            op = materials.material_op("Body", {"albedo": [0.7, 0.7, 0.7], "albedo_osl": code,
+                                                "roughness_osl": code}, layer(kind), NoFiles())
+            self.assertIn("texture(img0, t0[0], t0[1]", op["albedoOsl"], kind)
+            self.assertIn("op_srgb(t1[0])", op["albedoOsl"], kind)
+            self.assertIn("texture(img0, t0[0], t0[1]", op["roughnessOsl"], kind)
+            self.assertNotIn("op_srgb", op["roughnessOsl"], kind)
+
     def test_specular_colour_is_transmission(self):
         op = materials.material_op("Glass", {"albedo": [1.0, 1.0, 1.0]}, layer("specular"), NoFiles())
         self.assertEqual(op["nt"], "NT_MAT_SPECULAR")
@@ -110,6 +124,114 @@ class KitMaterialTests(unittest.TestCase):
         self.assertEqual(len(mats), 1)
         self.assertNotIn("nt", mats[0])
 
+
+
+class ShadingModelTests(unittest.TestCase):
+    """Octane's materials as Shading Models of an ordinary Material."""
+    MAT = {"albedo": [0.5, 0.4, 0.3], "roughness": 0.3, "metallic": 1.0, "specular": 0.5,
+           "opacity": 1.0, "ior": 1.45, "roughness_tex": "/r.png",
+           "transmission": 0.5, "transmission_color": [1.0, 1.0, 1.0], "transmission_ior": 1.33,
+           "emission_strength": 4.0, "emission_color": [1.0, 0.5, 0.0]}
+
+    def op(self, kind, mat=None, **values):
+        return materials.material_op("Body", self.MAT if mat is None else mat, layer(kind, **values),
+                                     NoFiles())
+
+    def test_the_materials_own_rows_and_textures_go_out(self):
+        for name, spec in materials.MODELS.items():
+            op = self.op(name, dict(self.MAT, transmission=0.0))
+            self.assertEqual((op["op"], op["tag"]), ("material", "Body"), name)
+            self.assertEqual(op["nt"], spec["nt"], name)
+            self.assertEqual(op["colorPin"], spec["pin"], name)
+            self.assertEqual(op["albedo"], [0.5, 0.4, 0.3], name)
+            self.assertEqual(op["roughness"], 0.3, name)
+            self.assertEqual(op["roughnessTex"], "/r.png", name)
+
+    def test_the_models_fields_go_to_their_pins(self):
+        op = self.op("universalModel", brdf=3, coating=0.5, octane_sheen=0.25)
+        self.assertEqual(op["values"]["brdf"], 6)
+        self.assertEqual(op["values"]["coating"], 0.5)
+        self.assertEqual(op["values"]["sheen"], 0.25)
+        self.assertNotIn("octane_sheen", op["values"])
+
+    def test_glass_is_universals_and_goes_away_again(self):
+        glass = self.op("universalModel")
+        self.assertEqual(glass["transmission"], [0.5, 0.5, 0.5])
+        self.assertIs(glass["values"]["fake_shadows"], True)
+        self.assertNotIn("fakeShadows", glass)
+        opaque = self.op("universalModel", {"albedo": [0.5, 0.4, 0.3], "ior": 1.45})
+        self.assertEqual(opaque["transmission"], [0.0, 0.0, 0.0])
+        self.assertIs(opaque["values"]["fake_shadows"], False)
+        self.assertEqual(opaque["values"]["ior"], 1.45)
+        for name in ("glossyModel", "specularModel", "metallicModel"):
+            self.assertNotIn("transmission", self.op(name), name)
+
+    def test_only_materials_with_an_emission_pin_glow(self):
+        glow = {n for n in materials.MODELS if "emission" in self.op(n)}
+        self.assertEqual(glow, {"universalModel", "diffuseModel"})
+
+    def test_a_metals_index_is_its_own(self):
+        values = self.op("metallicModel", ior=2.5)["values"]
+        self.assertEqual(values["index"], 2.5)
+        self.assertNotIn("ior", values)
+        self.assertEqual(self.op("glossyModel")["values"]["ior"], 1.45)
+
+    def sent(self, sync, **mat):
+        """The Octane node type a sync sends for the material (None:
+        Operandi's own), or "nothing"."""
+        snap = {"render": {}, "materials": {"Body": dict({"albedo": [0.7, 0.7, 0.7]}, **mat)},
+                "kit_layers": {"9": layer("glossyModel"), "10": layer("metallic")}, "meshes": []}
+        mats = [o for o in sync.collect(snap) if o["op"] == "material"]
+        return mats[0].get("nt") if mats else "nothing"
+
+    def test_values_have_octanes_pin_names(self):
+        for kind, name in (("metallic", "metallicModel"), ("diffuse", "diffuseModel")):
+            for k in (kind, name):
+                op = self.op(k, dict(self.MAT, specular_tex="/s.png"))
+                if kind == "metallic":      # the colour's pin, nothing else may go there
+                    self.assertEqual(op["colorPin"], "specular")
+                    self.assertFalse({"specular", "specularTex"} & (set(op) | set(op["values"])), k)
+                else:
+                    self.assertIs(op["values"]["matte"], False)
+                    self.assertNotIn("shadowCatcher", op["values"])
+
+    def test_toon_shows_without_a_toon_light(self):
+        self.assertEqual(self.op("toonModel")["values"]["toonLightMode"], 1)
+        self.assertEqual(self.op("toon")["values"]["toonLightMode"], 0, "a layer keeps Octane's start")
+
+    def test_sync_uses_the_model_the_surface_ends_up_with(self):
+        s = Sync(None)
+        shader = {"kind": "octane_bridge.glossyModel", "version": 1, "values": {}}
+        self.assertEqual(self.sent(s, kit_layer=9, shader=shader), "NT_MAT_GLOSSY")
+        self.assertIsNone(self.sent(s, kit_layer=9), "a plain Material covers it")
+        self.assertEqual(self.sent(s, kit_layer=9, shader=shader), "NT_MAT_GLOSSY")
+        self.assertIsNone(self.sent(s, kit_layer=9, shader=dict(shader, mixed=True)))
+        self.assertEqual(self.sent(s, kit_layer=10, shader=shader), "NT_MAT_METAL", "a kit's layer above")
+        other = dict(shader, kind="studio.velvet")
+        self.assertIsNone(self.sent(s, shader=other))
+
+
+class TransparentBackgroundTests(unittest.TestCase):
+    """The Render item's checkbox is the Octane kernel's Alpha Channel."""
+
+    def alpha(self, sync, on):
+        """The pin's value in what a sync sends; None when nothing is sent."""
+        out = sync.collect({"render": {"transparent_film": on}, "materials": {}, "meshes": []})
+        found = [v for o in out if o["op"] == "nodepins" for k, v in o["pins"].items() if k == "alphachannel"]
+        return found[-1] if found else None
+
+    def test_on_and_off(self):
+        s = Sync(None)
+        self.assertFalse(self.alpha(s, False))
+        self.assertIs(self.alpha(s, True), True)
+        self.assertIsNone(self.alpha(s, True), "nothing new")
+        self.assertIs(self.alpha(s, False), False)
+        self.assertNotIn("alphaChannel", s.node_values.get("kernel") or {}, "the setting is left alone")
+
+    def test_the_kernels_own_alpha_channel_stays_on(self):
+        s = Sync(None)
+        s.node_values = {"kernel": {"alphaChannel": True}}
+        self.assertIs(self.alpha(s, False), True)
 
 
 def wired(kind, links, **values):

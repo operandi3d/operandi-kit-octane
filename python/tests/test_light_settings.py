@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
 # Additional permission (GPL section 7): see LICENSE-EXCEPTION.
-"""Octane's settings of Operandi's lights (light_settings.py) and the
-Octane Light panel's command."""
+"""Octane's settings of Operandi's lights (light_settings.py): the rows in
+Properties > Octane, their channels and the light command."""
+import math
 import os
 import sys
 import tempfile
@@ -19,15 +20,42 @@ WORLD = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
 
 
 class LightSettingsTest(unittest.TestCase):
-    def test_every_field_is_a_panel_field_and_an_argument(self):
+    def test_every_field_is_a_row_with_its_channel_and_an_argument(self):
         with open(KIT, "rb") as f:
             kit = tomllib.load(f)
-        panel = next(p for p in kit["panel"] if p["id"] == "light")
-        fields = {f["key"]: f for f in panel["field"]}
+        rows = {f["channel"]: (p["label"], f) for p in kit["properties"] if p["target"] == "item:light"
+                for f in p.get("field", [])}
         args = next(c for c in kit["python"]["command"] if c["name"] == "light")["args"]
-        for key, _label, kind, default, _chan, _section in light_settings.FIELDS:
+        fields = [f for f in light_settings.FIELDS if f[0] not in light_settings.OWN]
+        self.assertEqual(sorted(rows), sorted(light_settings.PREFIX + f[0] for f in fields))
+        for key, label, _kind, _default, _chan, section in fields:
             self.assertIn(key, args)
-            self.assertEqual((fields[key]["kind"], fields[key]["default"]), (kind, default), key)
+            where, row = rows[light_settings.PREFIX + key]
+            kind, default, low, high = light_settings.row(key)
+            self.assertEqual((where, row["label"], row["kind"], row["default"], row.get("min"), row.get("max")),
+                             (section, label, kind, default, low, high), key)
+            self.assertIs(row["create"], True)
+            self.assertEqual(tuple(row.get("light_kinds", ())), light_settings.FOR_KINDS.get(key, ()), key)
+
+    def test_channels_give_the_values(self):
+        got = light_settings.from_channels({
+            "octane.analyticLight": 0.0, "octane.lightPassId": 3.0, "octane.spreadAngle": math.pi / 2,
+            "octane.generalVisibility": 0.5, "octane.other": 1.0, "toy.toonLight": 1.0,
+            "octane.throwDistance": "far"})
+        self.assertEqual({k: round(v, 9) for k, v in got.items()},
+                         {"analyticLight": False, "lightPassId": 3, "spreadAngle": 90.0, "generalVisibility": 0.5})
+        self.assertEqual(light_settings.values_of({}, {"lightPassId": 2}), {"lightPassId": 2})
+        self.assertEqual(light_settings.values_of({"user_channels": {"octane.lightPassId": 4}}, {"lightPassId": 2}),
+                         {"lightPassId": 4}, "the channel is newer than an older kit's tag")
+
+    def test_the_lines_that_make_channels(self):
+        lines = light_settings.channel_lines(4, {"spreadAngle": 90.0, "castShadows": False, "lightPassId": 33},
+                                             there={"octane.lightPassId"})
+        self.assertEqual([n.rsplit(".", 1)[1] for n, _ in lines],
+                         ["userChannelSet", "userChannelAdd", "userChannelSet"])
+        self.assertEqual(lines[0][1]["value"], 20.0, "within the row's range")
+        self.assertEqual(lines[1][1]["type"], "angle")
+        self.assertAlmostEqual(lines[2][1]["value"], math.pi / 2)
 
     def test_an_area_light_becomes_octanes_quad_light(self):
         e = ops.light_entry({"id": 4, "kind": "area", "world": WORLD, "width": 2.0, "height": 1.0})
@@ -51,7 +79,6 @@ class LightSettingsTest(unittest.TestCase):
         self.assertIs(e["emission"]["castShadows"], False, "Operandi's own where unset")
 
     def test_settings_that_change_the_power(self):
-        import math
         light = {"id": 6, "kind": "spot", "world": WORLD, "intensity": 7.0}
         plain = ops.light_entry(light)["emission"]["power"]
         e = ops.light_entry(light)
@@ -74,20 +101,9 @@ class LightSettingsTest(unittest.TestCase):
         light_settings.apply(e, "point", {"toonLight": True}, point)
         self.assertEqual(e["emission"]["power"], 7.0)
 
-    def test_each_kind_shows_its_own_settings(self):
-        self.assertIn("analyticLight", light_settings.hidden("directional"))
-        self.assertNotIn("toonLight", light_settings.hidden("directional"))
-        self.assertNotIn("analyticLight", light_settings.hidden("area"))
-        self.assertIn("barnDoors", light_settings.hidden("area"))
-        self.assertEqual([k for k in light_settings.hidden("spot") if k.startswith("barn")], [])
-        self.assertNotIn("lightPassId", light_settings.hidden("spot"))
-
-    def test_apply_keeps_only_what_was_set(self):
-        vals = light_settings.parse({"analyticLight": "false", "castShadows": "true", "lightPassId": "2",
-                                     "other": "x"})
-        self.assertEqual(light_settings.keep({}, vals), {"analyticLight": False, "lightPassId": 2})
-        self.assertEqual(light_settings.keep({"castShadows": False}, {"castShadows": True}),
-                         {"castShadows": True})
+    def test_text_becomes_values(self):
+        vals = light_settings.parse({"analyticLight": "false", "lightPassId": "2", "other": "x"})
+        self.assertEqual(vals, {"analyticLight": False, "lightPassId": 2})
         self.assertEqual(light_settings.decode(light_settings.encode({"analyticLight": False, "x": 1})),
                          {"analyticLight": False})
         # kept by kit 0.5.7, before the switch was "Analytic Light"
@@ -98,16 +114,21 @@ class LightSettingsTest(unittest.TestCase):
 
 class LightCommandTest(unittest.TestCase):
     def setUp(self):
-        self.tags, self.panel = {}, {}
+        self.tags, self.channels, self.ran = {}, {}, []
+        self.selected = {4}
         fake = types.ModuleType("operandi")
         fake.CommandError = type("CommandError", (Exception,), {})
-        fake.panel_set = lambda panel, key, value: self.panel.__setitem__(key, value)
         fake.items = lambda tag=None, value=None: (
-            [{"id": 4, "name": "Key", "selected": True}, {"id": 9, "name": "Cube", "selected": False}]
-            if tag is None else [{"id": i} for (i, k) in self.tags if k == tag])
+            [{"id": 4, "name": "Key", "kind": "light", "selected": 4 in self.selected},
+             {"id": 5, "name": "Fill", "kind": "light", "selected": 5 in self.selected},
+             {"id": 9, "name": "Cube", "kind": "mesh", "selected": 9 in self.selected}]
+            if tag is None else [{"id": i} for (i, k), v in self.tags.items() if k == tag and v])
         fake.tag = lambda item, kind: self.tags.get((item, kind), "")
         fake.set_tag = lambda item, kind, value: self.tags.__setitem__((item, kind), value)
-        fake.run = lambda *a, **k: True
+        fake.query = lambda name, channels="": [
+            {"channel": c, "value": self.channels.get((int(c.split(":")[0]), c.split(":")[1]))}
+            for c in channels.split(",")]
+        fake.run = self.run_line
         self._old = sys.modules.get("operandi")
         sys.modules["operandi"] = fake
         import octane_bridge as kit
@@ -115,76 +136,92 @@ class LightCommandTest(unittest.TestCase):
         self.kit = kit
         self.tmp = tempfile.TemporaryDirectory()
         kit._live = Live(None, Exchange(self.tmp.name))
-        kit._live.full = {"lights": [{"id": 4, "kind": "area", "world": WORLD}]}
-        kit._light_panel["id"] = None
+        kit._tags_moved.clear()
+
+    def run_line(self, line, check=True, **args):
+        self.ran.append(line)
+        key = (args.get("item"), args.get("name"))
+        if line.endswith("userChannelAdd"):
+            self.assertNotIn(key, self.channels)
+            self.channels[key] = args["default"]
+        elif line.endswith("userChannelSet"):
+            self.assertIn(key, self.channels)
+            self.channels[key] = args["value"]
+        elif line.endswith("userChannelRemove"):
+            del self.channels[key]
+        return True
 
     def tearDown(self):
         self.kit._live = None
+        self.kit._item_tags_at[0] = 0.0
         if self._old is None:
             sys.modules.pop("operandi", None)
         else:
             sys.modules["operandi"] = self._old
         self.tmp.cleanup()
 
-    def test_full_general_visibility_can_be_set_on_a_hidden_sphere(self):
-        kit = self.kit
-        kit._live.full = {"lights": [{"id": 4, "kind": "point", "world": WORLD}]}
-        kit._sync_light_panel()
-        self.assertEqual(self.panel["generalVisibility"], 0.0)
-        kit.light("apply", generalVisibility="1", cameraVisible="false")
-        self.assertEqual(kit._live.sync.light_values, {"4": {"generalVisibility": 1.0}})
+    def entry(self, kind="area", item=4):
+        light = {"id": item, "kind": kind, "world": WORLD,
+                 "user_channels": {n: v for (i, n), v in self.channels.items() if i == item}}
         out = []
-        kit._live.sync._lights_op({"lights": kit._live.full["lights"]}, out)
-        self.assertEqual(out[0]["items"][0]["layer"]["general_visibility"], 1.0)
-        kit.light("reset")
-        kit.light("apply", generalVisibility="0")
-        self.assertEqual(kit._live.sync.light_values, {})
+        self.kit._live.sync.sent = {}
+        self.kit._live.sync._lights_op({"lights": [light]}, out)
+        return out[0]["items"][0]
 
-    def test_the_panel_follows_the_camera_switch(self):
-        kit = self.kit
-        light = {"id": 4, "kind": "point", "world": WORLD}
-        kit._live.full = {"lights": [light]}
-        kit._sync_light_panel()
-        self.assertIs(self.panel["cameraVisible"], False)
-        # switched on in the light's own properties while it stays selected
-        light["visible_to_camera"] = True
-        kit._sync_light_panel()
-        self.assertEqual((self.panel["cameraVisible"], self.panel["generalVisibility"]), (True, 1.0))
-        kit.light("apply", cameraVisible="true", generalVisibility="1", samplingRate="2")
-        self.assertEqual(kit._live.sync.light_values, {"4": {"samplingRate": 2.0}})
-        kit.light("reset")
-        # switched on in the panel: General Visibility shows 1, and 0 can be set
-        light["visible_to_camera"] = False
-        kit._sync_light_panel()
-        kit.light("apply", cameraVisible="true", generalVisibility="0")
-        self.assertEqual(kit._live.sync.light_values, {"4": {"cameraVisible": True}})
-        self.assertEqual(self.panel["generalVisibility"], 1.0)
-        kit.light("apply", cameraVisible="true", generalVisibility="0")
-        self.assertEqual(kit._live.sync.light_values, {"4": {"cameraVisible": True, "generalVisibility": 0.0}})
+    def test_a_channel_reaches_octane(self):
+        self.assertEqual(self.entry()["kind"], "QUAD")
+        self.kit.light("apply", analyticLight="false")
+        self.assertEqual(self.channels, {(4, "octane.analyticLight"): 0.0})
+        self.assertEqual(self.entry()["kind"], "QUADLIGHT")
+
+    def test_every_selected_light_and_reset(self):
+        self.selected = {4, 5, 9}
+        self.kit.light("apply", samplingRate="2")
+        self.kit.light("apply", samplingRate="3")
+        self.assertEqual(self.channels, {(4, "octane.samplingRate"): 3.0, (5, "octane.samplingRate"): 3.0})
+        self.tags[(4, "octaneLight")] = '{"castShadows": false}'
+        self.kit.light("reset")
+        self.assertEqual((self.channels, self.tags[(4, "octaneLight")]), ({}, ""))
+        for values in ({"castShadows": "false"}, {"samplingRate": "x"}):
+            with self.assertRaises(sys.modules["operandi"].CommandError):
+                self.kit.light("apply", **values)
+
+    def test_a_transforms_snapshot_keeps_the_channels(self):
+        # it has none: the light would turn back into Octane's default twice a second
+        from octane_bridge.live import merge_transforms
+        full = {"lights": [{"id": 4, "world": 1, "user_channels": {"octane.analyticLight": 0.0}}, {"id": 5}]}
+        snap = merge_transforms(full, {"lights": [{"id": 4, "world": 2}, {"id": 5}]})
+        self.assertEqual(snap["lights"], [{"id": 4, "world": 2, "user_channels": {"octane.analyticLight": 0.0}},
+                                          {"id": 5}])
+
+    def test_full_general_visibility_can_be_set_on_a_hidden_sphere(self):
+        self.assertEqual(self.entry("point")["layer"]["general_visibility"], 0.0)
+        self.kit.light("apply", generalVisibility="1")
+        self.assertEqual(self.entry("point")["layer"]["general_visibility"], 1.0)
+
+    def test_an_older_kits_tag_becomes_channels_once(self):
+        kit, link = self.kit, self.kit._live
+        tag = (4, "octaneLight")
+        self.tags[tag] = old = '{"analyticLight": false, "castShadows": false, "spreadAngle": 90.0}'
+        kit._follow_item_tags(link, now=1e12)
+        self.assertEqual({n: round(v, 6) for (_i, n), v in self.channels.items()},
+                         {"octane.analyticLight": 0.0, "octane.spreadAngle": round(math.pi / 2, 6)})
+        self.assertEqual(light_settings.decode(self.tags[tag]), {"castShadows": False}, "it has no channel")
+        self.assertIs(self.entry()["emission"]["castShadows"], False)
+        # undone: the tag counts again and isn't moved a second time
+        self.channels.clear()
+        self.tags[tag] = old
+        kit._follow_item_tags(link, now=2e12)
+        self.assertEqual(self.channels, {})
+        self.assertEqual(self.entry()["kind"], "QUADLIGHT")
 
     def test_another_scenes_light_doesnt_take_on_kept_values(self):
         kit = self.kit
-        kit.light("apply", analyticLight="false")
-        self.tags.clear()       # a new scene, its light has the same number
+        self.tags[(4, "octaneLight")] = '{"castShadows": false}'
         kit._follow_item_tags(kit._live, now=1e12)
-        self.assertEqual(kit._live.sync.light_values, {})
-        kit._item_tags_at[0] = 0.0
-
-    def test_apply_keeps_the_values_in_the_light_and_sends_them(self):
-        kit = self.kit
-        kit.light("apply", analyticLight="false", castShadows="true", cameraVisible="false")
-        self.assertEqual(light_settings.decode(self.tags[(4, "octaneLight")]), {"analyticLight": False})
-        self.assertEqual(kit._live.sync.light_values, {"4": {"analyticLight": False}})
-        self.assertIn("Octane Quad / Sphere Light) off", self.panel["status"])
-        out = []
-        kit._live.sync._lights_op({"lights": kit._live.full["lights"]}, out)
-        self.assertEqual(out[0]["items"][0]["kind"], "QUADLIGHT")
-        # a new live link reads the tags back
-        kit._live.sync.light_values = {}
-        kit._load_light_values(kit._live)
-        self.assertEqual(kit._live.sync.light_values, {"4": {"analyticLight": False}})
-        kit.light("reset")
-        self.assertEqual(self.tags[(4, "octaneLight")], "")
+        self.assertEqual(kit._live.sync.light_values, {"4": {"castShadows": False}})
+        self.tags.clear()       # a new scene, its light has the same number
+        kit._follow_item_tags(kit._live, now=2e12)
         self.assertEqual(kit._live.sync.light_values, {})
 
 

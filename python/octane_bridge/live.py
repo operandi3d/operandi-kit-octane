@@ -97,7 +97,12 @@ def merge_transforms(full, moves):
     if moves.get("camera"):
         snap["camera"] = moves["camera"]
     if "lights" in moves and "lights" in full:
-        snap["lights"] = moves["lights"]
+        # a transforms snapshot leaves the lights' channels out: they stay
+        # as the full one had them until the next
+        held = {l.get("id"): l["user_channels"] for l in full["lights"] if l.get("user_channels")}
+        snap["lights"] = [dict(l, user_channels=held[l.get("id")])
+                          if l.get("id") in held and "user_channels" not in l else l
+                          for l in moves["lights"]]
     if "locators" in moves:
         snap["locators"] = moves["locators"]
     by_id = {m["id"]: m for m in moves.get("meshes") or []}

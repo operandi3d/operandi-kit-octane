@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 Leonard Billeke
 # Additional permission (GPL section 7): see LICENSE-EXCEPTION.
-"""Octane's own settings for Operandi's lights: the Octane Light panel.
+"""Octane's own settings for Operandi's lights: Properties > Octane of a light.
 
 Operandi's lights have no place for Octane's light switches (Octane quad or
 sphere light instead of the analytic one, toon lights, the emission's
-switches, visibility). The panel edits them for the selected light and
-keeps them in a tag on it (`octaneLight`, JSON), so they save with the
-scene. They reach Octane through the same path as the settings of scenes
-made with Octane's plug-in for the reference: plugin.apply_light reads the
-plug-in's oc_ channel names, so each field names its channel.
+switches, visibility). The rows in kit.toml ([[properties]], item:light)
+keep each in a user channel of the light ("octane.<key>"), which the first
+change adds: it saves with the scene and takes keys and links like
+Operandi's own channels. The snapshot hands their values on
+(lights[].user_channels). They reach Octane through the same path as the
+settings of scenes made with Octane's plug-in for the reference:
+plugin.apply_light reads the plug-in's oc_ channel names, so each field
+names its channel.
 
-Only values set in the panel are kept: an unset one leaves Operandi's own
-(its shadows, its camera visibility).
+A light without a channel keeps Operandi's own (its shadows, its camera
+visibility) or Octane's default.
+
+Kits up to 0.8.6 kept the values in a tag (`octaneLight`, JSON). They move
+to channels when the live link reads the scene (channel_lines).
 """
 import json
 import math
@@ -23,8 +29,8 @@ TAG = "octaneLight"
 
 # (key, label, kind, default, plug-in channel or None, section)
 FIELDS = (
-    ("analyticLight", "Analytic Light (off: Octane Quad / Sphere Light)", "check", True, None, "Type"),
-    ("toonLight", "Toon Light (point, directional)", "check", False, "oc_toonLight", "Type"),
+    ("analyticLight", "Analytic Light", "check", True, None, "Type"),
+    ("toonLight", "Toon Light", "check", False, "oc_toonLight", "Type"),
     ("cameraVisible", "Visible to Camera", "check", False, None, "Visibility"),
     ("shadowVisible", "Visible in Shadows", "check", False, None, "Visibility"),
     ("generalVisibility", "General Visibility", "number", 1.0, "oc_general_visibility", "Visibility"),
@@ -32,7 +38,7 @@ FIELDS = (
     ("visibleOnScattering", "Visible on Scattering Volumes", "check", True,
      "oc_visibleOnScatteringVolumes", "Visibility"),
     ("transparentEmission", "Transparent Emission", "check", True, "oc_transparentEmission", "Visibility"),
-    ("useInPostVolume", "Use in Post Volume", "check", True, "oc_useInPostVolume", "Visibility"),
+    ("useInPostVolume", "Use in Post Volume", "check", False, "oc_useInPostVolume", "Visibility"),
     ("surfaceBrightness", "Surface Brightness", "check", False, "oc_surfaceBrightness", "Emission"),
     ("castShadows", "Cast Shadows", "check", True, "oc_castShadows", "Emission"),
     ("doubleSided", "Double Sided", "check", False, "oc_doubleSided", "Emission"),
@@ -42,17 +48,36 @@ FIELDS = (
     ("spreadAngle", "Spread Angle", "number", 180.0, "oc_analyticLightSpreadAngle", "Analytic"),
     ("spreadHardness", "Spread Hardness", "number", 1.0, "oc_analyticLightSpreadHardness", "Analytic"),
     ("normalize", "Normalize Power", "check", False, "oc_analyticLightNormalize", "Analytic"),
-    ("falloffRadius", "Falloff Radius", "number", 0.0, "oc_analyticLightFalloffRadius", "Analytic"),
+    ("falloffRadius", "Falloff Radius", "number", 100000.0, "oc_analyticLightFalloffRadius", "Analytic"),
     ("throwDistance", "Throw Distance", "number", 1.0, "oc_throwDistance", "Spot"),
     ("barnDoors", "Barn Doors", "check", False, "oc_enableBarnDoors", "Spot"),
     ("barnDoorsSize", "Barn Doors Size", "number", 1.0, "oc_barnDoorsSize", "Spot"),
 )
 KEYS = tuple(f[0] for f in FIELDS)
 
+PREFIX = "octane."
+# These two are the light's own in Operandi (Visible to Camera, Shadow
+# Type) and get no channel; a value from before stays in the tag.
+OWN = ("cameraVisible", "castShadows")
+# How a channel holds a field where it isn't just the kind of FIELDS:
+# (kind in kit.toml, lowest, highest). An angle's channel holds radians.
+ROWS = {
+    "generalVisibility": ("percent", 0.0, 1.0),
+    "lightPassId": ("count", 1, 20),
+    "samplingRate": ("number", 0.0, None),
+    "spreadAngle": ("angle", 0.0, math.pi),
+    "spreadHardness": ("percent", 0.0, 1.0),
+    "falloffRadius": ("distance", 0.0, None),
+    "throwDistance": ("distance", 0.0, None),
+    "barnDoorsSize": ("number", 0.0, None),
+}
+CHANNEL_TYPES = {"check": "boolean", "count": "integer", "number": "float", "percent": "percentage",
+                 "angle": "angle", "distance": "distance"}
+
 # The Operandi light kinds a field means something for (Octane's own light
 # for each: analytic quad, disk, sphere and tube lights, the directional
-# light, the volume spot); a field not listed is every kind's. The panel
-# hides the rest for the selected light (operandi.panel_hide).
+# light, the volume spot); a field not listed is every kind's. The
+# rows' light_kinds in kit.toml say the same.
 _AREA, _POINT = ("area",), ("point", "photometric")
 FOR_KINDS = {
     "analyticLight": _AREA + _POINT,
@@ -70,9 +95,62 @@ FOR_KINDS = {
 }
 
 
-def hidden(kind):
-    """The panel's keys that mean nothing for a light of `kind`."""
-    return [k for k in KEYS if k in FOR_KINDS and kind not in FOR_KINDS[k]]
+def row(key):
+    """(kind, default, lowest, highest) of a field's row and channel."""
+    field = next(f for f in FIELDS if f[0] == key)
+    kind, low, high = ROWS.get(key, (field[2], None, None))
+    default = math.radians(field[3]) if kind == "angle" else field[3]
+    return kind, default, low, high
+
+
+def from_channels(channels):
+    """A light's user channels (the snapshot's) as values by key."""
+    out = {}
+    for key, _label, kind, _default, _chan, _section in FIELDS:
+        v = (channels or {}).get(PREFIX + key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            continue
+        if kind == "check":
+            out[key] = v >= 0.5
+        elif kind == "count":
+            out[key] = int(round(v))
+        else:
+            out[key] = math.degrees(v) if row(key)[0] == "angle" else float(v)
+    return out
+
+
+def values_of(light, kept=None):
+    """What a snapshot's light has set: its channels, over `kept`, the
+    values an older kit left in its tag."""
+    return dict(kept or {}, **from_channels(light.get("user_channels")))
+
+
+def channel_lines(item, values, there=()):
+    """The commands, as (id, arguments), that hold `values` in channels of
+    light `item`. `there`: the names of the channels it has already."""
+    out = []
+    for key, label, _kind, _default, _chan, _section in FIELDS:
+        if key not in values or key in OWN:
+            continue
+        name = PREFIX + key
+        kind, default, low, high = row(key)
+        if name not in there:
+            args = {"item": int(item), "name": name, "type": CHANNEL_TYPES[kind], "display": label,
+                    "default": float(default)}
+            if low is not None:
+                args["min"] = float(low)
+            if high is not None:
+                args["max"] = float(high)
+            out.append(("operandi.rig.userChannelAdd", args))
+        value = float(values[key])
+        if kind == "angle":
+            value = math.radians(value)
+        # an older kit's panel took any number
+        value = max(value, low) if low is not None else value
+        value = min(value, high) if high is not None else value
+        out.append(("operandi.rig.userChannelSet", {"item": int(item), "name": name, "value": value}))
+    return out
+
 
 # Operandi's light kinds as the plug-in's record kinds where apply_light
 # tells them apart (a toon point light); the rest are passed as Operandi's,
@@ -81,21 +159,8 @@ def hidden(kind):
 _KINDS = {"point": "pointLight", "photometric": "pointLight"}
 
 
-def defaults(light=None, kept=None):
-    """The panel's values where a light has none of its own. `light`: the
-    snapshot's, whose own camera visibility decides two of them, unless
-    `kept` (the light's panel values) sets it."""
-    out = {f[0]: f[3] for f in FIELDS}
-    if light:
-        seen = bool(light.get("visible_to_camera", False))
-        out["cameraVisible"] = seen
-        if light.get("kind") in ops.HIDDEN_SPHERES and not (kept or {}).get("cameraVisible", seen):
-            out["generalVisibility"] = 0.0
-    return out
-
-
 def parse(values):
-    """The fields given (text, as a panel button sends them); unknown keys
+    """The fields given (text, as a command gets them); unknown keys
     are left out. Raises ValueError(key)."""
     out = {}
     for key, _label, kind, _default, _chan, _section in FIELDS:
@@ -114,17 +179,6 @@ def parse(values):
                 out[key] = float(text)
         except ValueError:
             raise ValueError(key)
-    return out
-
-
-def keep(old, new, light=None):
-    """What Apply keeps: the panel sends every field; one left at its
-    default and not set before isn't kept, so Operandi's own value stays."""
-    base = defaults(light, old)     # what the panel showed
-    out = dict(old or {})
-    for key, value in new.items():
-        if key in out or value != base.get(key):
-            out[key] = value
     return out
 
 
@@ -169,8 +223,8 @@ _VOLUME_SPOT = ("throwDistance", "barnDoors", "barnDoorsSize")
 
 
 def apply(entry, kind, values, light=None):
-    """Changes one `lights` entry (ops.light_entry) by the light's panel
-    values. light: the Operandi light when the entry's power was worked out
+    """Changes one `lights` entry (ops.light_entry) by the values set
+    on the light. light: the Operandi light when the entry's power was worked out
     from its Intensity (ops.light_power): some settings change the sum."""
     if not values:
         return entry

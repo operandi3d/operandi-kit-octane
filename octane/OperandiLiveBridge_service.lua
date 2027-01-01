@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.60"
+SVC.VERSION = "0.8.63"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -3558,6 +3558,27 @@ local function lightColour(id, node, l)
   end
 end
 
+-- Pins set from a light's settings. What a pin held before its first value is
+-- kept, and comes back once the value is no longer sent (the setting undone,
+-- or taken off with Operandi's Values).
+function SVC.lightPins(id, part, node, values)
+  S.lightPins = S.lightPins or {}
+  S.lightPins[id] = S.lightPins[id] or {}
+  local all, nid = S.lightPins[id], nodeId(node)
+  if not all[part] or all[part].node ~= nid then all[part] = { node = nid, was = {} } end
+  local was = all[part].was
+  for pin, v in pairs(values) do
+    if was[pin] == nil then
+      local ok, old = pcall(node.getPinValue, node, pin)
+      if ok then was[pin] = old end
+    end
+    pcall(setPin, node, pin, v)
+  end
+  for pin, old in pairs(was) do
+    if values[pin] == nil then pcall(setPin, node, pin, old); was[pin] = nil end
+  end
+end
+
 -- A Modo Mesh Light: no light node; its meshes (objects op, key "...@ml<id>")
 -- emit through a diffuse material with the light's texture emission, as the
 -- official plugin turns a mesh light into emitter geometry.
@@ -3565,7 +3586,7 @@ local function buildMeshLight(l)
   local id = l.id
   local used = { lightem = true, lightmat = true }
   local em = ensure(octane.NT_EMIS_TEXTURE, PFX .. "lightem " .. id)
-  for pin, v in pairs(l.emission or {}) do pcall(setPin, em, pin, v) end
+  SVC.lightPins(id, "emission", em, l.emission or {})
   lightColour(id, em, l)
   local dist = lightTree(id, "distribution", l)
   if dist then connect(em, "distribution", dist) end
@@ -3636,7 +3657,7 @@ local function buildLight(l)
   if kind == "QUADLIGHT" then setPin(light, "size", l.size) end
   if kind == "SPHERELIGHT" then setPin(light, "radius", l.radius) end
   for pin, v in pairs(l.spot or {}) do pcall(setPin, light, pin, v) end
-  for pin, v in pairs(l.pins or {}) do pcall(setPin, light, pin, v) end
+  SVC.lightPins(id, "light", light, l.pins or {})
 
   if kind == "TOONPOINT" or kind == "TOONDIR" then
     -- toon lights carry power, pass and shadows themselves
@@ -3648,11 +3669,13 @@ local function buildLight(l)
   elseif kind ~= "PORTAL" then
     -- Texture emission with a colour, as the official plugin writes it
     local em = part(octane.NT_EMIS_TEXTURE, "lightem")
+    local pins = {}
     for pin, v in pairs(l.emission or {}) do
       if not (pin == "distribution" and (l.ies or kind == "VOLSPOT" or kind == "SPOT" or (l.trees and l.trees.distribution))) then
-        pcall(setPin, em, pin, v)
+        pins[pin] = v
       end
     end
+    SVC.lightPins(id, "emission", em, pins)
     lightColour(id, em, l)
     local dist = lightTree(id, "distribution", l)
     if dist then
@@ -3714,7 +3737,7 @@ local function buildLight(l)
   end
   if l.layer and kind ~= "PORTAL" then
     local layer = part(octane.NT_OBJECTLAYER, "lightlayer")
-    for pin, v in pairs(l.layer) do pcall(setPin, layer, pin, v) end
+    SVC.lightPins(id, "layer", layer, l.layer)
     connect(core, "objectLayer", layer)
   end
   for _, what in ipairs(LIGHT_PARTS) do
@@ -3749,6 +3772,7 @@ function OPS.lights(op)
       end
       if S.portalKey then S.portalKey[PFX .. "lightgeo " .. id] = nil end
       dropVis("light", id)
+      if S.lightPins then S.lightPins[id] = nil end
       S.lights[id] = nil
     end
   end
@@ -3942,6 +3966,25 @@ function SVC.sequence(times, files)
   return SVC.sequenceNumbers[key]
 end
 
+-- 0.8.61: keys on a light's other settings: pins.light, pins.em (its
+-- emission) and pins.layer (its object layer), each pin -> values. Only a
+-- pin's own value node takes keys; one linked to it belongs to someone else.
+function SVC.animateLight(graph, id, light, em, pins, times)
+  local core = firstNamed(graph, PFX .. "lightnode " .. id) or light
+  local nodes = { light = core, em = em, layer = firstNamed(graph, PFX .. "lightlayer " .. id) }
+  local ok = true
+  for what, series in pairs(pins) do
+    for pin, values in pairs(series) do
+      local node = nodes[what]
+      local value = node and pinIndex(node, pin) and inputNode(node, pin)
+      if not (value and value:getProperties().pinOwned and animate(value, octane.A_VALUE, times, values)) then
+        ok = false
+      end
+    end
+  end
+  return ok
+end
+
 local function applyAnimation(tmp, anim, report, live)
   local times = anim.times or {}
   if #times < 2 then return end
@@ -3988,6 +4031,7 @@ local function applyAnimation(tmp, anim, report, live)
       local tex = inputNode(em, "efficiency or texture")
       if tex and tex:getProperties().pinOwned then ok = animate(tex, octane.A_VALUE, times, l.color) end
     end
+    if not SVC.animateLight(tmp, id, light, em, l.pins or {}, times) then ok = false end
     if ok then r.lights = r.lights + 1 else fail("light " .. id) end
   end
   SVC.animateProxies(tmp, anim, times, r, fail)
