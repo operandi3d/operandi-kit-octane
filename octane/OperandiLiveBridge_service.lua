@@ -720,6 +720,8 @@ function labelFor(internal)
   if kind == "lightdist" then return lid(id) .. " distribution" end
   if kind == "lightgeo" then return lid(id) .. " portal" end
   if kind == "lighttree" then return lid(id) .. " · " .. (more:gsub("^%S+ %d+ ", "")) end
+  if id == "scatter" and (kind == "ol" or kind == "olmap") then id = more end
+  if kind == "shadowrules" or kind == "shadowrule" then return lid((id:gsub("^ol", ""))) .. " shadow rule" end
   if kind == "lightlayer" or kind == "ol" then return lid(id) .. " object layer" end
   if kind == "olmap" then return lid(id) .. " layer map" end
   if kind == "ctex" then
@@ -1380,14 +1382,38 @@ end
 local OL_DEFAULTS = { general_visibility = 1.0, camera_visibility = true, shadow_visibility = true,
                       dirtVisibility = true, curvatureVisibility = true, roundEdgesVisibility = true,
                       layerId = 1, bakingGroupId = 1, randomSeed = 0, customAov = 4096, customAovChannel = 0,
-                      lightPassMask = 4194303, objectColor = { 0, 0, 0 } }
+                      lightPassMask = 4194303, traceSets = "", objectColor = { 0, 0, 0 } }
 
-local function objectLayer(id, geo, layer)
+-- What a light's shadow rays leave out (0.8.64): `set` is the name of a trace
+-- set (the objects in it cast no shadow of this light), "-name" all but it.
+-- The rule goes on the light's object layer `layer`; nil takes it away.
+function SVC.shadowRule(key, layer, set)
+  local groupName, ruleName = PFX .. "shadowrules " .. key, PFX .. "shadowrule " .. key
+  if not (layer and set and pinIndex(layer, "traceSetVisibilityRules")) then
+    for _, nm in ipairs({ groupName, ruleName }) do
+      local n = find(nm); if n then n:destroy(); S.known[nm] = nil end
+    end
+    return
+  end
+  local ok, err = pcall(function()
+    local rule = ensure(octane.NT_TRACE_SET_VISIBILITY_RULE, ruleName)
+    setPin(rule, "exclude", set)
+    setPin(rule, "applyToBounceTypes", 8)        -- shadow rays only
+    local group = ensure(octane.NT_TRACE_SET_VISIBILITY_RULE_GROUP, groupName)
+    if group:getPinCount() < 1 then group:setAttribute(octane.A_RULE_COUNT, 1); group:evaluate() end
+    group:connectToIx(1, rule)
+    connect(layer, "traceSetVisibilityRules", group)
+  end)
+  if not ok then logError("shadow rule " .. key .. ": " .. tostring(err)) end
+end
+
+local function objectLayer(id, geo, layer, shadowSet)
   local mapName, olName = PFX .. "olmap " .. id, PFX .. "ol " .. id
   if not layer then
     for _, nm in ipairs({ mapName, olName }) do
       local n = find(nm); if n then n:destroy(); S.known[nm] = nil end
     end
+    SVC.shadowRule("ol" .. id, nil, nil)
     return geo
   end
   local l = ensure(octane.NT_OBJECTLAYER, olName)
@@ -1396,6 +1422,7 @@ local function objectLayer(id, geo, layer)
     if v == nil then v = def end
     if not pcall(setPin, l, pin, v) then logError("object layer " .. id .. ": " .. pin) end
   end
+  SVC.shadowRule("ol" .. id, l, shadowSet)
   local m = ensure(octane.NT_OBJECTLAYER_MAP, mapName)
   local cur = m:getInputNodeIx(1)
   if not cur or nodeId(cur) ~= nodeId(geo) then
@@ -1409,6 +1436,7 @@ local function objectLayer(id, geo, layer)
   end
   return m
 end
+SVC.objectLayer = objectLayer      -- (the scatters' too; no local more)
 
 -- What decides an object's nodes (not its matrix): unchanged, the object is
 -- left as it is. Modo sends the whole list whenever one object changes, and
@@ -1541,7 +1569,7 @@ end
 local function objSig(o)
   return table.concat({ tostring(o.key), tostring(o.subd or 0),
                         o.proxy and octane.json.encode(o.proxy) or "",
-                        o.layer and octane.json.encode(o.layer) or "", tostring(o.vis) }, "|")
+                        o.layer and octane.json.encode(o.layer) or "", tostring(o.vis), tostring(o.shadowSet) }, "|")
 end
 
 local function matKey(m)
@@ -1588,7 +1616,7 @@ function OPS.objects(op)
       end
     else
       local mesh = meshNode(o)
-      pl:connectTo(octane.P_GEOMETRY, objectLayer(o.id, mesh, o.layer))
+      pl:connectTo(octane.P_GEOMETRY, objectLayer(o.id, mesh, o.layer, o.shadowSet))
       S.objects[o.id] = o.key
     end
     pl:setPinValue(octane.P_TRANSFORM, o.matrix)
@@ -2997,12 +3025,14 @@ function OPS.scatters(op)
       if not ok then logError("scatter blur " .. sct.id .. ": " .. tostring(err)) end
     end
     node:evaluate()
-    node:connectTo("geometry", mesh)
+    -- an object layer for all copies (0.8.64): which lights light them
+    node:connectTo("geometry", SVC.objectLayer("scatter " .. sct.id, mesh, sct.layer))
     S.scatters[sct.id] = proxy or sct.key
   end
   for id, _ in pairs(S.scatters) do
     if not keep[id] then
       local n = find(PFX .. "scatter " .. id); if n then n:destroy() end
+      SVC.objectLayer("scatter " .. id, nil, nil)
       S.scatters[id] = nil
     end
   end
@@ -3064,6 +3094,7 @@ function OPS.environment(op)
     if op.turbidity then pcall(setPin, env, "turbidity", op.turbidity) end
     -- 0.8.15: the sun disc's size and the ground's colour
     if op.sunSize then pcall(setPin, env, "sun_size", op.sunSize) end
+    pcall(setPin, env, "sunShadowsExclude", op.sunShadowsExclude or "")
     if op.groundColor then pcall(setPin, env, "groundColor", op.groundColor) end
   end
   if op.kind ~= "color" then dropOsl(tag, "color") end
@@ -3500,7 +3531,7 @@ local LIGHT_NODE = { QUADLIGHT = octane.NT_LIGHT_QUAD, SPHERELIGHT = octane.NT_L
                      DIRLIGHT = octane.NT_LIGHT_DIRECTIONAL, VOLSPOT = octane.NT_LIGHT_VOLUME_SPOT,
                      TOONDIR = octane.NT_TOON_DIRECTIONAL_LIGHT }
 -- the parts a light may have besides "light <id>"; what a kind does not use is removed
-local LIGHT_PARTS = { "lightem", "lightlayer", "lightnode", "lightmat", "lightdist", "lightproj", "lightgeo" }
+local LIGHT_PARTS = { "lightem", "lightlayer", "lightnode", "lightmat", "lightdist", "lightproj", "lightgeo", "shadowrules", "shadowrule" }
 
 local function dropNode(name)
   local n = find(name)
@@ -3777,9 +3808,11 @@ local function buildLight(l)
       if bd then connect(light, "barnDoorsMaterial", bd) end
     end
   end
-  if l.layer and kind ~= "PORTAL" then
+  if (l.layer or l.shadowSet) and kind ~= "PORTAL" then
     local layer = part(octane.NT_OBJECTLAYER, "lightlayer")
-    SVC.lightPins(id, "layer", layer, l.layer)
+    SVC.lightPins(id, "layer", layer, l.layer or {})
+    SVC.shadowRule(id, layer, l.shadowSet)
+    used.shadowrules, used.shadowrule = true, true
     connect(core, "objectLayer", layer)
   end
   for _, what in ipairs(LIGHT_PARTS) do

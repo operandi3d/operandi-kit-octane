@@ -524,6 +524,19 @@ saved with the scene) and sends it as the object layer's light pass mask;
 "Every Light" takes it off. The kernel page's Light ID Mask Action can
 turn the masks around for the whole render.
 
+A light's own Light Linking in Operandi (Control Light Linking with an
+Item Group, Include or Exclude) goes along by itself, also for the
+daylight's sun and for a Replicator's copies, which follow the mesh they
+copy. Octane knows lights only by their pass ID, so lights with the same
+links get an ID that no other light has, from 20 down. An ID set by hand
+stays if no light with other links has it; the status line says when a
+light got another one, and when there are more different links than IDs.
+Both work together: an object is lit by a light when the links and the
+panel's switch for the light's own ID allow it. The environment can't be
+linked, so neither can a dome light. As in Operandi, an object that a
+light doesn't light doesn't cast that light's shadow either (Octane's trace
+sets); what the panel's switches turn off still does.
+
 ## Textures
 
 Only image files that exist and are not empty go to Octane: Octane stops
@@ -912,10 +925,11 @@ the UI (each would be an addition to Operandi's kit API):
   through `operandi-alembic`) would make long ranges far smaller.
 - **Textures next to the scene**: the snapshot doesn't name the scene's
   file or project folder, so the search can't look beside it.
-- **Visible to Camera off** for the environment, a **visible environment**
-  separate from the lighting one, and
-  **light-linking masks**: Operandi's environments and lights have no such
-  settings yet.
+- **Visible to Camera off** for the environment and a **visible
+  environment** separate from the lighting one: Operandi's environments
+  have no such settings yet.
+- **Light linking in a Shader** (the lights a surface takes): the scene
+  snapshot doesn't say it; a light's own linking goes along.
 - **The render view's overlays**: Lock, a compare line dragged on the
   picture itself, the stats over the picture and the big play button need
   kit views to draw over the picture.

@@ -130,6 +130,8 @@ def _status_text():
             text += "; " + _live.sync.proxy_note
         if _live.sync.dome_note:
             text += "; " + _live.sync.dome_note
+        if _live.sync.link_note:
+            text += "; " + _live.sync.link_note
     return text
 
 

@@ -14,9 +14,9 @@ IMPORTS = 0
 local PT = { "MATERIAL", "TEXTURE", "FLOAT", "INT", "BOOL", "GEOMETRY", "TRANSFORM", "CAMERA", "FILM_SETTINGS",
              "KERNEL", "ENVIRONMENT", "IMAGER", "POSTPROCESSING", "RENDER_PASSES", "RENDER_LAYER",
              "ANIMATION_SETTINGS", "RENDERTARGET", "OUTPUT_AOV_GROUP", "PROJECTION", "MEDIUM", "EMISSION",
-             "OBJECTLAYER" }
+             "OBJECTLAYER", "RULE", "RULES" }
 octane = { GT_STANDARD = "graph", GT_GEOMETRYARCHIVE = "archive", A_VALUE = "value", A_FILENAME = "file",
-           A_PIN_COUNT = "count", A_TRANSFORMS = "transforms", A_TRANSFORM = "matrix", A_USER_INSTANCE_IDS = "ids",
+           A_PIN_COUNT = "count", A_RULE_COUNT = "count", A_TRANSFORMS = "transforms", A_TRANSFORM = "matrix", A_USER_INSTANCE_IDS = "ids",
            P_TRANSFORM = "transform", P_GEOMETRY = "geometry" }
 for i, k in ipairs(PT) do octane["PT_" .. k] = i end
 
@@ -41,7 +41,15 @@ local TYPES = {
                                       { "analyticLightSpreadAngle", "FLOAT" }, { "analyticLightSpreadCutoffHardness", "FLOAT" },
                                       { "analyticLightFalloffRadius", "FLOAT" }, { "normalize", "BOOL" } } },
   NT_OBJECTLAYER = { "OBJECTLAYER", { { "general_visibility", "FLOAT" }, { "camera_visibility", "BOOL" },
-                                      { "shadow_visibility", "BOOL" } } },
+                                      { "shadow_visibility", "BOOL" }, { "dirtVisibility", "BOOL" },
+                                      { "curvatureVisibility", "BOOL" }, { "roundEdgesVisibility", "BOOL" },
+                                      { "layerId", "INT" }, { "bakingGroupId", "INT" }, { "randomSeed", "INT" },
+                                      { "customAov", "INT" }, { "customAovChannel", "INT" },
+                                      { "lightPassMask", "INT" }, { "traceSets", "TEXTURE" },
+                                      { "traceSetVisibilityRules", "RULES" }, { "objectColor", "TEXTURE" } } },
+  NT_TRACE_SET_VISIBILITY_RULE_GROUP = { "RULES", {}, counted = "RULE" },
+  NT_TRACE_SET_VISIBILITY_RULE = { "RULE", { { "exclude", "TEXTURE" }, { "applyToBounceTypes", "INT" } } },
+  NT_OBJECTLAYER_MAP = { "GEOMETRY", { { "geometry", "GEOMETRY" }, { "objectLayer1", "OBJECTLAYER" } } },
   NT_TRANSFORM_VALUE = { "TRANSFORM", {} },
   NT_TRANSFORM_3D = { "TRANSFORM", { { "translation", "FLOAT" }, { "rotation", "FLOAT" }, { "scale", "FLOAT" } } },
   NT_OUT_GEOMETRY = { "GEOMETRY", { { "input", "GEOMETRY" } }, linker = "out" },
@@ -147,7 +155,7 @@ function Item:setAttribute(a, v)
   self.attrs[a] = v
   if a == "count" then
     self.pins = {}
-    for i = 1, v do self.pins[i] = { "input" .. i, "GEOMETRY" } end
+    for i = 1, v do self.pins[i] = { "input" .. i, byType[self.type].counted or "GEOMETRY" } end
   end
 end
 function Item:getAttribute(a)
