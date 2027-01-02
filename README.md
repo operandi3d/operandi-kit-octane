@@ -132,7 +132,8 @@ analytic quad or disk, a spot a sphere light with a cone, a directional light
 Octane's directional light), portals portals. A mesh light is its mesh on an
 Octane emitter of its own, so the mesh shows as the light, as in Operandi's
 renders, and copies of the mesh elsewhere keep their material. A dome light
-is added to the environment; Octane can't add it to an image or to the
+is added to the environment that lights the scene, and the camera sees the
+environment without it; Octane can't add it to an image or to the
 daylight, and the status line says so then. An Intensity means in Octane what it means in Operandi (W/sr for
 points, spots and photometric lights, W/sr/m² for areas and cylinders,
 W/m² for directional lights): measured in Octane 2027.1 against a grey

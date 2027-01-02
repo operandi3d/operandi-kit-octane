@@ -343,13 +343,20 @@ def environment_op(env, finder=None, dome=None):
             "osl": gradient_osl(env, add)}
 
 
-def visible_environment_op(env):
-    """An environment the camera doesn't see (Operandi's "visible to
+def visible_environment_op(env, dome=None):
+    """What the camera sees behind the scene, where that isn't what lights
+    it. An environment the camera doesn't see (Operandi's "visible to
     camera" off): a black visible environment in front of it, which leaves
-    lighting, reflections and refractions to the environment."""
+    lighting, reflections and refractions to the environment. dome: dome
+    lights never show in Operandi's renders, so the camera gets the
+    environment without them."""
     if env and env.get("visible_to_camera") is False:
         return {"op": "pluginnode", "node": "VisibleEnvironment", "nt": "NT_ENV_TEXTURE",
-                "values": {"power": 0.0}, "rtPin": "visibleEnvironment"}
+                "values": {"power": 0.0, "visibleEnvironmentBackplate": True}, "rtPin": "cameraEnvironment"}
+    if dome:
+        seen = (environment_op(env) if env and env.get("kind") else
+                {"op": "environment", "kind": "color", "color": [0.0, 0.0, 0.0], "power": 1.0})
+        return dict(seen, node="VisibleEnvironment")
     return {"op": "droppins", "node": "VisibleEnvironment"}
 
 
@@ -421,8 +428,11 @@ def volume_spot(e):
 _Z_TO_Y = ((0, 1), (2, 1), (1, -1))
 
 
-# Light kinds that are a sphere in Octane.
-HIDDEN_SPHERES = ("point", "photometric", "spot")
+# Light kinds with a shape in Octane that Operandi's renders don't have while
+# the camera doesn't see the light: the shape reflects other lights' light
+# (measured: a 1 x 1 m area light near a point light, the floor 3.6 % too
+# bright). The light's own shine and its reflections stay.
+HIDDEN_SHAPES = ("point", "photometric", "spot", "area", "cylinder")
 
 
 def light_entry(light, finder=None, physical=True):
@@ -499,9 +509,9 @@ def light_entry(light, finder=None, physical=True):
                      "castShadows": bool(light.get("shadows", True))}
     _coloured(e, light)
     seen = bool(light.get("visible_to_camera", False))
-    # a hidden sphere still stops the light bouncing around it: a dark spot
+    # a hidden shape still stops the light bouncing around it: a dark spot
     # on its housing (measured: 3 % of the housing beside it)
-    general = 0.0 if physical and light.get("kind") in HIDDEN_SPHERES and not seen else 1.0
+    general = 0.0 if physical and light.get("kind") in HIDDEN_SHAPES and not seen else 1.0
     e["layer"] = {"camera_visibility": seen, "shadow_visibility": False, "general_visibility": general}
     return e
 

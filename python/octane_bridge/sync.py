@@ -192,7 +192,10 @@ class Sync:
         key = objfile.bytes_key(obj_key.encode("ascii") + pts + (nrm or b""))
         rel = self.exchange.write_mesh(key, pts, ext="pts")
         nrm_rel = self.exchange.write_mesh(key, nrm, ext="nrm") if nrm is not None else None
-        self.deform[str(m["id"])] = {"base": cached[1], "obj": obj_rel, "nrm": nrm_rel, "count": count}
+        # sent again as it was (the scene opened again, a new one with the
+        # same mesh): the base is its OBJ, a mesh can't be built on itself
+        base = cached[1] if cached[1] != key else obj_key
+        self.deform[str(m["id"])] = {"base": base, "obj": obj_rel, "nrm": nrm_rel, "count": count}
         self._drop_old_points(str(m["id"]), [rel] + ([nrm_rel] if nrm_rel else []))
         return key, rel
 
@@ -511,7 +514,7 @@ class Sync:
             op = ops.environment_op(env, self.textures, None if self.dome_note else dome)
             if self._changed("environment", op):
                 out.append(op)
-            op = ops.visible_environment_op(snap.get("environment"))
+            op = ops.visible_environment_op(env, None if self.dome_note else dome)
             # nothing to drop when none was ever made
             if (op["op"] != "droppins" or "visible environment" in self.sent) \
                     and self._changed("visible environment", op):

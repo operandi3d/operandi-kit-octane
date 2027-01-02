@@ -112,7 +112,9 @@ class DomeTest(unittest.TestCase):
     def env(self, env, *lights):
         with tempfile.TemporaryDirectory() as tmp:
             sync = Sync(Exchange(tmp))
-            return op(sync.collect(snap([], list(lights), environment=env)), "environment"), sync.dome_note
+            sent = sync.collect(snap([], list(lights), environment=env))
+            self.behind = next((o for o in sent if o.get("node") == "VisibleEnvironment"), None)
+            return op(sent, "environment"), sync.dome_note
 
     def test_it_is_added_to_a_constant(self):
         sent, note = self.env({"kind": "constant", "zenith": [1, 1, 1], "intensity": 2.0}, self.DOME, self.DOME)
@@ -133,6 +135,19 @@ class DomeTest(unittest.TestCase):
         sent, note = self.env({"kind": "physical", "sun": [0, 1, 0], "intensity": 1.0}, self.DOME)
         self.assertEqual(sent["kind"], "daylight")
         self.assertIn("dome", note)
+
+    def test_the_camera_doesnt_see_it(self):
+        env = {"kind": "constant", "zenith": [1, 1, 1], "intensity": 2.0}
+        self.env(env, self.DOME)
+        self.assertEqual(self.behind, dict(ops.environment_op(env), node="VisibleEnvironment"))
+        self.env(None, self.DOME)
+        self.assertEqual((self.behind["op"], self.behind["color"]), ("environment", [0.0, 0.0, 0.0]))
+        self.env(dict(env, visible_to_camera=False), self.DOME)
+        self.assertEqual(self.behind["op"], "pluginnode")
+        self.env({"kind": "physical", "sun": [0, 1, 0], "intensity": 1.0}, self.DOME)
+        self.assertIsNone(self.behind)
+        self.env(env)
+        self.assertIsNone(self.behind)
 
     def test_no_dome_changes_nothing(self):
         env = {"kind": "constant", "zenith": [1, 1, 1], "intensity": 2.0}
