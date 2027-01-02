@@ -330,7 +330,7 @@ def visible_environment_op(env):
     lighting, reflections and refractions to the environment."""
     if env and env.get("visible_to_camera") is False:
         return {"op": "pluginnode", "node": "VisibleEnvironment", "nt": "NT_ENV_TEXTURE",
-                "values": {"power": 0.0}, "rtPin": "visibleEnvironment"}
+                "values": {"power": 0.0, "visibleEnvironmentBackplate": True}, "rtPin": "cameraEnvironment"}
     return {"op": "droppins", "node": "VisibleEnvironment"}
 
 
@@ -406,8 +406,11 @@ _Z_TO_Y = ((0, 1), (2, 1), (1, -1))
 SKIPPED_LIGHTS = ("mesh", "dome")
 
 
-# Light kinds that are a sphere in Octane.
-HIDDEN_SPHERES = ("point", "photometric", "spot")
+# Light kinds with a shape in Octane that Operandi's renders don't have while
+# the camera doesn't see the light: the shape reflects other lights' light
+# (measured: a 1 x 1 m area light near a point light, the floor 3.6 % too
+# bright). The light's own shine and its reflections stay.
+HIDDEN_SHAPES = ("point", "photometric", "spot", "area", "cylinder")
 
 
 def light_entry(light, finder=None, physical=True):
@@ -484,9 +487,9 @@ def light_entry(light, finder=None, physical=True):
     if any(abs(c - 1.0) > 1e-6 for c in colour):
         e["color"] = colour
     seen = bool(light.get("visible_to_camera", False))
-    # a hidden sphere still stops the light bouncing around it: a dark spot
+    # a hidden shape still stops the light bouncing around it: a dark spot
     # on its housing (measured: 3 % of the housing beside it)
-    general = 0.0 if physical and light.get("kind") in HIDDEN_SPHERES and not seen else 1.0
+    general = 0.0 if physical and light.get("kind") in HIDDEN_SHAPES and not seen else 1.0
     e["layer"] = {"camera_visibility": seen, "shadow_visibility": False, "general_visibility": general}
     return e
 

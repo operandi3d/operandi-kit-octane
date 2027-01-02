@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.63"
+SVC.VERSION = "0.8.64"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -1703,6 +1703,28 @@ end
 
 SVC.imageNode = imageNode
 
+-- The environment's image (nil: none, its node goes). Octane looks at the
+-- middle of the image where Operandi looks at its edge (measured, straight
+-- along -Z): half a turn, on a node of its own, as a material may show the
+-- same file.
+function SVC.skyImage(path)
+  local name = PFX .. "sky image"
+  local t = find(name)
+  local usable = path and usableFile(path)
+  if t and not (usable and t:getAttribute(octane.A_FILENAME) == path) then
+    t:destroy(); S.known[name] = nil; t = nil
+  end
+  if path and not usable then logError("texture left out (missing or empty): " .. tostring(path)) end
+  if usable and not t then
+    t = ensure(octane.NT_TEX_IMAGE, name)
+    t:setAttribute(octane.A_FILENAME, path)
+    t:evaluate()
+    srgbImage(t, path)
+    setPin(t, "transform", { { 1, 0, 0, 0.5 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } })
+  end
+  return t
+end
+
 -- An OSL texture node with Operandi's shader for one material input
 -- (scene snapshot `albedo_osl`...): compiled again only when the code changes.
 local function oslNode(tag, slot, code)
@@ -2991,10 +3013,13 @@ end
 
 function OPS.environment(op)
   local env = find(PFX .. "Environment")
+  -- Octane keeps the sky it made of an OSL texture when only the code of the
+  -- same node changes: another code gets a new node
+  if op.osl ~= SVC.envOsl then dropOsl("env", "color"); SVC.envOsl = op.osl end
   if op.kind == "texture" and op.file then
     if env and env:getProperties().type ~= octane.NT_ENV_TEXTURE then env:destroy(); env = nil end
     env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
-    connect(env, "texture", imageNode(op.file))
+    connect(env, "texture", SVC.skyImage(op.file))
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "color" then
     -- one colour all round (Operandi's Constant); a gradient as an OSL
@@ -3034,6 +3059,7 @@ function OPS.environment(op)
     if op.groundColor then pcall(setPin, env, "groundColor", op.groundColor) end
   end
   if op.kind ~= "color" then dropOsl("env", "color") end
+  if op.kind ~= "texture" then SVC.skyImage(nil) end
   connect(renderTarget(), "environment", env)
 end
 
@@ -4982,6 +5008,14 @@ function SVC.compactMeshes(graph, files)
   local users = {}             -- mesh id -> { {node, pin} } it is connected to
   local function idOf(n) return n and n:getProperties().id or 0 end
   local function replace(owner, mesh, path, sequence)
+    -- An object layer map has no layer input over an archive: the object's
+    -- visibility and light links were gone in the ORBX. Such a mesh stays.
+    for _, u in ipairs(users[idOf(mesh)] or {}) do
+      if u[1]:getProperties().type == octane.NT_OBJECTLAYER_MAP then
+        info.kept[#info.kept + 1] = mesh.name .. ": it has an object layer"
+        return
+      end
+    end
     local arch = octane.nodegraph.create{ type = octane.GT_GEOMETRYARCHIVE, name = mesh.name, graphOwner = owner }
     local ok, err = pcall(function()
       arch:setAttribute(octane.A_FILENAME, path, false)
