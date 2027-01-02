@@ -64,10 +64,10 @@ class LiveViewTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def octane(self, gen=None, spp=1, most=64):
+    def octane(self, gen=None, spp=1, most=64, paused=False):
         gen = self.ex.gen if gen is None else gen
         with open(os.path.join(self.ex.out, "status.json"), "w") as f:
-            json.dump({"gen": gen, "spp": spp, "maxSpp": most, "boot": 1}, f)
+            json.dump({"gen": gen, "spp": spp, "maxSpp": most, "boot": 1, "paused": paused}, f)
 
     def frame(self, w=2, h=2, rgba=None):
         """A frame in the shared file, as the service writes it."""
@@ -99,6 +99,26 @@ class LiveViewTests(unittest.TestCase):
         cam = self.sent("camera")[-1]
         self.assertEqual((cam["pos"], round(cam["fov"], 6)), ([0.0, 0.0, 5.0], 90.0))
         self.assertEqual(cam["target"], [0.0, 0.0, 0.0])      # the render camera's focus: it stands there too
+
+    def test_the_view_says_how_many_samples_it_has(self):
+        self.octane(0)
+        self.tick(view(1), {"cmd": "scene", "seq": 1})
+        self.octane()
+        self.lv.step()
+        self.assertEqual(self.session.said, [])     # no picture of this view yet
+        self.frame()
+        self.octane(spp=5)
+        self.lv.step()
+        self.lv.step()
+        self.assertEqual(self.session.said, ["5 of 64 samples"])    # once
+        self.octane(spp=9, paused=True)
+        self.lv.step()
+        self.octane(spp=64, paused=True)
+        self.lv.step()
+        self.assertEqual(self.session.said[1:], ["Paused at 9 of 64 samples", "64 of 64 samples"])
+        self.tick(view(2, x=1.0))
+        self.lv.step()
+        self.assertEqual(self.session.said[3:], [""])   # the numbers are of the view before
 
     def test_a_flat_view(self):
         cam = live_view.camera(view(orthographic=True, half=[3.0, 1.5]))
