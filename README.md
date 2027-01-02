@@ -533,7 +533,9 @@ stays if no light with other links has it; the status line says when a
 light got another one, and when there are more different links than IDs.
 Both work together: an object is lit by a light when the links and the
 panel's switch for the light's own ID allow it. The environment can't be
-linked, so neither can a dome light.
+linked, so neither can a dome light. As in Operandi, an object that a
+light doesn't light doesn't cast that light's shadow either (Octane's trace
+sets); what the panel's switches turn off still does.
 
 ## Textures
 

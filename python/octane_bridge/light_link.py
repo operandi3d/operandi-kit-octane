@@ -14,7 +14,11 @@ the scene; the live link sends it as the object layer's lightPassMask.
 Operandi's own Light Linking (a light's Include or Exclude group, `links` in
 the snapshot) reaches Octane the same way: assign() gives the lights of one
 group a light pass ID that no other light has, and mask_of() takes that
-ID's bit from the objects they don't light.
+ID's bit from the objects they don't light. In Operandi such an object
+doesn't stop the light either: its shadow is gone. Octane does that with
+trace sets: every list of items is a set of its own (sets_of(), the object
+layer's traceSets), and the light's shadow rays leave that set out, or with
+Include all but that set (shadow_set()).
 """
 TAG = "octaneLightLink"
 PASS_COUNT = 20
@@ -81,14 +85,33 @@ def _rule(light):
     return ("exclude", items) if links.get("mode") == "exclude" and items else None
 
 
+def _trace_set(items, names):
+    """The set's name of a list of items, from `names`, which it adds to."""
+    if items not in names:
+        names[items] = next(n for n in ("link%d" % i for i in range(1, len(names) + 2)) if n not in names.values())
+    return names[items]
+
+
+def shadow_set(rule):
+    """What the shadow rays of a rule's lights pass through, as Octane's
+    trace set text: the set, or with a hyphen all but it."""
+    return ("-" if rule[1] == "include" else "") + rule[4]
+
+
+def sets_of(item, rules):
+    """The trace sets item `item` is in, as the object layer's text."""
+    return ",".join(sorted({r[4] for r in rules or () if item in r[2]}))
+
+
 def assign(entries, lights, sun=None, before=None):
     """Gives linked lights a light pass ID of their own, in their `lights`
     entries. Lights with the same links share one. An ID set on a light
     stays where no other light with other links has it. sun: the id of the
     light that is the daylight's sun. before: the rules of the last call, so
     a light keeps its ID from one call to the next.
-    Returns (rules, note): rules [(bit, mode, item ids, the ID it had)] for
-    mask_of(), note what didn't fit."""
+    A linked entry also gets `shadowSet`, what its shadow rays leave out.
+    Returns (rules, note): rules [(bit, mode, item ids, the ID it had, trace
+    set)] for mask_of() and sets_of(), note what didn't fit."""
     by_id = {str(light.get("id")): light for light in lights or []}
     groups, of_pass = {}, {}
     for e in entries:
@@ -100,9 +123,12 @@ def assign(entries, lights, sun=None, before=None):
         if rule:
             groups.setdefault((rule, had), []).append(e)
     rules, without, moved = [], 0, False
+    # the trace set of each list of items; a list keeps its set. Octane takes
+    # 31 in a scene (measured), the pass IDs run out before
+    names = {r[2]: r[4] for r in before or ()}
     rule = _rule(by_id.get(str(sun)) or {}) if sun is not None else None
     if rule:
-        rules.append((0,) + rule + (None,))
+        rules.append((0,) + rule + (None, _trace_set(rule[1], names)))
     kept = {(r[1:3], r[3]): r[0] - 1 for r in before or () if r[0] > 1}
     free = [n for n in range(PASS_COUNT, 1, -1) if n not in of_pass]
     # those that had an ID first, so that a new light doesn't take it
@@ -121,7 +147,9 @@ def assign(entries, lights, sun=None, before=None):
             continue
         for e in of_group:
             e.setdefault("emission", {})["lightPassId"] = number
-        rules.append((number + 1,) + rule + (had,))
+        rules.append((number + 1,) + rule + (had, _trace_set(rule[1], names)))
+        for e in of_group:
+            e["shadowSet"] = shadow_set(rules[-1])
     note = []
     if without:
         note.append("%d linked light%s everything: Octane has %d light pass IDs"
@@ -135,7 +163,7 @@ def mask_of(item, rules, mask=None):
     """The light pass mask of item `item` under the lights' `rules`, and
     `mask` from the panel; None when every light lights it."""
     out = ALL if mask is None else mask
-    for bit, mode, items, had in rules or ():
+    for bit, mode, items, had, _name in rules or ():
         # the panel's switch of the ID the light had counts for its new one
         off = had is not None and mask is not None and not mask & (1 << (had + 1))
         if off or (item in items) != (mode == "include"):

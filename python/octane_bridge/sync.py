@@ -222,9 +222,12 @@ class Sync:
         return objfile.bytes_key(pts + (objfile.float_bytes(objfile.corner_values(m, m["normals"]))
                                         if m.get("normals") else b""))
 
-    def _link_mask(self, item):
-        """Which lights light a mesh: the lights' own linking and the panel's."""
-        return light_link.mask_of(item, self.link_rules, self.link_masks.get(str(item)))
+    def _link_layer(self, item):
+        """The object layer's pins that say which lights light a mesh and
+        whose shadows it casts: the lights' own linking and the panel's."""
+        mask = light_link.mask_of(item, self.link_rules, self.link_masks.get(str(item)))
+        sets = light_link.sets_of(item, self.link_rules)
+        return dict({} if mask is None else {"lightPassMask": mask}, **({"traceSets": sets} if sets else {}))
 
     def _scatters_same(self, snap, proxy=None):
         """Whether the scatters are as last sent, by their revisions and
@@ -238,7 +241,7 @@ class Sync:
         try:
             revs = tuple((sc["id"], sc["revision"], self._mesh_file(meshes[sc["source"]])[0]
                           if sc.get("source") in meshes else None, _sig((proxy or {}).get(sc["id"])),
-                          self._link_mask(sc.get("source")))
+                          _sig(self._link_layer(sc.get("source"))))
                          for sc in scatters)
         except ValueError:
             return False
@@ -520,12 +523,16 @@ class Sync:
                 op = ops.material_op(tag, mat, self.textures)
             if self._changed("mat " + tag, op):
                 out.append(op)
+        self._lights_op(snap, out)      # before the environment, which has the sun's links
         if pl is None or pl.environment_item() is None:
             env, dome = snap.get("environment"), mesh_lights.radiance(snap.get("lights"))
             self.dome_note = ""
             if dome and not ops.takes_dome(env, self.textures):
                 self.dome_note = "a dome light can't be added to an image or the daylight in Octane"
             op = ops.environment_op(env, self.textures, None if self.dome_note else dome)
+            sun = next((r for r in self.link_rules if r[0] == 0), None)
+            if sun and op["kind"] == "daylight":
+                op["sunShadowsExclude"] = light_link.shadow_set(sun)
             if self._changed("environment", op):
                 out.append(op)
             op = ops.visible_environment_op(env, None if self.dome_note else dome)
@@ -540,7 +547,6 @@ class Sync:
             self.aov_values = op["values"]
             if self._changed("aovs", op):
                 out.append(op)
-        self._lights_op(snap, out)
 
         items = []
         placed = []             # what an ORBX stands in for (id, its mesh, proxy)
@@ -549,7 +555,7 @@ class Sync:
         # Octane tells objects apart by their object layer: with an object
         # ID pass every mesh gets one (soak run 12: one colour for all)
         ids = _object_id_passes(self.aov_values)
-        layers = {e["id"]: e.get("layer") for e in self.light_entries}
+        entries = {e["id"]: e for e in self.light_entries}
         for mid, m, light, world in mesh_lights.places(snap):
             keyed = mid in self.keyed_vis and light is None
             if not (self._renders(m) or keyed or light):
@@ -564,7 +570,9 @@ class Sync:
                 item.update(self.deform[str(m["id"])])
             if light:
                 lid = str(light["id"])
-                item.update(key=key + mesh_lights.SUFFIX + lid, emitter=lid, layer=layers.get(lid))
+                item.update(key=key + mesh_lights.SUFFIX + lid, emitter=lid, layer=entries.get(lid, {}).get("layer"))
+                if entries.get(lid, {}).get("shadowSet"):
+                    item["shadowSet"] = entries[lid]["shadowSet"]
                 items.append(item)
                 continue
             layer = ops.object_layer(m.get("render"))
@@ -577,9 +585,9 @@ class Sync:
             if proxy:
                 item["proxy"] = proxy
                 placed.append((mid, owner, proxy))
-            mask = self._link_mask(m["id"])
-            if mask is not None:
-                layer = dict(layer or {}, lightPassMask=mask)
+            links = self._link_layer(m["id"])
+            if links:
+                layer = dict(layer or {}, **links)
             if layer or ids:
                 # (a value, so the layer is no empty JSON object)
                 item["layer"] = layer or {"layerId": 1}
@@ -598,7 +606,7 @@ class Sync:
         scatter_proxy = self._scatter_proxies(snap, mesh_plugin, placed)
         self._place_proxies(placed)
         self._labels_op(snap, items, out)
-        shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o, o.get("proxy"))
+        shape_sig = _sig([(o["id"], o["key"], o.get("layer"), o["subd"], "vis" in o, o.get("proxy"), o.get("shadowSet"))
                           for o in items])
         if shape_sig != self.objects:
             self.objects = shape_sig
@@ -632,9 +640,9 @@ class Sync:
                                  "matrices": [ops.octane_matrix(r) for r in sc["matrices"]]})
                 if sc["id"] in scatter_proxy:
                     scatters[-1]["proxy"] = scatter_proxy[sc["id"]]
-                mask = self._link_mask(sc["source"])
-                if mask is not None:
-                    scatters[-1]["layer"] = {"lightPassMask": mask}
+                links = self._link_layer(sc["source"])
+                if links:
+                    scatters[-1]["layer"] = links
             op = {"op": "scatters", "items": scatters}
             if self._changed("scatters", op):
                 out.append(op)
