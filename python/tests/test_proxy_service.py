@@ -155,6 +155,22 @@ class ProxyServiceTest(unittest.TestCase):
                              (1, 100000.0))
             self.assertEqual(self.pin(em, "power"), 5.0)
 
+    def test_the_environments_image_turns_by_half(self):
+        picture = os.path.join(self.tmp.name, "sky.hdr")
+        with open(picture, "wb") as f:
+            f.write(b"x" * 20)
+        sky = self.lua.eval("""function(path)
+          local t = SERVICE.SVC.skyImage(path)
+          if not t then return nil end
+          return t.attrs.file, t:getInputNode("transform").attrs.matrix[1][4]
+        end""")
+        self.assertEqual(sky(picture), (picture, 0.5))
+        self.assertIsNone(sky(picture + ".gone"))
+        self.assertIn("left out", str(self.send()))
+        self.assertEqual(sky(picture), (picture, 0.5))
+        sky(None)
+        self.assertEqual(self.pin("Operandi sky image", "transform"), "no Operandi sky image")
+
     def objects(self, *items):
         return {"op": "objects", "items": [
             {"id": i, "key": "k", "file": "k.obj", "matrix": [[1, 0, 0, 0]], "proxy": p} for i, p in items]}
