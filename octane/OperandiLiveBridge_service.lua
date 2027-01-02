@@ -678,7 +678,10 @@ local function rebuildGroup()
       top[#top + 1] = treeNode("obj", id)
     end
   end
-  for id, _ in pairs(S.lights or {}) do top[#top + 1] = treeNode("light", id) end
+  for id, _ in pairs(S.lights or {}) do
+    -- (a mesh light has no node here: its glowing meshes are objects)
+    if find(PFX .. "light " .. id) then top[#top + 1] = treeNode("light", id) end
+  end
   for id, _ in pairs(S.scatters or {}) do top[#top + 1] = PFX .. "scatter " .. id end
   local groups = {}
   for key, _ in pairs(children) do groups[key] = find(key) or ensure(octane.NT_GEO_GROUP, key) end
@@ -2994,24 +2997,32 @@ function OPS.scatters(op)
 end
 
 function OPS.environment(op)
-  local env = find(PFX .. "Environment")
+  -- node "VisibleEnvironment": what only the camera sees (a dome light's
+  -- even light is in the other one)
+  local node = op.node or "Environment"
+  local tag = op.node and "visenv" or "env"
+  local env = find(PFX .. node)
+  -- Octane keeps the sky it made of an OSL texture when only the code of the
+  -- same node changes: another code gets a new node
+  SVC.envOsl = SVC.envOsl or {}
+  if op.osl ~= SVC.envOsl[tag] then dropOsl(tag, "color"); SVC.envOsl[tag] = op.osl end
   if op.kind == "texture" and op.file then
     if env and env:getProperties().type ~= octane.NT_ENV_TEXTURE then env:destroy(); env = nil end
-    env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
+    env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. node)
     connect(env, "texture", imageNode(op.file))
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "color" then
     -- one colour all round (Operandi's Constant); a gradient as an OSL
     -- texture (0.8.15), its mean colour when Octane can't compile it
     if env and env:getProperties().type ~= octane.NT_ENV_TEXTURE then env:destroy(); env = nil end
-    env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
-    local osl = op.osl and oslNode("env", "color", op.osl)
+    env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. node)
+    local osl = op.osl and oslNode(tag, "color", op.osl)
     local okE, errs = false, nil
     if osl then okE, errs = pcall(osl.getAttribute, osl, "errors") end
     if osl and not (okE and errs and errs ~= "") then
       connect(env, "texture", osl)
     else
-      dropOsl("env", "color")
+      dropOsl(tag, "color")
       -- 0.8.57: after a gradient or an image the pin was left empty or
       -- on the image, and the colour never arrived (a black sky): it gets
       -- a colour node of its own
@@ -3029,7 +3040,7 @@ function OPS.environment(op)
     if op.power then setPin(env, "power", op.power) end
   elseif op.kind == "daylight" then
     if env and env:getProperties().type ~= octane.NT_ENV_DAYLIGHT then env:destroy(); env = nil end
-    env = env or ensure(octane.NT_ENV_DAYLIGHT, PFX .. "Environment")
+    env = env or ensure(octane.NT_ENV_DAYLIGHT, PFX .. node)
     if op.sundir then setSunDir(env, op.sundir) end
     if op.power then pcall(setPin, env, "power", op.power) end
     if op.turbidity then pcall(setPin, env, "turbidity", op.turbidity) end
@@ -3037,8 +3048,9 @@ function OPS.environment(op)
     if op.sunSize then pcall(setPin, env, "sun_size", op.sunSize) end
     if op.groundColor then pcall(setPin, env, "groundColor", op.groundColor) end
   end
-  if op.kind ~= "color" then dropOsl("env", "color") end
-  connect(renderTarget(), "environment", env)
+  if op.kind ~= "color" then dropOsl(tag, "color") end
+  if op.node then setPin(env, "visibleEnvironmentBackplate", true) end
+  connect(renderTarget(), op.node and "cameraEnvironment" or "environment", env)
 end
 
 function OPS.render(op)
@@ -3279,6 +3291,10 @@ function OPS.droppins(op)
   local n = find(name)
   if n then S.known[name] = nil; n:destroy() end
   destroyPrefix(PFX .. "graph " .. op.node .. ".")
+  if op.node == "VisibleEnvironment" and SVC.envOsl then
+    dropOsl("visenv", "color")
+    SVC.envOsl.visenv = nil
+  end
 end
 
 -- OCIO view and look of the imager, as set in Modo on the camera. Octane
@@ -3609,7 +3625,10 @@ local function buildMeshLight(l)
       if m then WIRE_EMITTER(m, mat) end
     end
   end
-  dropNode(PFX .. "light " .. id)          -- a light node from another kind
+  if find(PFX .. "light " .. id) then      -- a light node from another kind
+    dropNode(PFX .. "light " .. id)
+    S.groupSig = nil
+  end
   for _, what in ipairs(LIGHT_PARTS) do
     if not used[what] then dropNode(PFX .. what .. " " .. id) end
   end
@@ -4018,10 +4037,11 @@ local function applyAnimation(tmp, anim, report, live)
     -- toon lights carry their power themselves; a toon directional light has a sun direction, no transform
     local em = firstNamed(tmp, PFX .. "lightem " .. id) or firstNamed(tmp, PFX .. "lightnode " .. id)
     if not em and light and pinIndex(light, "power") then em = light end
-    local ok = light ~= nil
-    if ok and l.matrix and pinIndex(light, "transform") then
+    -- a mesh light has no light node, only its emission
+    local ok = light ~= nil or firstNamed(tmp, PFX .. "lightmat " .. id) ~= nil
+    if light and l.matrix and pinIndex(light, "transform") then
       ok = animate(inputNode(light, "transform"), octane.A_TRANSFORM, xtimes, l.matrix)
-    elseif ok and l.matrix and pinIndex(light, "sundir") then
+    elseif light and l.matrix and pinIndex(light, "sundir") then
       local dirs = {}
       for i, m in ipairs(l.matrix) do
         local x, y, z = m[1][1], m[2][1], m[3][1]

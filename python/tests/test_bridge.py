@@ -153,6 +153,19 @@ class SyncTests(unittest.TestCase):
         self.assertTrue(item["file"].endswith(".obj"))
         self.assertNotIn("base", item)
 
+    def test_the_same_points_again_build_on_the_obj(self):
+        # a new scene with the same mesh as the one before: its points file
+        # was its own base, and the mesh stayed out of Octane until a Sync
+        bent = [list(p) for p in QUAD["points"]]
+        bent[0][2] += 0.5
+        self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT)]))
+        self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, points=bent)]))
+        self.sync.collect(snapshot([]))
+        batch = self.sync.collect(snapshot([dict(QUAD, id=1, world=IDENT, points=bent)]))
+        item = next(op for op in batch if op["op"] == "objects")["items"][0]
+        self.assertTrue(item["file"].endswith(".pts"))
+        self.assertNotEqual(item["base"], item["key"])
+
     def test_points_after_an_undo_keep_their_own_polygons(self):
         # funk, 2026-12-18: a sphere split in two rendered with broken
         # shading until Sync. An undo gave the mesh an earlier shape's file
@@ -315,7 +328,9 @@ class GlassTests(unittest.TestCase):
             return ops.light_entry(dict({"id": 1, "kind": "point", "world": ROWS}, **light))["layer"]
         self.assertEqual(layer()["general_visibility"], 0.0)
         self.assertEqual(layer(kind="spot")["general_visibility"], 0.0)
-        self.assertEqual(layer(kind="area")["general_visibility"], 1.0)
+        # a hidden area's shape reflects the light of others (measured)
+        self.assertEqual(layer(kind="area")["general_visibility"], 0.0)
+        self.assertEqual(layer(kind="area", visible_to_camera=True)["general_visibility"], 1.0)
         self.assertEqual(layer(visible_to_camera=True)["general_visibility"], 1.0)
         e = ops.light_entry({"id": 1, "kind": "point", "world": ROWS})
         e = light_settings.apply(e, "point", {"cameraVisible": True})

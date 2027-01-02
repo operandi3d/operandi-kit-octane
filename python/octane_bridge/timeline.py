@@ -20,7 +20,7 @@ import json
 import os
 import time as _time
 
-from . import objfile, ops
+from . import mesh_lights, objfile, ops
 
 # Camera pins the animate op keys on Octane's camera (the booleans aren't).
 CAMERA_PINS = ("pos", "target", "up", "fov", "lensShift", "aperture", "focalDepth", "scale")
@@ -124,13 +124,17 @@ def sample(scene, times, exchange, camera="varying", progress=None, lights=None)
         for m in s.get("meshes") or []:
             if m.get("visible", True) and m["id"] not in ids:
                 ids.append(m["id"])
-    for mid in ids:
+    # where each is, by its id in Octane; the shape of a mesh light may be
+    # where the light is
+    placed = [{oid: world for oid, m, light, world in mesh_lights.places(s)
+               if world and (light or m["id"] in ids)} for s in snaps]
+    for oid in dict.fromkeys(oid for of_frame in placed for oid in of_frame):
         mats = []
-        for s in snaps:
-            m = next((m for m in s.get("meshes") or [] if m["id"] == mid), None)
-            mats.append(ops.octane_matrix(m["world"]) if m else mats[-1] if mats else None)
+        for of_frame in placed:
+            world = of_frame.get(oid)
+            mats.append(ops.octane_matrix(world) if world else mats[-1] if mats else None)
         if None not in mats and _varies(mats):
-            objects[str(mid)] = mats
+            objects[oid] = mats
     if objects:
         anim["objects"] = objects
 

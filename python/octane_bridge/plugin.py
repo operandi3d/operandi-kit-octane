@@ -487,7 +487,7 @@ class PluginScene:
             out += self._environment_ops(env, "Environment", "environment", lights)
             vis = self.visible_environment_item()
             if vis is not None:
-                out += self._environment_ops(vis, "VisibleEnvironment", "visibleEnvironment", lights)
+                out += self._environment_ops(vis, "VisibleEnvironment", "cameraEnvironment", lights)
             else:
                 out.append({"op": "droppins", "node": "VisibleEnvironment"})
         return out
@@ -553,7 +553,7 @@ class PluginScene:
 
     def _environment_ops(self, env, node, rt_pin, lights):
         """Node, linked trees and image of one plug-in environment on the
-        render target's pin `rt_pin` (environment or visibleEnvironment)."""
+        render target's pin `rt_pin` (environment or cameraEnvironment)."""
         out = []
         ch = env.get("channels") or {}
         nt = ENVIRONMENT_TYPES.get(str(ch.get("oc_environment", "")), "NT_ENV_TEXTURE")
