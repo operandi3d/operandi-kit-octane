@@ -56,7 +56,7 @@ local TYPES = {
   NT_MAT_UNIVERSAL = { "MATERIAL", { { "albedo", "TEXTURE" }, { "roughness", "TEXTURE" }, { "emission", "EMISSION" }, { "medium", "MEDIUM" },
                                      { "transmission", "TEXTURE" }, { "bump", "TEXTURE" }, { "normal", "TEXTURE" } } },
   NT_MAT_DIFFUSE = { "MATERIAL", { { "diffuse", "TEXTURE" } } },
-  NT_TEX_RGB = { "TEXTURE", {} }, NT_TEX_FLOAT = { "TEXTURE", {} }, NT_TEX_IMAGE = { "TEXTURE", {} },
+  NT_TEX_RGB = { "TEXTURE", {} }, NT_TEX_FLOAT = { "TEXTURE", {} }, NT_TEX_IMAGE = { "TEXTURE", { { "transform", "TRANSFORM" } } },
   NT_FLOAT = { "FLOAT", {} }, NT_INT = { "INT", {} }, NT_BOOL = { "BOOL", {} }, NT_TRANSFORM = { "TRANSFORM", {} },
   NT_GEO_MESH = { "GEOMETRY", { { "Paint", "MATERIAL" } } },
   NT_GEO_GROUP = { "GEOMETRY", {} }, NT_GEO_SCATTER = { "GEOMETRY", { { "geometry", "GEOMETRY" } } },
