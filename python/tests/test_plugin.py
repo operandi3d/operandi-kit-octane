@@ -278,7 +278,7 @@ class SoakFixTests(unittest.TestCase):
         ops = {(o["op"], o.get("node")): o for o in pl.settings_ops(None, [])}
         self.assertEqual(ops[("pluginnode", "Environment")]["nt"], "NT_ENV_DAYLIGHT")
         vis = ops[("pluginnode", "VisibleEnvironment")]
-        self.assertEqual((vis["nt"], vis["rtPin"]), ("NT_ENV_TEXTURE", "visibleEnvironment"))
+        self.assertEqual((vis["nt"], vis["rtPin"]), ("NT_ENV_TEXTURE", "cameraEnvironment"))
         self.assertEqual(vis["values"]["power"], 2.0)
         self.assertIn(("graphpin", "VisibleEnvironment"), ops)
         one = plugin.PluginScene({"items": [item(6, "environment", "Light",
@@ -290,7 +290,7 @@ class SoakFixTests(unittest.TestCase):
         from octane_bridge import ops
         op = ops.visible_environment_op({"kind": "constant", "visible_to_camera": False})
         self.assertEqual((op["op"], op["rtPin"], op["values"]["power"]),
-                         ("pluginnode", "visibleEnvironment", 0.0))
+                         ("pluginnode", "cameraEnvironment", 0.0))
         self.assertEqual(ops.visible_environment_op({"kind": "constant"})["op"], "droppins")
 
     def test_the_plugins_lens_values_win_when_modos_are_off(self):

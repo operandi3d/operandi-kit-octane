@@ -13,7 +13,7 @@
 -- Status written to out/status.json after every batch and every saved frame.
 
 local SVC = {}
-SVC.VERSION = "0.8.63"
+SVC.VERSION = "0.8.64"
 
 -- The prefix of every node the bridge makes. It was "qkLB " up to 0.8.16;
 -- migrateOldPrefix() renames such nodes when the service starts.
@@ -2991,6 +2991,9 @@ end
 
 function OPS.environment(op)
   local env = find(PFX .. "Environment")
+  -- Octane keeps the sky it made of an OSL texture when only the code of the
+  -- same node changes: another code gets a new node
+  if op.osl ~= SVC.envOsl then dropOsl("env", "color"); SVC.envOsl = op.osl end
   if op.kind == "texture" and op.file then
     if env and env:getProperties().type ~= octane.NT_ENV_TEXTURE then env:destroy(); env = nil end
     env = env or ensure(octane.NT_ENV_TEXTURE, PFX .. "Environment")
