@@ -10,7 +10,7 @@ without the Modo channel reads.
 import math
 import re
 
-from . import textures
+from . import mesh_lights, textures
 from .objfile import pin_name
 
 
@@ -268,11 +268,12 @@ def _mean(colours):
     return [sum(float(c[i]) for c in cs) / len(cs) for i in range(3)]
 
 
-def gradient_osl(env):
+def gradient_osl(env, dome=(0.0, 0.0, 0.0)):
     """An OSL texture for Octane's texture environment with Operandi's
     gradient (environment.rs color_at_height): the height s is the sine of
     the elevation, from the environment's spherical v (0 at the nadir, 1 at
-    the zenith). Provisional until checked in Octane."""
+    the zenith). dome: what dome lights add, in the gradient's own measure.
+    Provisional until checked in Octane."""
     def c(key, default):
         v = [float(x) for x in (env.get(key) or default)]
         return "color(%.6g, %.6g, %.6g)" % tuple(v[:3])
@@ -288,21 +289,34 @@ def gradient_osl(env):
     else:
         body = ("if (s >= 0.0) c = mix(%s, %s, pow(1.0 - s, %.6g));\n"
                 "  else c = mix(%s, %s, pow(1.0 - fabs(s), %.6g));" % (zen, sky, se, nad, gnd, ge))
+    if any(dome):
+        body += "\n  c += color(%.6g, %.6g, %.6g);" % tuple(dome)
     return ("shader OperandiGradient(output color c = 0)\n{\n"
             "  float s = sin(M_PI * (v - 0.5));\n  %s\n}\n" % body)
 
 
-def environment_op(env, finder=None):
+def takes_dome(env, finder=None):
+    """Whether Octane's environment for `env` can hold a dome light's even
+    light too: a colour or a gradient, not an image or the daylight."""
+    if not env or not env.get("kind"):
+        return not (env and (finder or textures.default()).find(env.get("image")))
+    return env["kind"] != "physical" and not (finder or textures.default()).find(env.get("image"))
+
+
+def environment_op(env, finder=None, dome=None):
     """An image environment as a texture; Operandi's Physically-based
     Daylight as Octane's daylight (sun direction, haze as turbidity, the
     sun disc's size, the ground's colour); a Constant as one colour all
     round; the gradients as an OSL texture with the same gradient (and its
-    mean colour should Octane not compile it)."""
+    mean colour should Octane not compile it). dome: the radiance of the
+    scene's dome lights, added where takes_dome() says so."""
     image = (finder or textures.default()).find(env.get("image")) if env else None
     if image:
         return {"op": "environment", "kind": "texture", "file": image,
                 "power": float(env.get("intensity", 1.0) or 1.0)}
     if not env or not env.get("kind"):
+        if dome:
+            return {"op": "environment", "kind": "color", "color": list(dome), "power": 1.0}
         return {"op": "environment", "kind": "daylight"}
     power = float(env.get("intensity", 1.0))
     if env["kind"] == "physical":
@@ -316,21 +330,33 @@ def environment_op(env, finder=None):
         if env.get("ground_albedo"):
             op["groundColor"] = [float(c) for c in env["ground_albedo"]]
         return op
+    add = [0.0, 0.0, 0.0]
+    if dome:
+        if power <= 0.0:        # the environment itself gives nothing
+            return {"op": "environment", "kind": "color", "color": list(dome), "power": 1.0}
+        add = [d / power for d in dome]
     if env["kind"] == "constant":
-        colour = [float(c) for c in env.get("zenith") or (1.0, 1.0, 1.0)]
+        colour = [float(c) + a for c, a in zip(env.get("zenith") or (1.0, 1.0, 1.0), add)]
         return {"op": "environment", "kind": "color", "color": colour, "power": power}
-    colour = _mean([env.get(k) for k in ("zenith", "sky", "ground", "nadir")])
+    colour = [c + a for c, a in zip(_mean([env.get(k) for k in ("zenith", "sky", "ground", "nadir")]), add)]
     return {"op": "environment", "kind": "color", "color": colour, "power": power,
-            "osl": gradient_osl(env)}
+            "osl": gradient_osl(env, add)}
 
 
-def visible_environment_op(env):
-    """An environment the camera doesn't see (Operandi's "visible to
+def visible_environment_op(env, dome=None):
+    """What the camera sees behind the scene, where that isn't what lights
+    it. An environment the camera doesn't see (Operandi's "visible to
     camera" off): a black visible environment in front of it, which leaves
-    lighting, reflections and refractions to the environment."""
+    lighting, reflections and refractions to the environment. dome: dome
+    lights never show in Operandi's renders, so the camera gets the
+    environment without them."""
     if env and env.get("visible_to_camera") is False:
         return {"op": "pluginnode", "node": "VisibleEnvironment", "nt": "NT_ENV_TEXTURE",
                 "values": {"power": 0.0, "visibleEnvironmentBackplate": True}, "rtPin": "cameraEnvironment"}
+    if dome:
+        seen = (environment_op(env) if env and env.get("kind") else
+                {"op": "environment", "kind": "color", "color": [0.0, 0.0, 0.0], "power": 1.0})
+        return dict(seen, node="VisibleEnvironment")
     return {"op": "droppins", "node": "VisibleEnvironment"}
 
 
@@ -402,10 +428,6 @@ def volume_spot(e):
 _Z_TO_Y = ((0, 1), (2, 1), (1, -1))
 
 
-# Kinds the bridge doesn't send yet: a mesh light's glow and the dome.
-SKIPPED_LIGHTS = ("mesh", "dome")
-
-
 # Light kinds with a shape in Octane that Operandi's renders don't have while
 # the camera doesn't see the light: the shape reflects other lights' light
 # (measured: a 1 x 1 m area light near a point light, the floor 3.6 % too
@@ -418,7 +440,9 @@ def light_entry(light, finder=None, physical=True):
     a kind Octane gets no light for. physical False: a light from a scene
     made with Octane's plug-in, whose Intensity is Octane's power already."""
     kind = light.get("kind")
-    if kind in SKIPPED_LIGHTS or not light.get("world"):
+    if kind == "mesh" and light.get("mesh") is not None:
+        return _coloured(mesh_lights.entry(light), light)
+    if not light.get("world"):
         return None
     m = octane_matrix(light["world"])
     e = {"id": str(light["id"])}
@@ -483,14 +507,19 @@ def light_entry(light, finder=None, physical=True):
     e["emission"] = {"power": light_power(light, glow) if physical
                      else float(light.get("intensity", 1.0)),
                      "castShadows": bool(light.get("shadows", True))}
-    colour = [float(c) for c in light.get("color") or (1.0, 1.0, 1.0)]
-    if any(abs(c - 1.0) > 1e-6 for c in colour):
-        e["color"] = colour
+    _coloured(e, light)
     seen = bool(light.get("visible_to_camera", False))
     # a hidden shape still stops the light bouncing around it: a dark spot
     # on its housing (measured: 3 % of the housing beside it)
     general = 0.0 if physical and light.get("kind") in HIDDEN_SHAPES and not seen else 1.0
     e["layer"] = {"camera_visibility": seen, "shadow_visibility": False, "general_visibility": general}
+    return e
+
+
+def _coloured(e, light):
+    colour = [float(c) for c in light.get("color") or (1.0, 1.0, 1.0)]
+    if any(abs(c - 1.0) > 1e-6 for c in colour):
+        e["color"] = colour
     return e
 
 

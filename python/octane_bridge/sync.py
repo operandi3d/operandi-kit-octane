@@ -18,7 +18,7 @@ switch (`visibility` op), and an animation keys it.
 import json
 import os
 
-from . import light_settings, materials, objfile, ops, pages, plugin, proxies, textures
+from . import light_settings, materials, mesh_lights, objfile, ops, pages, plugin, proxies, textures
 
 
 def _sig(value):
@@ -54,6 +54,7 @@ class Sync:
         self.proxy_known = set()    # the material tags Octane has
         self.proxy_shapes = {}      # mesh name -> (key, file), for Geometry In
         self.proxy_note = ""        # what an input names and isn't there
+        self.dome_note = ""         # why the dome lights aren't in the picture
         # materials no shown mesh has, that an input names: {tag: values as
         # in the snapshot} (Operandi's snapshot leaves them out)
         self.loose_materials = {}
@@ -80,6 +81,7 @@ class Sync:
         self.aov_values = {}      # the render passes last collected (aovs op values)
         self.vis = {}             # id -> shown, for those
         self.expect = {}          # what Octane should have now (selftest.expect)
+        self.light_entries = []   # the `lights` items last collected
         self.geometry_keys = {}   # mesh item id (text) -> its geometry's key
         self.mesh_labels = {}     # geometry key -> the name Octane shows
         self.textures = textures.Finder(getattr(exchange, "root", None))
@@ -97,6 +99,7 @@ class Sync:
         names = self._geometry_names()
         if names:
             sources |= {m["id"] for m in snap.get("meshes") or [] if m.get("name") in names}
+        sources |= set(mesh_lights.by_mesh(snap))       # a hidden mesh glows too
         out = []
         for m in snap.get("meshes") or []:
             shown = self._renders(m) or str(m["id"]) in self.keyed_vis
@@ -427,9 +430,11 @@ class Sync:
         if "lights" not in snap:    # an Operandi that doesn't list its lights
             return
         op = self.light_items(snap)
+        self.light_entries = op["items"]
         if self._changed("lights", op):
             out.append(op)
-            self.expect["lights"] = [e["id"] for e in op["items"]]
+            # (a mesh light has no light node, its glowing mesh is an object)
+            self.expect["lights"] = [e["id"] for e in op["items"] if e["kind"] != "MESHLIGHT"]
 
     def collect_moves(self, snap):
         """Only what moved: the camera, the lights and the matrices of the
@@ -437,11 +442,10 @@ class Sync:
         out = self.collect_view(snap)
         self._lights_op(snap, out)
         moved = []
-        for m in snap.get("meshes") or []:
-            mid = str(m["id"])
-            if mid not in self.xforms or not m.get("world"):
+        for mid, _m, _light, world in mesh_lights.places(snap):
+            if mid not in self.xforms or not world:
                 continue
-            matrix = ops.octane_matrix(m["world"])
+            matrix = ops.octane_matrix(world)
             if self.xforms[mid] != matrix:
                 moved.append({"id": mid, "matrix": matrix})
                 self.xforms[mid] = matrix
@@ -503,10 +507,14 @@ class Sync:
             if self._changed("mat " + tag, op):
                 out.append(op)
         if pl is None or pl.environment_item() is None:
-            op = ops.environment_op(snap.get("environment"), self.textures)
+            env, dome = snap.get("environment"), mesh_lights.radiance(snap.get("lights"))
+            self.dome_note = ""
+            if dome and not ops.takes_dome(env, self.textures):
+                self.dome_note = "a dome light can't be added to an image or the daylight in Octane"
+            op = ops.environment_op(env, self.textures, None if self.dome_note else dome)
             if self._changed("environment", op):
                 out.append(op)
-            op = ops.visible_environment_op(snap.get("environment"))
+            op = ops.visible_environment_op(env, None if self.dome_note else dome)
             # nothing to drop when none was ever made
             if (op["op"] != "droppins" or "visible environment" in self.sent) \
                     and self._changed("visible environment", op):
@@ -527,20 +535,24 @@ class Sync:
         # Octane tells objects apart by their object layer: with an object
         # ID pass every mesh gets one (soak run 12: one colour for all)
         ids = _object_id_passes(self.aov_values)
-        for m in snap.get("meshes") or []:
-            mid = str(m["id"])
-            keyed = mid in self.keyed_vis
-            if not (self._renders(m) or keyed):
+        layers = {e["id"]: e.get("layer") for e in self.light_entries}
+        for mid, m, light, world in mesh_lights.places(snap):
+            keyed = mid in self.keyed_vis and light is None
+            if not (self._renders(m) or keyed or light):
                 continue
             key, rel = self._mesh_file(m)
-            if key is None:
+            if key is None or not world:
                 continue
-            item = {"id": mid, "key": key, "file": rel,
-                    "matrix": ops.octane_matrix(m["world"]), "subd": 0}
+            item = {"id": mid, "key": key, "file": rel, "matrix": ops.octane_matrix(world), "subd": 0}
             if rel.endswith(".pts"):
                 # points only: the service copies the rest from the mesh
                 # it had (base), or reads the OBJ of the shape (obj)
-                item.update(self.deform[mid])
+                item.update(self.deform[str(m["id"])])
+            if light:
+                lid = str(light["id"])
+                item.update(key=key + mesh_lights.SUFFIX + lid, emitter=lid, layer=layers.get(lid))
+                items.append(item)
+                continue
             layer = ops.object_layer(m.get("render"))
             extra = mesh_plugin.get(m["id"])
             if extra:
